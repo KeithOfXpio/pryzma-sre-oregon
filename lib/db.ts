@@ -26,6 +26,28 @@ export function initializeDatabase() {
     const schema = fs.readFileSync(schemaPath, 'utf-8');
     db.exec(schema);
     console.log('Database schema initialized');
+
+    // Clean up any duplicate documents (keep lowest ID for each title)
+    const cleanup = db.prepare(`
+      DELETE FROM spec_documents
+      WHERE id NOT IN (
+        SELECT MIN(id) FROM spec_documents GROUP BY agency_id, title
+      )
+    `).run();
+    if (cleanup.changes > 0) {
+      console.log(`Cleaned up ${cleanup.changes} duplicate documents`);
+    }
+
+    // Clean up any duplicate agencies (keep lowest ID for each code)
+    const agencyCleanup = db.prepare(`
+      DELETE FROM state_agencies
+      WHERE id NOT IN (
+        SELECT MIN(id) FROM state_agencies GROUP BY code
+      )
+    `).run();
+    if (agencyCleanup.changes > 0) {
+      console.log(`Cleaned up ${agencyCleanup.changes} duplicate agencies`);
+    }
   }
 }
 
