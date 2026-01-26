@@ -1,0 +1,411 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  RefreshCw,
+  Filter,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  XCircle,
+  ChevronDown,
+  ChevronUp,
+  Building2,
+  FileText,
+  Wrench,
+  Send,
+} from 'lucide-react';
+
+interface Change {
+  id: number;
+  agency_id: number;
+  agency_code: string;
+  agency_name: string;
+  state_code: string;
+  document_id: number | null;
+  document_title: string | null;
+  change_type: string;
+  severity: string;
+  description: string;
+  old_value: string | null;
+  new_value: string | null;
+  technical_impact: string | null;
+  implementation_notes: string | null;
+  status: string;
+  detected_by: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+const SEVERITY_OPTIONS = [
+  { value: '', label: 'All Severities' },
+  { value: 'breaking', label: 'Breaking' },
+  { value: 'major', label: 'Major' },
+  { value: 'minor', label: 'Minor' },
+  { value: 'informational', label: 'Informational' },
+];
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'pending', label: 'Pending Review' },
+  { value: 'reviewed', label: 'Reviewed' },
+  { value: 'implemented', label: 'Implemented' },
+  { value: 'dismissed', label: 'Dismissed' },
+];
+
+export default function ChangesPage() {
+  const [changes, setChanges] = useState<Change[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [severityFilter, setSeverityFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('pending');
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [updating, setUpdating] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetchChanges();
+  }, [severityFilter, statusFilter]);
+
+  async function fetchChanges() {
+    setLoading(true);
+    try {
+      let url = '/api/spec-manager/changes?';
+      if (severityFilter) url += `severity=${severityFilter}&`;
+      if (statusFilter) url += `status=${statusFilter}&`;
+
+      const response = await fetch(url);
+      if (response.ok) {
+        const data = await response.json();
+        setChanges(data.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch changes:', error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function updateChangeStatus(changeId: number, newStatus: string) {
+    setUpdating(changeId);
+    try {
+      const response = await fetch('/api/spec-manager/changes', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: changeId, status: newStatus }),
+      });
+
+      if (response.ok) {
+        fetchChanges();
+      }
+    } catch (error) {
+      console.error('Failed to update change:', error);
+    } finally {
+      setUpdating(null);
+    }
+  }
+
+  const getSeverityBadge = (severity: string) => {
+    switch (severity) {
+      case 'breaking':
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm font-bold">
+            <XCircle className="w-4 h-4" /> BREAKING
+          </span>
+        );
+      case 'major':
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm font-bold">
+            <AlertCircle className="w-4 h-4" /> MAJOR
+          </span>
+        );
+      case 'minor':
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm font-bold">
+            <AlertTriangle className="w-4 h-4" /> MINOR
+          </span>
+        );
+      default:
+        return (
+          <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-bold">
+            INFO
+          </span>
+        );
+    }
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'detected':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-bold">
+            <Clock className="w-3 h-3" /> New
+          </span>
+        );
+      case 'reviewed':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">
+            <CheckCircle2 className="w-3 h-3" /> Reviewed
+          </span>
+        );
+      case 'implemented':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
+            <Wrench className="w-3 h-3" /> Implemented
+          </span>
+        );
+      case 'dismissed':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-bold">
+            Dismissed
+          </span>
+        );
+      default:
+        return (
+          <span className="px-2 py-1 bg-gray-100 text-gray-800 rounded-full text-xs font-bold">
+            {status}
+          </span>
+        );
+    }
+  };
+
+  const breakingCount = changes.filter(c => c.severity === 'breaking').length;
+  const majorCount = changes.filter(c => c.severity === 'major').length;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Header */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <AlertTriangle className="w-10 h-10 text-yellow-600" />
+            <div>
+              <h1 className="text-2xl font-bold text-black">Specification Changes</h1>
+              <p className="text-gray-800">
+                Review and manage detected changes across all agencies
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={fetchChanges}
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        {/* Summary Stats */}
+        <div className="flex items-center gap-6 mt-4 pt-4 border-t-2 border-gray-200">
+          <div className="flex items-center gap-2">
+            <XCircle className="w-5 h-5 text-red-600" />
+            <span className="text-black font-bold">{breakingCount}</span>
+            <span className="text-gray-600">Breaking</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 text-orange-600" />
+            <span className="text-black font-bold">{majorCount}</span>
+            <span className="text-gray-600">Major</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Clock className="w-5 h-5 text-purple-600" />
+            <span className="text-black font-bold">{changes.length}</span>
+            <span className="text-gray-600">Total Pending</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
+        <div className="flex items-center gap-4">
+          <Filter className="w-5 h-5 text-gray-500" />
+          <select
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value)}
+            className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+          >
+            {SEVERITY_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+          >
+            {STATUS_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Changes List */}
+      <div className="space-y-4">
+        {loading ? (
+          <div className="bg-white rounded-xl shadow-lg p-8 text-center">
+            <RefreshCw className="w-8 h-8 mx-auto text-purple-600 animate-spin mb-2" />
+            <p className="text-gray-800">Loading changes...</p>
+          </div>
+        ) : changes.length === 0 ? (
+          <div className="bg-white rounded-xl shadow-lg p-8 text-center">
+            <CheckCircle2 className="w-12 h-12 mx-auto text-green-500 mb-3" />
+            <p className="text-black font-bold text-lg">All Clear!</p>
+            <p className="text-gray-600">No pending changes require review.</p>
+          </div>
+        ) : (
+          changes.map((change) => (
+            <div
+              key={change.id}
+              className={`bg-white rounded-xl shadow-lg border-l-4 overflow-hidden ${
+                change.severity === 'breaking' ? 'border-red-500' :
+                change.severity === 'major' ? 'border-orange-500' :
+                change.severity === 'minor' ? 'border-yellow-500' :
+                'border-blue-500'
+              }`}
+            >
+              {/* Header */}
+              <div
+                className="p-4 cursor-pointer hover:bg-gray-50"
+                onClick={() => setExpandedId(expandedId === change.id ? null : change.id)}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    {getSeverityBadge(change.severity)}
+                    <div>
+                      <h3 className="font-bold text-black">{change.description}</h3>
+                      <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
+                        <span className="flex items-center gap-1">
+                          <Building2 className="w-4 h-4" />
+                          {change.agency_name}
+                        </span>
+                        <span className="text-gray-400">•</span>
+                        <span>{change.change_type}</span>
+                        <span className="text-gray-400">•</span>
+                        <span>{new Date(change.created_at).toLocaleDateString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {getStatusBadge(change.status)}
+                    {expandedId === change.id ? (
+                      <ChevronUp className="w-5 h-5 text-gray-400" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 text-gray-400" />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Expanded Details */}
+              {expandedId === change.id && (
+                <div className="border-t-2 border-gray-200 p-4 bg-gray-50">
+                  <div className="grid grid-cols-2 gap-6">
+                    <div>
+                      <h4 className="font-bold text-black mb-2">Change Details</h4>
+                      <dl className="space-y-2 text-sm">
+                        <div>
+                          <dt className="text-gray-600">Change Type:</dt>
+                          <dd className="font-medium text-black">{change.change_type}</dd>
+                        </div>
+                        {change.old_value && (
+                          <div>
+                            <dt className="text-gray-600">Old Value:</dt>
+                            <dd className="font-mono bg-red-50 text-red-800 px-2 py-1 rounded">{change.old_value}</dd>
+                          </div>
+                        )}
+                        {change.new_value && (
+                          <div>
+                            <dt className="text-gray-600">New Value:</dt>
+                            <dd className="font-mono bg-green-50 text-green-800 px-2 py-1 rounded">{change.new_value}</dd>
+                          </div>
+                        )}
+                        {change.document_title && (
+                          <div>
+                            <dt className="text-gray-600">Source Document:</dt>
+                            <dd className="flex items-center gap-1">
+                              <FileText className="w-4 h-4 text-purple-600" />
+                              <span className="text-black">{change.document_title}</span>
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    </div>
+                    <div>
+                      {change.technical_impact && (
+                        <div className="mb-4">
+                          <h4 className="font-bold text-black mb-2">Technical Impact</h4>
+                          <p className="text-gray-800 text-sm bg-white rounded p-3 border border-gray-200">
+                            {change.technical_impact}
+                          </p>
+                        </div>
+                      )}
+                      {change.implementation_notes && (
+                        <div>
+                          <h4 className="font-bold text-black mb-2">Implementation Notes</h4>
+                          <p className="text-gray-800 text-sm bg-white rounded p-3 border border-gray-200">
+                            {change.implementation_notes}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                    <Link
+                      href={`/spec-manager/agencies/${change.agency_id}`}
+                      className="text-purple-600 font-bold hover:underline"
+                    >
+                      View Agency →
+                    </Link>
+                    <div className="flex items-center gap-2">
+                      {change.status === 'detected' && (
+                        <>
+                          <button
+                            onClick={() => updateChangeStatus(change.id, 'reviewed')}
+                            disabled={updating === change.id}
+                            className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            Mark Reviewed
+                          </button>
+                          <button
+                            onClick={() => updateChangeStatus(change.id, 'dismissed')}
+                            disabled={updating === change.id}
+                            className="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 disabled:opacity-50"
+                          >
+                            Dismiss
+                          </button>
+                        </>
+                      )}
+                      {change.status === 'reviewed' && (
+                        <>
+                          <button
+                            onClick={() => updateChangeStatus(change.id, 'implemented')}
+                            disabled={updating === change.id}
+                            className="flex items-center gap-1 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50"
+                          >
+                            <Wrench className="w-4 h-4" />
+                            Mark Implemented
+                          </button>
+                          <button
+                            className="flex items-center gap-1 px-4 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700"
+                          >
+                            <Send className="w-4 h-4" />
+                            Notify Stakeholders
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

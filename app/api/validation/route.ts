@@ -1,0 +1,282 @@
+// Pre-Validation API
+// Validates records against DBHDS rules before batch generation
+
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  validateRecord,
+  validateBatch,
+  getValidationRules,
+  RecordToValidate,
+} from '@/lib/validation-engine';
+import db, { patientQueries, visitQueries, zaaQueries } from '@/lib/db';
+
+interface Patient {
+  id: number;
+  consumer_id: string;
+  first_name: string;
+  last_name: string;
+  middle_name: string | null;
+  date_of_birth: string;
+  gender_code: string;
+  race_code: string;
+  hispanic_origin_code: string;
+  military_status: string;
+  ssn: string;
+  street_address: string;
+  city: string;
+  state: string;
+  zip_code: string;
+  phone: string;
+}
+
+interface Visit {
+  id: number;
+  patient_id: number;
+  visit_number: string;
+  patient_class: string;
+  referral_source_code: string;
+  admission_date: string;
+  discharge_date: string | null;
+  discharge_status: string | null;
+  message_type: string;
+}
+
+interface ZaaSegment {
+  type_of_residence: string;
+  school_attendance: string;
+  education_level: string;
+  employment_status: string;
+  prior_episodes: string;
+  drug_type_primary: string;
+  method_primary: string;
+  frequency_primary: string;
+  age_first_use_primary: string;
+  drug_type_secondary: string;
+  method_secondary: string;
+  frequency_secondary: string;
+  age_first_use_secondary: string;
+  drug_type_tertiary: string;
+  method_tertiary: string;
+  frequency_tertiary: string;
+  age_first_use_tertiary: string;
+  pregnant_status: string;
+  gender_identity: string;
+  smi_sed_status: string;
+}
+
+// POST /api/validation - Validate records before batch generation
+export async function POST(request: NextRequest) {
+  try {
+    const data = await request.json();
+
+    // Option 1: Validate a single inline record
+    if (data.record) {
+      const result = validateRecord(data.record as RecordToValidate);
+      return NextResponse.json({
+        success: true,
+        data: result,
+      });
+    }
+
+    // Option 2: Validate multiple inline records
+    if (data.records && Array.isArray(data.records)) {
+      const result = validateBatch(data.records as RecordToValidate[]);
+      return NextResponse.json({
+        success: true,
+        data: result,
+      });
+    }
+
+    // Option 3: Validate all pending records from database
+    if (data.validate_pending === true) {
+      const pendingRecords = getPendingRecords();
+      const result = validateBatch(pendingRecords);
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          summary: result.summary,
+          failed: result.results.filter(r => !r.result.valid).map(r => ({
+            index: r.index,
+            patient: {
+              consumer_id: r.record.consumer_id,
+              first_name: r.record.first_name,
+              last_name: r.record.last_name,
+            },
+            errors: r.result.errors,
+            warnings: r.result.warnings,
+          })),
+          passed: result.results.filter(r => r.result.valid).length,
+        },
+      });
+    }
+
+    // Option 4: Validate specific patient/visit IDs
+    if (data.patient_id || data.visit_id) {
+      const record = getRecordFromDatabase(data.patient_id, data.visit_id);
+      if (!record) {
+        return NextResponse.json(
+          { success: false, error: 'Patient/Visit not found' },
+          { status: 404 }
+        );
+      }
+
+      const result = validateRecord(record);
+      return NextResponse.json({
+        success: true,
+        data: result,
+      });
+    }
+
+    return NextResponse.json(
+      { success: false, error: 'Provide record, records array, validate_pending flag, or patient_id/visit_id' },
+      { status: 400 }
+    );
+  } catch (error) {
+    console.error('Validation error:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to validate' },
+      { status: 500 }
+    );
+  }
+}
+
+// GET /api/validation - Get validation rules documentation
+export async function GET() {
+  try {
+    const rules = getValidationRules();
+    return NextResponse.json({
+      success: true,
+      data: rules,
+    });
+  } catch (error) {
+    console.error('Error getting validation rules:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to get validation rules' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * Get all pending records from the change log
+ */
+function getPendingRecords(): RecordToValidate[] {
+  const records: RecordToValidate[] = [];
+
+  // Get unprocessed changes
+  const changes = db.prepare(`
+    SELECT DISTINCT patient_id, visit_id
+    FROM (
+      SELECT
+        CASE WHEN table_name = 'patients' THEN record_id ELSE NULL END as patient_id,
+        CASE WHEN table_name = 'patient_visits' THEN record_id ELSE NULL END as visit_id
+      FROM change_log
+      WHERE processed = FALSE
+    )
+    WHERE patient_id IS NOT NULL OR visit_id IS NOT NULL
+  `).all() as { patient_id: number | null; visit_id: number | null }[];
+
+  // Also get recent visits that might need to be in next batch
+  const recentVisits = db.prepare(`
+    SELECT DISTINCT patient_id, id as visit_id
+    FROM patient_visits
+    WHERE admission_date >= date('now', '-7 days')
+  `).all() as { patient_id: number; visit_id: number }[];
+
+  // Combine and dedupe
+  const seen = new Set<string>();
+  const allRecords = [...changes, ...recentVisits];
+
+  for (const change of allRecords) {
+    const key = `${change.patient_id}-${change.visit_id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const record = getRecordFromDatabase(change.patient_id || undefined, change.visit_id || undefined);
+    if (record) {
+      records.push(record);
+    }
+  }
+
+  return records;
+}
+
+/**
+ * Build a validation record from database data
+ */
+function getRecordFromDatabase(patientId?: number, visitId?: number): RecordToValidate | null {
+  let patient: Patient | undefined;
+  let visit: Visit | undefined;
+  let zaa: ZaaSegment | undefined;
+
+  if (visitId) {
+    visit = visitQueries.getById.get(visitId) as Visit | undefined;
+    if (visit) {
+      patientId = visit.patient_id;
+    }
+  }
+
+  if (patientId) {
+    patient = patientQueries.getById.get(patientId) as Patient | undefined;
+  }
+
+  if (!patient) {
+    return null;
+  }
+
+  // Get most recent visit if not specified
+  if (!visit) {
+    const visits = visitQueries.getByPatientId.all(patient.id) as Visit[];
+    visit = visits[0];
+  }
+
+  // Get ZAA segment
+  if (visit) {
+    zaa = zaaQueries.getByVisitId.get(visit.id) as ZaaSegment | undefined;
+  }
+
+  // Build the record for validation
+  return {
+    message_type: visit?.message_type || 'A01',
+    consumer_id: patient.consumer_id,
+    first_name: patient.first_name,
+    last_name: patient.last_name,
+    dob: patient.date_of_birth?.replace(/-/g, ''),
+    ssn: patient.ssn,
+    gender: patient.gender_code,
+    race: patient.race_code,
+    hispanic_origin: patient.hispanic_origin_code,
+    military_status: patient.military_status,
+    address_line1: patient.street_address,
+    city: patient.city,
+    state: patient.state,
+    zip: patient.zip_code,
+    phone: patient.phone,
+    patient_class: visit?.patient_class,
+    referral_source: visit?.referral_source_code,
+    admission_date: visit?.admission_date?.replace(/-/g, ''),
+    discharge_date: visit?.discharge_date?.replace(/-/g, ''),
+    discharge_status: visit?.discharge_status || undefined,
+    type_of_residence: zaa?.type_of_residence,
+    school_attendance: zaa?.school_attendance,
+    education: zaa?.education_level,
+    employment: zaa?.employment_status,
+    prior_episodes: zaa?.prior_episodes,
+    primary_drug: zaa?.drug_type_primary,
+    primary_drug_method: zaa?.method_primary,
+    primary_drug_frequency: zaa?.frequency_primary,
+    primary_drug_age_first_use: zaa?.age_first_use_primary,
+    secondary_drug: zaa?.drug_type_secondary,
+    secondary_drug_method: zaa?.method_secondary,
+    secondary_drug_frequency: zaa?.frequency_secondary,
+    secondary_drug_age_first_use: zaa?.age_first_use_secondary,
+    tertiary_drug: zaa?.drug_type_tertiary,
+    tertiary_drug_method: zaa?.method_tertiary,
+    tertiary_drug_frequency: zaa?.frequency_tertiary,
+    tertiary_drug_age_first_use: zaa?.age_first_use_tertiary,
+    pregnant: zaa?.pregnant_status,
+    gender_identity: zaa?.gender_identity,
+    smi_sed: zaa?.smi_sed_status,
+  };
+}

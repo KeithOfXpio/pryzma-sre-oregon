@@ -1,0 +1,1081 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import {
+  Database,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  FileText,
+  ArrowRight,
+  PlayCircle,
+  RefreshCw,
+  Loader2,
+  Send,
+  Shield,
+  Code,
+  Building,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  Radio,
+  Activity,
+  Play,
+  Square,
+  ExternalLink,
+  Zap,
+} from 'lucide-react';
+
+// Types for transparent pipeline
+interface ExtractedRecord {
+  patient_id: number;
+  visit_id: number;
+  consumer_id: string;
+  first_name: string;
+  last_name: string;
+  middle_name: string | null;
+  date_of_birth: string | null;
+  gender_code: string | null;
+  race_code: string | null;
+  hispanic_origin_code: string | null;
+  military_status: string | null;
+  ssn: string | null;
+  street_address: string | null;
+  city: string | null;
+  state: string | null;
+  zip_code: string | null;
+  phone: string | null;
+  visit_number: string;
+  patient_class: string;
+  referral_source_code: string | null;
+  admission_date: string | null;
+  discharge_date: string | null;
+  discharge_status: string | null;
+  message_type: string;
+  // ZAA fields
+  type_of_residence: string | null;
+  school_attendance: string | null;
+  education_level: string | null;
+  employment_status: string | null;
+  prior_episodes: string | null;
+  drug_type_primary: string | null;
+  smi_sed_status: string | null;
+  system_transaction_type: string | null;
+}
+
+interface ValidationCheck {
+  rule_id: string;
+  rule_name: string;
+  field: string;
+  segment: string;
+  expected: string;
+  actual: string | null;
+  passed: boolean;
+  severity: 'FATAL' | 'WARNING' | 'INFO';
+  message: string;
+}
+
+interface TransformMapping {
+  source_field: string;
+  source_value: string | null;
+  hl7_segment: string;
+  hl7_field: string;
+  hl7_value: string;
+}
+
+interface ProcessedRecord {
+  record: ExtractedRecord;
+  validationChecks: ValidationCheck[];
+  isValid: boolean;
+  transformMappings: TransformMapping[];
+  hl7Message: string | null;
+}
+
+interface PipelineResult {
+  success: boolean;
+  batchId: string;
+  extractedRecords: ExtractedRecord[];
+  processedRecords: ProcessedRecord[];
+  totalRecords: number;
+  validRecords: number;
+  rejectedRecords: number;
+  hl7FilePath: string | null;
+}
+
+// Mirth Dashboard Types
+interface MirthChannel {
+  id: string;
+  name: string;
+  state: string;
+  received: number;
+  sent: number;
+  error: number;
+  filtered: number;
+  queued: number;
+  lastDeployed: string;
+}
+
+interface MirthActivity {
+  timestamp: string;
+  channelName: string;
+  event: string;
+  status: 'success' | 'error' | 'warning';
+}
+
+interface MirthDashboard {
+  connected: boolean;
+  serverInfo: {
+    version: string;
+    serverTime: string;
+    serverTimezone: string;
+  } | null;
+  channels: MirthChannel[];
+  summary: {
+    totalChannels: number;
+    runningChannels: number;
+    stoppedChannels: number;
+    totalReceived: number;
+    totalSent: number;
+    totalErrors: number;
+  };
+  recentActivity: MirthActivity[];
+}
+
+export default function PipelinePage() {
+  const [running, setRunning] = useState(false);
+  const [currentStep, setCurrentStep] = useState<'idle' | 'extract' | 'validate' | 'transform' | 'load' | 'complete'>('idle');
+  const [result, setResult] = useState<PipelineResult | null>(null);
+  const [expandedRecords, setExpandedRecords] = useState<Set<number>>(new Set());
+  const [selectedTab, setSelectedTab] = useState<'extract' | 'validate' | 'transform' | 'hl7' | 'mirth'>('extract');
+  const [mirthData, setMirthData] = useState<MirthDashboard | null>(null);
+  const [mirthLoading, setMirthLoading] = useState(false);
+  const [mirthActionLoading, setMirthActionLoading] = useState<string | null>(null);
+
+  const toggleRecord = (id: number) => {
+    const newExpanded = new Set(expandedRecords);
+    if (newExpanded.has(id)) {
+      newExpanded.delete(id);
+    } else {
+      newExpanded.add(id);
+    }
+    setExpandedRecords(newExpanded);
+  };
+
+  const runPipeline = async () => {
+    setRunning(true);
+    setResult(null);
+
+    try {
+      // Step 1: Extract
+      setCurrentStep('extract');
+      await new Promise(r => setTimeout(r, 800));
+
+      // Step 2: Validate
+      setCurrentStep('validate');
+      await new Promise(r => setTimeout(r, 800));
+
+      // Step 3: Transform
+      setCurrentStep('transform');
+      await new Promise(r => setTimeout(r, 800));
+
+      // Step 4: Load - Call API
+      setCurrentStep('load');
+      const response = await fetch('/api/pipeline/transparent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+
+      const data = await response.json();
+      setResult(data);
+      setCurrentStep('complete');
+
+      // Auto-expand first record
+      if (data.processedRecords?.length > 0) {
+        setExpandedRecords(new Set([data.processedRecords[0].record.patient_id]));
+      }
+    } catch (error) {
+      console.error('Pipeline error:', error);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const getStepStatus = (step: string) => {
+    const steps = ['extract', 'validate', 'transform', 'load'];
+    const currentIndex = steps.indexOf(currentStep);
+    const stepIndex = steps.indexOf(step);
+
+    if (currentStep === 'complete') return 'complete';
+    if (stepIndex < currentIndex) return 'complete';
+    if (stepIndex === currentIndex) return 'active';
+    return 'pending';
+  };
+
+  // Mirth Functions
+  const fetchMirthData = async () => {
+    setMirthLoading(true);
+    try {
+      const response = await fetch('/api/mirth?action=dashboard');
+      const data = await response.json();
+      setMirthData(data);
+    } catch (error) {
+      console.error('Failed to fetch Mirth data:', error);
+    } finally {
+      setMirthLoading(false);
+    }
+  };
+
+  const handleMirthAction = async (action: string, channelId: string) => {
+    setMirthActionLoading(channelId);
+    try {
+      const response = await fetch('/api/mirth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, channelId }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        // Refresh Mirth data after action
+        await fetchMirthData();
+      }
+    } catch (error) {
+      console.error('Mirth action failed:', error);
+    } finally {
+      setMirthActionLoading(null);
+    }
+  };
+
+  // Load Mirth data when tab is selected
+  useEffect(() => {
+    if (selectedTab === 'mirth' && !mirthData) {
+      fetchMirthData();
+    }
+  }, [selectedTab, mirthData]);
+
+  const formatTimestamp = (ts: string) => {
+    const date = new Date(ts);
+    return date.toLocaleString();
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Header */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-black">
+              Transparent State Reporting Pipeline
+            </h1>
+            <p className="text-gray-700 mt-1 font-medium">
+              Full visibility into Extract → Validate → Transform → Load
+            </p>
+          </div>
+          <button
+            onClick={runPipeline}
+            disabled={running}
+            className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            {running ? (
+              <>
+                <RefreshCw className="w-5 h-5 animate-spin" />
+                Processing...
+              </>
+            ) : (
+              <>
+                <PlayCircle className="w-5 h-5" />
+                Run Pipeline
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Pipeline Steps */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+        <div className="flex items-center justify-between">
+          {[
+            { id: 'extract', name: 'EXTRACT', desc: 'Pull from Database', icon: Database },
+            { id: 'validate', name: 'VALIDATE', desc: 'Apply DBHDS Rules', icon: Shield },
+            { id: 'transform', name: 'TRANSFORM', desc: 'Map to HL7', icon: Code },
+            { id: 'load', name: 'LOAD', desc: 'Write HL7 File', icon: FileText },
+          ].map((step, index) => {
+            const status = getStepStatus(step.id);
+            const Icon = step.icon;
+            return (
+              <div key={step.id} className="flex items-center">
+                <div className={`flex flex-col items-center p-4 rounded-xl border-2 min-w-[140px] ${
+                  status === 'complete' ? 'bg-green-100 border-green-500 text-green-800' :
+                  status === 'active' ? 'bg-blue-100 border-blue-500 text-blue-800 animate-pulse' :
+                  'bg-gray-100 border-gray-300 text-gray-800'
+                }`}>
+                  <div className="mb-2">
+                    {status === 'complete' ? <CheckCircle2 className="w-8 h-8" /> :
+                     status === 'active' ? <Loader2 className="w-8 h-8 animate-spin" /> :
+                     <Icon className="w-8 h-8" />}
+                  </div>
+                  <div className="font-bold text-sm">{step.name}</div>
+                  <div className="text-xs">{step.desc}</div>
+                </div>
+                {index < 3 && (
+                  <ArrowRight className={`w-8 h-8 mx-2 ${
+                    status === 'complete' ? 'text-green-500' : 'text-gray-300'
+                  }`} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Results */}
+      {result && (
+        <>
+          {/* Summary Stats */}
+          <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+            <h2 className="text-xl font-bold text-black mb-4">Pipeline Results: {result.batchId}</h2>
+            <div className="grid grid-cols-4 gap-4">
+              <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 text-center">
+                <div className="text-3xl font-bold text-blue-700">{result.totalRecords}</div>
+                <div className="text-sm font-medium text-blue-600">Total Extracted</div>
+              </div>
+              <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4 text-center">
+                <div className="text-3xl font-bold text-green-700">{result.validRecords}</div>
+                <div className="text-sm font-medium text-green-600">Valid → HL7</div>
+              </div>
+              <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4 text-center">
+                <div className="text-3xl font-bold text-red-700">{result.rejectedRecords}</div>
+                <div className="text-sm font-medium text-red-600">Rejected</div>
+              </div>
+              <div className="bg-purple-50 border-2 border-purple-200 rounded-lg p-4 text-center">
+                <div className="text-3xl font-bold text-purple-700">
+                  {result.processedRecords.reduce((sum, r) => sum + r.validationChecks.length, 0)}
+                </div>
+                <div className="text-sm font-medium text-purple-600">Rules Checked</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Tab Navigation */}
+          <div className="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+            <div className="flex border-b-2 border-gray-200">
+              {[
+                { id: 'extract', label: 'EXTRACTED DATA', icon: Database },
+                { id: 'validate', label: 'VALIDATION RESULTS', icon: Shield },
+                { id: 'transform', label: 'TRANSFORM MAPPING', icon: Code },
+                { id: 'hl7', label: 'HL7 OUTPUT', icon: FileText },
+                { id: 'mirth', label: 'MIRTH CONNECT', icon: Radio },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setSelectedTab(tab.id as typeof selectedTab)}
+                    className={`flex-1 flex items-center justify-center gap-2 py-4 font-bold text-sm transition-colors ${
+                      selectedTab === tab.id
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="p-6">
+              {/* Extract Tab */}
+              {selectedTab === 'extract' && (
+                <div>
+                  <h3 className="text-lg font-bold text-black mb-4">
+                    Raw Data Extracted from Database ({result.extractedRecords.length} records)
+                  </h3>
+                  <div className="space-y-4">
+                    {result.extractedRecords.map((record) => (
+                      <div key={record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <button
+                          onClick={() => toggleRecord(record.patient_id)}
+                          className="w-full flex items-center justify-between p-4 bg-gray-100 hover:bg-gray-200 text-left"
+                        >
+                          <div className="flex items-center gap-4">
+                            {expandedRecords.has(record.patient_id) ?
+                              <ChevronDown className="w-5 h-5" /> :
+                              <ChevronRight className="w-5 h-5" />
+                            }
+                            <span className="font-bold text-black">
+                              {record.consumer_id} - {record.last_name}, {record.first_name}
+                            </span>
+                            <span className={`px-2 py-1 rounded text-xs font-bold ${
+                              record.message_type === 'A01' ? 'bg-green-200 text-green-800' :
+                              record.message_type === 'A03' ? 'bg-purple-200 text-purple-800' :
+                              'bg-gray-200 text-gray-800'
+                            }`}>
+                              {record.message_type}
+                            </span>
+                          </div>
+                        </button>
+                        {expandedRecords.has(record.patient_id) && (
+                          <div className="p-4 bg-white">
+                            <div className="grid grid-cols-3 gap-4 text-sm">
+                              <div className="space-y-2">
+                                <h4 className="font-bold text-black border-b pb-1">Patient Demographics (PID)</h4>
+                                <div><span className="font-medium">Consumer ID:</span> {record.consumer_id || <span className="text-red-500">NULL</span>}</div>
+                                <div><span className="font-medium">Name:</span> {record.last_name}, {record.first_name} {record.middle_name}</div>
+                                <div><span className="font-medium">DOB:</span> {record.date_of_birth || <span className="text-red-500">NULL</span>}</div>
+                                <div><span className="font-medium">Gender:</span> {record.gender_code || <span className="text-red-500">NULL</span>}</div>
+                                <div><span className="font-medium">Race:</span> {record.race_code || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Hispanic:</span> {record.hispanic_origin_code || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">SSN:</span> {record.ssn || <span className="text-yellow-600">NULL</span>}</div>
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="font-bold text-black border-b pb-1">Visit Info (PV1)</h4>
+                                <div><span className="font-medium">Visit #:</span> {record.visit_number}</div>
+                                <div><span className="font-medium">Class:</span> {record.patient_class}</div>
+                                <div><span className="font-medium">Referral:</span> {record.referral_source_code || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Admit Date:</span> {record.admission_date || <span className="text-red-500">NULL</span>}</div>
+                                <div><span className="font-medium">Discharge Date:</span> {record.discharge_date || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Discharge Status:</span> {record.discharge_status || <span className="text-yellow-600">NULL</span>}</div>
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="font-bold text-black border-b pb-1">ZAA Segment</h4>
+                                <div><span className="font-medium">Residence:</span> {record.type_of_residence || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Education:</span> {record.education_level || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Employment:</span> {record.employment_status || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Primary Drug:</span> {record.drug_type_primary || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">SMI/SED:</span> {record.smi_sed_status || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-medium">Transaction:</span> {record.system_transaction_type || 'A'}</div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Validate Tab */}
+              {selectedTab === 'validate' && (
+                <div>
+                  <h3 className="text-lg font-bold text-black mb-4">
+                    Validation Rules Applied to Each Record
+                  </h3>
+                  <div className="space-y-6">
+                    {result.processedRecords.map((processed) => (
+                      <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <div className={`p-4 flex items-center justify-between ${
+                          processed.isValid ? 'bg-green-100' : 'bg-red-100'
+                        }`}>
+                          <div className="flex items-center gap-3">
+                            {processed.isValid ?
+                              <CheckCircle2 className="w-6 h-6 text-green-600" /> :
+                              <XCircle className="w-6 h-6 text-red-600" />
+                            }
+                            <span className="font-bold text-black">
+                              {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
+                            </span>
+                          </div>
+                          <span className={`px-3 py-1 rounded font-bold text-sm ${
+                            processed.isValid ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
+                          }`}>
+                            {processed.isValid ? 'PASSED' : 'REJECTED'}
+                          </span>
+                        </div>
+                        <div className="p-4 bg-white">
+                          <table className="w-full text-sm">
+                            <thead>
+                              <tr className="border-b-2 border-gray-300">
+                                <th className="text-left p-2 font-bold text-black">Rule</th>
+                                <th className="text-left p-2 font-bold text-black">Field</th>
+                                <th className="text-left p-2 font-bold text-black">Expected</th>
+                                <th className="text-left p-2 font-bold text-black">Actual</th>
+                                <th className="text-left p-2 font-bold text-black">Result</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {processed.validationChecks.map((check, idx) => (
+                                <tr key={idx} className={`border-b ${
+                                  !check.passed && check.severity === 'FATAL' ? 'bg-red-50' :
+                                  !check.passed && check.severity === 'WARNING' ? 'bg-yellow-50' :
+                                  ''
+                                }`}>
+                                  <td className="p-2 font-medium">{check.rule_name}</td>
+                                  <td className="p-2 font-mono text-xs">{check.segment}.{check.field}</td>
+                                  <td className="p-2">{check.expected}</td>
+                                  <td className="p-2 font-mono">
+                                    {check.actual || <span className="text-red-500 font-bold">NULL</span>}
+                                  </td>
+                                  <td className="p-2">
+                                    {check.passed ? (
+                                      <span className="flex items-center gap-1 text-green-600 font-bold">
+                                        <CheckCircle2 className="w-4 h-4" /> PASS
+                                      </span>
+                                    ) : (
+                                      <span className={`flex items-center gap-1 font-bold ${
+                                        check.severity === 'FATAL' ? 'text-red-600' : 'text-yellow-600'
+                                      }`}>
+                                        {check.severity === 'FATAL' ?
+                                          <XCircle className="w-4 h-4" /> :
+                                          <AlertTriangle className="w-4 h-4" />
+                                        }
+                                        {check.severity}
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Transform Tab */}
+              {selectedTab === 'transform' && (
+                <div>
+                  <h3 className="text-lg font-bold text-black mb-4">
+                    Field-by-Field Transform Mapping (Database → HL7)
+                  </h3>
+                  <div className="space-y-6">
+                    {result.processedRecords.filter(p => p.isValid).map((processed) => (
+                      <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <div className="p-4 bg-purple-200">
+                          <span className="font-bold text-black text-lg">
+                            {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
+                          </span>
+                        </div>
+                        <div className="p-4 bg-white overflow-x-auto">
+                          <table className="w-full">
+                            <thead>
+                              <tr className="border-b-2 border-gray-400 bg-gray-100">
+                                <th className="text-left p-3 font-bold text-black text-sm">Source Field</th>
+                                <th className="text-left p-3 font-bold text-black text-sm">Source Value</th>
+                                <th className="text-center p-3 font-bold text-black text-sm">→</th>
+                                <th className="text-left p-3 font-bold text-black text-sm">HL7 Segment</th>
+                                <th className="text-left p-3 font-bold text-black text-sm">HL7 Field</th>
+                                <th className="text-left p-3 font-bold text-black text-sm">HL7 Value</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {processed.transformMappings.map((mapping, idx) => (
+                                <tr key={idx} className="border-b border-gray-300 hover:bg-yellow-50">
+                                  <td className="p-3 font-mono text-sm bg-blue-100 text-black font-bold">{mapping.source_field}</td>
+                                  <td className="p-3 font-mono text-sm text-black font-medium">
+                                    {mapping.source_value || <span className="text-red-600 font-bold">NULL</span>}
+                                  </td>
+                                  <td className="p-3 text-center text-purple-700 font-bold text-lg">→</td>
+                                  <td className="p-3 font-mono text-sm bg-green-200 text-black font-bold">{mapping.hl7_segment}</td>
+                                  <td className="p-3 font-mono text-sm text-black font-bold">{mapping.hl7_field}</td>
+                                  <td className="p-3 font-mono text-sm text-blue-800 font-bold bg-blue-50">{mapping.hl7_value || ''}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                    {result.processedRecords.filter(p => p.isValid).length === 0 && (
+                      <div className="text-center text-gray-800 py-8">
+                        No valid records to transform
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* HL7 Output Tab */}
+              {selectedTab === 'hl7' && (
+                <div>
+                  <h3 className="text-lg font-bold text-black mb-4">
+                    Generated HL7 v2.8 Messages
+                  </h3>
+                  {result.hl7FilePath && (
+                    <div className="mb-4 p-3 bg-green-100 border-2 border-green-300 rounded-lg">
+                      <span className="font-bold text-green-800">
+                        HL7 File Written: {result.hl7FilePath}
+                      </span>
+                    </div>
+                  )}
+                  <div className="space-y-6">
+                    {result.processedRecords.filter(p => p.isValid && p.hl7Message).map((processed) => (
+                      <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <div className="p-4 bg-gray-800 text-white flex items-center justify-between">
+                          <span className="font-bold">
+                            {processed.record.consumer_id} - ADT^{processed.record.message_type}
+                          </span>
+                          <div className="flex gap-2">
+                            <span className="px-2 py-1 bg-green-600 rounded text-xs font-bold">VALID</span>
+                            <span className="px-2 py-1 bg-blue-600 rounded text-xs font-bold">v2.8</span>
+                          </div>
+                        </div>
+                        <div className="bg-gray-900 p-4 overflow-x-auto">
+                          <pre className="text-green-400 font-mono text-sm whitespace-pre-wrap">
+                            {processed.hl7Message?.split('\r').map((segment, idx) => (
+                              <div key={idx} className="hover:bg-gray-800 px-2 py-1 rounded">
+                                <span className="text-yellow-400 font-bold">{segment.substring(0, 3)}</span>
+                                <span>{segment.substring(3)}</span>
+                              </div>
+                            ))}
+                          </pre>
+                        </div>
+                        <div className="p-3 bg-gray-100 text-sm">
+                          <span className="font-bold">Segments: </span>
+                          MSH (Header) | EVN (Event) | PID (Patient) | PV1 (Visit) | ZAA (Behavioral Health) | DG1 (Diagnosis) | IN1 (Insurance)
+                        </div>
+                      </div>
+                    ))}
+                    {result.processedRecords.filter(p => p.isValid && p.hl7Message).length === 0 && (
+                      <div className="text-center text-gray-800 py-8">
+                        No valid records generated HL7 messages
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Mirth Tab */}
+              {selectedTab === 'mirth' && (
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-black">
+                      Mirth Connect Integration
+                    </h3>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={fetchMirthData}
+                        disabled={mirthLoading}
+                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {mirthLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                        Refresh
+                      </button>
+                      <a
+                        href="https://localhost:8443"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-700"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        Open Mirth
+                      </a>
+                    </div>
+                  </div>
+
+                  {mirthLoading && !mirthData ? (
+                    <div className="text-center py-12">
+                      <Loader2 className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
+                      <p className="text-gray-900 font-medium">Connecting to Mirth...</p>
+                    </div>
+                  ) : mirthData ? (
+                    <div className="space-y-6">
+                      {/* Connection Status */}
+                      <div className={`p-4 rounded-lg border-2 ${mirthData.connected ? 'bg-green-50 border-green-300' : 'bg-yellow-50 border-yellow-300'}`}>
+                        <div className="flex items-center gap-3">
+                          {mirthData.connected ? (
+                            <CheckCircle2 className="w-6 h-6 text-green-600" />
+                          ) : (
+                            <AlertTriangle className="w-6 h-6 text-yellow-600" />
+                          )}
+                          <div>
+                            <div className="font-bold text-black">
+                              {mirthData.connected ? 'Connected to Mirth Connect' : 'Demo Mode (Mirth Not Connected)'}
+                            </div>
+                            <div className="text-sm text-gray-700">
+                              {mirthData.serverInfo?.version} | Server Time: {mirthData.serverInfo?.serverTime ? formatTimestamp(mirthData.serverInfo.serverTime) : 'N/A'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Summary Stats */}
+                      <div className="grid grid-cols-5 gap-4">
+                        <div className="bg-blue-100 border-2 border-blue-300 rounded-lg p-4 text-center">
+                          <div className="text-3xl font-bold text-blue-800">{mirthData.summary.totalChannels}</div>
+                          <div className="text-sm font-medium text-blue-700">Total Channels</div>
+                        </div>
+                        <div className="bg-green-100 border-2 border-green-300 rounded-lg p-4 text-center">
+                          <div className="text-3xl font-bold text-green-800">{mirthData.summary.runningChannels}</div>
+                          <div className="text-sm font-medium text-green-700">Running</div>
+                        </div>
+                        <div className="bg-gray-100 border-2 border-gray-300 rounded-lg p-4 text-center">
+                          <div className="text-3xl font-bold text-gray-800">{mirthData.summary.stoppedChannels}</div>
+                          <div className="text-sm font-medium text-gray-700">Stopped</div>
+                        </div>
+                        <div className="bg-purple-100 border-2 border-purple-300 rounded-lg p-4 text-center">
+                          <div className="text-3xl font-bold text-purple-800">{mirthData.summary.totalSent}</div>
+                          <div className="text-sm font-medium text-purple-700">Messages Sent</div>
+                        </div>
+                        <div className="bg-red-100 border-2 border-red-300 rounded-lg p-4 text-center">
+                          <div className="text-3xl font-bold text-red-800">{mirthData.summary.totalErrors}</div>
+                          <div className="text-sm font-medium text-red-700">Errors</div>
+                        </div>
+                      </div>
+
+                      {/* Channels Table */}
+                      <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
+                          <h4 className="font-bold text-black text-lg">Channel Status</h4>
+                        </div>
+                        <table className="w-full">
+                          <thead>
+                            <tr className="bg-gray-50 border-b-2 border-gray-300">
+                              <th className="text-left p-3 font-bold text-black">Channel Name</th>
+                              <th className="text-center p-3 font-bold text-black">Status</th>
+                              <th className="text-right p-3 font-bold text-black">Received</th>
+                              <th className="text-right p-3 font-bold text-black">Sent</th>
+                              <th className="text-right p-3 font-bold text-black">Errors</th>
+                              <th className="text-right p-3 font-bold text-black">Queued</th>
+                              <th className="text-center p-3 font-bold text-black">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {mirthData.channels.map((channel) => (
+                              <tr key={channel.id} className="border-b border-gray-200 hover:bg-gray-50">
+                                <td className="p-3">
+                                  <div className="font-bold text-black">{channel.name}</div>
+                                  <div className="text-xs text-gray-900">ID: {channel.id}</div>
+                                </td>
+                                <td className="p-3 text-center">
+                                  <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-bold ${
+                                    channel.state === 'STARTED' ? 'bg-green-200 text-green-800' :
+                                    channel.state === 'STOPPED' ? 'bg-gray-200 text-gray-800' :
+                                    channel.state === 'PAUSED' ? 'bg-yellow-200 text-yellow-800' :
+                                    'bg-blue-200 text-blue-800'
+                                  }`}>
+                                    {channel.state === 'STARTED' && <Activity className="w-3 h-3" />}
+                                    {channel.state === 'STOPPED' && <Square className="w-3 h-3" />}
+                                    {channel.state}
+                                  </span>
+                                </td>
+                                <td className="p-3 text-right font-mono text-black font-bold">{channel.received.toLocaleString()}</td>
+                                <td className="p-3 text-right font-mono text-green-700 font-bold">{channel.sent.toLocaleString()}</td>
+                                <td className="p-3 text-right font-mono text-red-700 font-bold">{channel.error.toLocaleString()}</td>
+                                <td className="p-3 text-right font-mono text-blue-700 font-bold">{channel.queued.toLocaleString()}</td>
+                                <td className="p-3 text-center">
+                                  <div className="flex items-center justify-center gap-2">
+                                    {channel.state === 'STARTED' ? (
+                                      <button
+                                        onClick={() => handleMirthAction('stop', channel.id)}
+                                        disabled={mirthActionLoading === channel.id}
+                                        className="p-2 bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50"
+                                        title="Stop Channel"
+                                      >
+                                        {mirthActionLoading === channel.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Square className="w-4 h-4" />}
+                                      </button>
+                                    ) : (
+                                      <button
+                                        onClick={() => handleMirthAction('start', channel.id)}
+                                        disabled={mirthActionLoading === channel.id}
+                                        className="p-2 bg-green-100 text-green-700 rounded hover:bg-green-200 disabled:opacity-50"
+                                        title="Start Channel"
+                                      >
+                                        {mirthActionLoading === channel.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                                      </button>
+                                    )}
+                                    <button
+                                      onClick={() => handleMirthAction('deploy', channel.id)}
+                                      disabled={mirthActionLoading === channel.id}
+                                      className="p-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 disabled:opacity-50"
+                                      title="Deploy Channel"
+                                    >
+                                      <Zap className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Recent Activity */}
+                      <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
+                          <h4 className="font-bold text-black text-lg">Recent Activity</h4>
+                        </div>
+                        <div className="divide-y divide-gray-200">
+                          {mirthData.recentActivity.map((activity, idx) => (
+                            <div key={idx} className="p-4 flex items-center gap-4">
+                              <div className={`p-2 rounded-full ${
+                                activity.status === 'success' ? 'bg-green-100' :
+                                activity.status === 'error' ? 'bg-red-100' :
+                                'bg-yellow-100'
+                              }`}>
+                                {activity.status === 'success' && <CheckCircle2 className="w-5 h-5 text-green-600" />}
+                                {activity.status === 'error' && <XCircle className="w-5 h-5 text-red-600" />}
+                                {activity.status === 'warning' && <AlertTriangle className="w-5 h-5 text-yellow-600" />}
+                              </div>
+                              <div className="flex-1">
+                                <div className="font-bold text-black">{activity.event}</div>
+                                <div className="text-sm text-gray-900">{activity.channelName}</div>
+                              </div>
+                              <div className="text-sm text-gray-800 font-medium">
+                                {formatTimestamp(activity.timestamp)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-12 text-gray-800">
+                      Click Refresh to load Mirth data
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Initial State */}
+      {!result && !running && selectedTab !== 'mirth' && (
+        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
+          <Eye className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+          <h2 className="text-xl font-bold text-black mb-2">Full Transparency Pipeline</h2>
+          <p className="text-gray-900 mb-6">
+            Click "Run Pipeline" to see every step of the ETL process with full visibility into:
+          </p>
+          <div className="grid grid-cols-4 gap-4 max-w-3xl mx-auto">
+            <div className="p-4 bg-blue-50 rounded-lg">
+              <Database className="w-8 h-8 mx-auto text-blue-600 mb-2" />
+              <div className="font-bold text-black">EXTRACT</div>
+              <div className="text-sm text-gray-900">Raw data from DB</div>
+            </div>
+            <div className="p-4 bg-yellow-50 rounded-lg">
+              <Shield className="w-8 h-8 mx-auto text-yellow-600 mb-2" />
+              <div className="font-bold text-black">VALIDATE</div>
+              <div className="text-sm text-gray-900">Each rule checked</div>
+            </div>
+            <div className="p-4 bg-purple-50 rounded-lg">
+              <Code className="w-8 h-8 mx-auto text-purple-600 mb-2" />
+              <div className="font-bold text-black">TRANSFORM</div>
+              <div className="text-sm text-gray-900">Field mappings</div>
+            </div>
+            <div className="p-4 bg-green-50 rounded-lg">
+              <FileText className="w-8 h-8 mx-auto text-green-600 mb-2" />
+              <div className="font-bold text-black">LOAD</div>
+              <div className="text-sm text-gray-900">HL7 output</div>
+            </div>
+          </div>
+          <div className="mt-6 pt-6 border-t border-gray-200">
+            <button
+              onClick={() => {
+                setSelectedTab('mirth');
+                if (!mirthData) fetchMirthData();
+              }}
+              className="flex items-center gap-2 px-6 py-3 bg-orange-600 text-white font-bold rounded-lg hover:bg-orange-700 mx-auto"
+            >
+              <Radio className="w-5 h-5" />
+              Monitor Mirth Channels
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Standalone Mirth Tab (accessible without running pipeline) */}
+      {!result && !running && selectedTab === 'mirth' && (
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSelectedTab('extract')}
+                className="text-gray-800 hover:text-gray-700"
+              >
+                ← Back to Pipeline
+              </button>
+              <h2 className="text-xl font-bold text-black">Mirth Connect Dashboard</h2>
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={fetchMirthData}
+                disabled={mirthLoading}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              >
+                {mirthLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                Refresh
+              </button>
+              <a
+                href="https://localhost:8443"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-700"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Open Mirth
+              </a>
+            </div>
+          </div>
+
+          {mirthLoading && !mirthData ? (
+            <div className="text-center py-12">
+              <Loader2 className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
+              <p className="text-gray-900 font-medium">Connecting to Mirth...</p>
+            </div>
+          ) : mirthData ? (
+            <div className="space-y-6">
+              {/* Connection Status */}
+              <div className={`p-4 rounded-lg border-2 ${mirthData.connected ? 'bg-green-50 border-green-300' : 'bg-yellow-50 border-yellow-300'}`}>
+                <div className="flex items-center gap-3">
+                  {mirthData.connected ? (
+                    <CheckCircle2 className="w-6 h-6 text-green-600" />
+                  ) : (
+                    <AlertTriangle className="w-6 h-6 text-yellow-600" />
+                  )}
+                  <div>
+                    <div className="font-bold text-black">
+                      {mirthData.connected ? 'Connected to Mirth Connect' : 'Demo Mode (Configure MIRTH_HOST to connect)'}
+                    </div>
+                    <div className="text-sm text-gray-700">
+                      {mirthData.serverInfo?.version} | Server Time: {mirthData.serverInfo?.serverTime ? formatTimestamp(mirthData.serverInfo.serverTime) : 'N/A'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Summary Stats */}
+              <div className="grid grid-cols-5 gap-4">
+                <div className="bg-blue-100 border-2 border-blue-300 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-blue-800">{mirthData.summary.totalChannels}</div>
+                  <div className="text-sm font-medium text-blue-700">Total Channels</div>
+                </div>
+                <div className="bg-green-100 border-2 border-green-300 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-green-800">{mirthData.summary.runningChannels}</div>
+                  <div className="text-sm font-medium text-green-700">Running</div>
+                </div>
+                <div className="bg-gray-100 border-2 border-gray-300 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-gray-800">{mirthData.summary.stoppedChannels}</div>
+                  <div className="text-sm font-medium text-gray-700">Stopped</div>
+                </div>
+                <div className="bg-purple-100 border-2 border-purple-300 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-purple-800">{mirthData.summary.totalSent}</div>
+                  <div className="text-sm font-medium text-purple-700">Messages Sent</div>
+                </div>
+                <div className="bg-red-100 border-2 border-red-300 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-red-800">{mirthData.summary.totalErrors}</div>
+                  <div className="text-sm font-medium text-red-700">Errors</div>
+                </div>
+              </div>
+
+              {/* Channels Table */}
+              <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
+                  <h4 className="font-bold text-black text-lg">Channel Status</h4>
+                </div>
+                <table className="w-full">
+                  <thead>
+                    <tr className="bg-gray-50 border-b-2 border-gray-300">
+                      <th className="text-left p-3 font-bold text-black">Channel Name</th>
+                      <th className="text-center p-3 font-bold text-black">Status</th>
+                      <th className="text-right p-3 font-bold text-black">Received</th>
+                      <th className="text-right p-3 font-bold text-black">Sent</th>
+                      <th className="text-right p-3 font-bold text-black">Errors</th>
+                      <th className="text-right p-3 font-bold text-black">Queued</th>
+                      <th className="text-center p-3 font-bold text-black">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mirthData.channels.map((channel) => (
+                      <tr key={channel.id} className="border-b border-gray-200 hover:bg-gray-50">
+                        <td className="p-3">
+                          <div className="font-bold text-black">{channel.name}</div>
+                          <div className="text-xs text-gray-900">ID: {channel.id}</div>
+                        </td>
+                        <td className="p-3 text-center">
+                          <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-bold ${
+                            channel.state === 'STARTED' ? 'bg-green-200 text-green-800' :
+                            channel.state === 'STOPPED' ? 'bg-gray-200 text-gray-800' :
+                            channel.state === 'PAUSED' ? 'bg-yellow-200 text-yellow-800' :
+                            'bg-blue-200 text-blue-800'
+                          }`}>
+                            {channel.state === 'STARTED' && <Activity className="w-3 h-3" />}
+                            {channel.state === 'STOPPED' && <Square className="w-3 h-3" />}
+                            {channel.state}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right font-mono text-black font-bold">{channel.received.toLocaleString()}</td>
+                        <td className="p-3 text-right font-mono text-green-700 font-bold">{channel.sent.toLocaleString()}</td>
+                        <td className="p-3 text-right font-mono text-red-700 font-bold">{channel.error.toLocaleString()}</td>
+                        <td className="p-3 text-right font-mono text-blue-700 font-bold">{channel.queued.toLocaleString()}</td>
+                        <td className="p-3 text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            {channel.state === 'STARTED' ? (
+                              <button
+                                onClick={() => handleMirthAction('stop', channel.id)}
+                                disabled={mirthActionLoading === channel.id}
+                                className="p-2 bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50"
+                                title="Stop Channel"
+                              >
+                                {mirthActionLoading === channel.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Square className="w-4 h-4" />}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleMirthAction('start', channel.id)}
+                                disabled={mirthActionLoading === channel.id}
+                                className="p-2 bg-green-100 text-green-700 rounded hover:bg-green-200 disabled:opacity-50"
+                                title="Start Channel"
+                              >
+                                {mirthActionLoading === channel.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleMirthAction('deploy', channel.id)}
+                              disabled={mirthActionLoading === channel.id}
+                              className="p-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 disabled:opacity-50"
+                              title="Deploy Channel"
+                            >
+                              <Zap className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Recent Activity */}
+              <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
+                  <h4 className="font-bold text-black text-lg">Recent Activity</h4>
+                </div>
+                <div className="divide-y divide-gray-200">
+                  {mirthData.recentActivity.map((activity, idx) => (
+                    <div key={idx} className="p-4 flex items-center gap-4">
+                      <div className={`p-2 rounded-full ${
+                        activity.status === 'success' ? 'bg-green-100' :
+                        activity.status === 'error' ? 'bg-red-100' :
+                        'bg-yellow-100'
+                      }`}>
+                        {activity.status === 'success' && <CheckCircle2 className="w-5 h-5 text-green-600" />}
+                        {activity.status === 'error' && <XCircle className="w-5 h-5 text-red-600" />}
+                        {activity.status === 'warning' && <AlertTriangle className="w-5 h-5 text-yellow-600" />}
+                      </div>
+                      <div className="flex-1">
+                        <div className="font-bold text-black">{activity.event}</div>
+                        <div className="text-sm text-gray-900">{activity.channelName}</div>
+                      </div>
+                      <div className="text-sm text-gray-800 font-medium">
+                        {formatTimestamp(activity.timestamp)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-12">
+              <Radio className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+              <p className="text-gray-900">Click Refresh to load Mirth channel data</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

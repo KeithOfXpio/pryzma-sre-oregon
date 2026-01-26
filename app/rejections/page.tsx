@@ -1,0 +1,519 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  RefreshCw,
+  Filter,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Wrench,
+  ChevronDown,
+  ChevronUp,
+  User,
+  FileText,
+  Search,
+  AlertCircle,
+  Code,
+  Calendar,
+} from 'lucide-react';
+
+interface Rejection {
+  id: number;
+  patient_id: number | null;
+  first_name: string | null;
+  last_name: string | null;
+  consumer_id: string | null;
+  batch_id: number;
+  batch_number: string;
+  error_source: string;
+  error_category: string;
+  error_code: string | null;
+  error_field: string | null;
+  error_segment: string | null;
+  error_description: string;
+  current_value: string | null;
+  valid_values: string[] | null;
+  suggested_fix: string | null;
+  fix_type: string | null;
+  status: string;
+  priority: number;
+  assigned_to: string | null;
+  created_at: string;
+}
+
+interface Summary {
+  total: number;
+  pending: number;
+  in_progress: number;
+  fixed: number;
+  dismissed: number;
+}
+
+interface CategoryBreakdown {
+  error_category: string;
+  total: number;
+  pending: number;
+}
+
+const CATEGORY_LABELS: Record<string, { label: string; icon: typeof AlertTriangle; color: string }> = {
+  invalid_code: { label: 'Invalid Code', icon: Code, color: 'red' },
+  missing_field: { label: 'Missing Required', icon: AlertCircle, color: 'orange' },
+  format_error: { label: 'Format Error', icon: FileText, color: 'yellow' },
+  date_error: { label: 'Date Error', icon: Calendar, color: 'blue' },
+  fatal: { label: 'Fatal Error', icon: XCircle, color: 'red' },
+  other: { label: 'Other', icon: AlertTriangle, color: 'gray' },
+};
+
+const STATUS_FILTERS = [
+  { value: '', label: 'All Pending' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'fixed', label: 'Fixed' },
+  { value: 'dismissed', label: 'Dismissed' },
+];
+
+export default function RejectionsPage() {
+  const [rejections, setRejections] = useState<Rejection[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [categories, setCategories] = useState<CategoryBreakdown[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [updating, setUpdating] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetchData();
+  }, [statusFilter, categoryFilter]);
+
+  async function fetchData() {
+    setLoading(true);
+    try {
+      // Fetch summary stats
+      const summaryRes = await fetch('/api/rejections?summary=true');
+      if (summaryRes.ok) {
+        const summaryData = await summaryRes.json();
+        setSummary(summaryData.data.summary);
+        setCategories(summaryData.data.byCategory || []);
+      }
+
+      // Fetch rejections list
+      let url = '/api/rejections?';
+      if (statusFilter) url += `status=${statusFilter}&`;
+      if (categoryFilter) url += `category=${categoryFilter}&`;
+
+      const rejectionsRes = await fetch(url);
+      if (rejectionsRes.ok) {
+        const rejectionsData = await rejectionsRes.json();
+        setRejections(rejectionsData.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch data:', error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function applyFix(id: number, fixedValue: string) {
+    setUpdating(id);
+    try {
+      const response = await fetch('/api/rejections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          action: 'fix',
+          fixed_value: fixedValue,
+          fixed_by: 'user',
+        }),
+      });
+
+      if (response.ok) {
+        fetchData();
+      }
+    } catch (error) {
+      console.error('Failed to apply fix:', error);
+    } finally {
+      setUpdating(null);
+    }
+  }
+
+  async function dismissRejection(id: number, reason: string) {
+    setUpdating(id);
+    try {
+      const response = await fetch('/api/rejections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          action: 'dismiss',
+          dismissed_reason: reason,
+          dismissed_by: 'user',
+        }),
+      });
+
+      if (response.ok) {
+        fetchData();
+      }
+    } catch (error) {
+      console.error('Failed to dismiss:', error);
+    } finally {
+      setUpdating(null);
+    }
+  }
+
+  const filteredRejections = rejections.filter(r => {
+    if (!searchTerm) return true;
+    const search = searchTerm.toLowerCase();
+    return (
+      r.consumer_id?.toLowerCase().includes(search) ||
+      r.first_name?.toLowerCase().includes(search) ||
+      r.last_name?.toLowerCase().includes(search) ||
+      r.error_description.toLowerCase().includes(search) ||
+      r.error_field?.toLowerCase().includes(search)
+    );
+  });
+
+  const getCategoryInfo = (category: string) => {
+    return CATEGORY_LABELS[category] || CATEGORY_LABELS.other;
+  };
+
+  const getPriorityBadge = (priority: number) => {
+    if (priority >= 2) {
+      return <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded text-xs font-bold">HIGH</span>;
+    }
+    if (priority === 1) {
+      return <span className="px-2 py-0.5 bg-yellow-100 text-yellow-800 rounded text-xs font-bold">MED</span>;
+    }
+    return null;
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Header */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <AlertTriangle className="w-10 h-10 text-orange-600" />
+            <div>
+              <h1 className="text-2xl font-bold text-black">Rejection Queue</h1>
+              <p className="text-gray-800">
+                Review and fix records rejected by DBHDS
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={fetchData}
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        {/* Summary Stats */}
+        {summary && (
+          <div className="grid grid-cols-5 gap-4 mt-6 pt-6 border-t-2 border-gray-200">
+            <div className="text-center p-3 bg-gray-50 rounded-lg">
+              <div className="text-2xl font-bold text-black">{summary.total}</div>
+              <div className="text-sm text-gray-600 font-medium">Total</div>
+            </div>
+            <div className="text-center p-3 bg-orange-50 rounded-lg border-2 border-orange-200">
+              <div className="text-2xl font-bold text-orange-800">{summary.pending}</div>
+              <div className="text-sm text-orange-700 font-medium">Pending</div>
+            </div>
+            <div className="text-center p-3 bg-blue-50 rounded-lg">
+              <div className="text-2xl font-bold text-blue-800">{summary.in_progress}</div>
+              <div className="text-sm text-blue-700 font-medium">In Progress</div>
+            </div>
+            <div className="text-center p-3 bg-green-50 rounded-lg">
+              <div className="text-2xl font-bold text-green-800">{summary.fixed}</div>
+              <div className="text-sm text-green-700 font-medium">Fixed</div>
+            </div>
+            <div className="text-center p-3 bg-gray-50 rounded-lg">
+              <div className="text-2xl font-bold text-gray-600">{summary.dismissed}</div>
+              <div className="text-sm text-gray-600 font-medium">Dismissed</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Category Breakdown */}
+      {categories.length > 0 && (
+        <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
+          <h3 className="font-bold text-black mb-3">Errors by Category</h3>
+          <div className="flex gap-3 flex-wrap">
+            {categories.map((cat) => {
+              const info = getCategoryInfo(cat.error_category);
+              const Icon = info.icon;
+              return (
+                <button
+                  key={cat.error_category}
+                  onClick={() => setCategoryFilter(cat.error_category === categoryFilter ? '' : cat.error_category)}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-lg border-2 transition-colors ${
+                    categoryFilter === cat.error_category
+                      ? 'border-purple-500 bg-purple-50'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 text-${info.color}-600`} />
+                  <span className="font-medium text-black">{info.label}</span>
+                  <span className="px-2 py-0.5 bg-gray-100 text-gray-800 rounded-full text-sm font-bold">
+                    {cat.pending}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Filters */}
+      <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
+        <div className="flex items-center gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search by name, ID, or error..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Filter className="w-5 h-5 text-gray-500" />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+            >
+              {STATUS_FILTERS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Rejections List */}
+      <div className="space-y-4">
+        {loading ? (
+          <div className="bg-white rounded-xl shadow-lg p-8 text-center">
+            <RefreshCw className="w-8 h-8 mx-auto text-purple-600 animate-spin mb-2" />
+            <p className="text-gray-800">Loading rejections...</p>
+          </div>
+        ) : filteredRejections.length === 0 ? (
+          <div className="bg-white rounded-xl shadow-lg p-8 text-center">
+            <CheckCircle2 className="w-12 h-12 mx-auto text-green-500 mb-3" />
+            <p className="text-black font-bold text-lg">All Clear!</p>
+            <p className="text-gray-600">No pending rejections to review.</p>
+          </div>
+        ) : (
+          filteredRejections.map((rejection) => {
+            const catInfo = getCategoryInfo(rejection.error_category);
+            const CatIcon = catInfo.icon;
+
+            return (
+              <div
+                key={rejection.id}
+                className={`bg-white rounded-xl shadow-lg border-l-4 overflow-hidden ${
+                  rejection.priority >= 2 ? 'border-red-500' :
+                  rejection.priority === 1 ? 'border-yellow-500' :
+                  'border-gray-300'
+                }`}
+              >
+                {/* Header */}
+                <div
+                  className="p-4 cursor-pointer hover:bg-gray-50"
+                  onClick={() => setExpandedId(expandedId === rejection.id ? null : rejection.id)}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className={`p-2 bg-${catInfo.color}-100 rounded-lg`}>
+                        <CatIcon className={`w-5 h-5 text-${catInfo.color}-600`} />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          {rejection.first_name && rejection.last_name ? (
+                            <span className="font-bold text-black">
+                              {rejection.first_name} {rejection.last_name}
+                            </span>
+                          ) : (
+                            <span className="font-bold text-gray-500">Unknown Patient</span>
+                          )}
+                          {rejection.consumer_id && (
+                            <span className="text-sm font-mono text-gray-600">
+                              ({rejection.consumer_id})
+                            </span>
+                          )}
+                          {getPriorityBadge(rejection.priority)}
+                        </div>
+                        <p className="text-gray-800 mt-1">{rejection.error_description}</p>
+                        <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
+                          <span>{catInfo.label}</span>
+                          {rejection.error_field && (
+                            <>
+                              <span className="text-gray-400">•</span>
+                              <span className="font-mono">{rejection.error_segment}-{rejection.error_field}</span>
+                            </>
+                          )}
+                          <span className="text-gray-400">•</span>
+                          <span>Batch #{rejection.batch_number}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {rejection.status === 'pending' && (
+                        <span className="px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm font-bold">
+                          Pending
+                        </span>
+                      )}
+                      {rejection.status === 'in_progress' && (
+                        <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-bold">
+                          In Progress
+                        </span>
+                      )}
+                      {rejection.status === 'fixed' && (
+                        <span className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-bold">
+                          Fixed
+                        </span>
+                      )}
+                      {expandedId === rejection.id ? (
+                        <ChevronUp className="w-5 h-5 text-gray-400" />
+                      ) : (
+                        <ChevronDown className="w-5 h-5 text-gray-400" />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expanded Details */}
+                {expandedId === rejection.id && (
+                  <div className="border-t-2 border-gray-200 p-4 bg-gray-50">
+                    <div className="grid grid-cols-2 gap-6">
+                      <div>
+                        <h4 className="font-bold text-black mb-2">Error Details</h4>
+                        <dl className="space-y-2 text-sm">
+                          <div>
+                            <dt className="text-gray-600">Field:</dt>
+                            <dd className="font-mono font-bold text-black">
+                              {rejection.error_segment && rejection.error_field
+                                ? `${rejection.error_segment}-${rejection.error_field}`
+                                : 'Not specified'}
+                            </dd>
+                          </div>
+                          {rejection.current_value && (
+                            <div>
+                              <dt className="text-gray-600">Current Value:</dt>
+                              <dd className="font-mono bg-red-50 text-red-800 px-2 py-1 rounded">
+                                {rejection.current_value}
+                              </dd>
+                            </div>
+                          )}
+                          {rejection.error_code && (
+                            <div>
+                              <dt className="text-gray-600">Error Code:</dt>
+                              <dd className="font-mono text-black">{rejection.error_code}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt className="text-gray-600">Source:</dt>
+                            <dd className="text-black capitalize">{rejection.error_source}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                      <div>
+                        {rejection.suggested_fix && (
+                          <div className="mb-4">
+                            <h4 className="font-bold text-black mb-2">Suggested Fix</h4>
+                            <p className="text-gray-800 bg-green-50 p-3 rounded-lg border border-green-200">
+                              {rejection.suggested_fix}
+                            </p>
+                          </div>
+                        )}
+                        {rejection.valid_values && rejection.valid_values.length > 0 && (
+                          <div>
+                            <h4 className="font-bold text-black mb-2">Valid Values</h4>
+                            <div className="flex flex-wrap gap-2">
+                              {rejection.valid_values.slice(0, 10).map((val) => (
+                                <button
+                                  key={val}
+                                  onClick={() => applyFix(rejection.id, val)}
+                                  disabled={updating === rejection.id}
+                                  className="px-3 py-1 bg-white border-2 border-gray-300 rounded-lg text-sm font-mono hover:border-purple-500 hover:bg-purple-50 disabled:opacity-50"
+                                >
+                                  {val}
+                                </button>
+                              ))}
+                              {rejection.valid_values.length > 10 && (
+                                <span className="px-3 py-1 text-gray-500 text-sm">
+                                  +{rejection.valid_values.length - 10} more
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    {rejection.status === 'pending' && (
+                      <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                        <Link
+                          href={`/patients/${rejection.patient_id}`}
+                          className="text-purple-600 font-bold hover:underline"
+                        >
+                          View Patient Record
+                        </Link>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => dismissRejection(rejection.id, 'False positive')}
+                            disabled={updating === rejection.id}
+                            className="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 disabled:opacity-50"
+                          >
+                            Dismiss
+                          </button>
+                          {rejection.fix_type === 'select_valid_code' && rejection.valid_values ? (
+                            <select
+                              onChange={(e) => {
+                                if (e.target.value) applyFix(rejection.id, e.target.value);
+                              }}
+                              disabled={updating === rejection.id}
+                              className="px-4 py-2 border-2 border-green-500 rounded-lg font-bold bg-green-50 text-green-800"
+                            >
+                              <option value="">Select Fix...</option>
+                              {rejection.valid_values.map((val) => (
+                                <option key={val} value={val}>{val}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                const value = prompt('Enter the corrected value:');
+                                if (value) applyFix(rejection.id, value);
+                              }}
+                              disabled={updating === rejection.id}
+                              className="flex items-center gap-1 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50"
+                            >
+                              <Wrench className="w-4 h-4" />
+                              Apply Fix
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
