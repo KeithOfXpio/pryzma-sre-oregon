@@ -294,7 +294,8 @@ CREATE TABLE IF NOT EXISTS spec_documents (
     ai_extraction_json TEXT,
     status TEXT DEFAULT 'pending',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    uploaded_by TEXT
+    uploaded_by TEXT,
+    UNIQUE(agency_id, title)
 );
 
 -- Agency Code Tables
@@ -547,36 +548,30 @@ INSERT OR IGNORE INTO state_agencies (
     '["ADT^A01", "ADT^A03", "ADT^A08"]'
 );
 
--- Link spec documents to agencies (only insert if not exists)
-INSERT INTO spec_documents (agency_id, document_type, title, version, status)
+-- Link spec documents to agencies (UNIQUE constraint prevents duplicates)
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
 SELECT id, 'specification', 'DBHDS EDW Modernization CSB EHR Interface Design', '1.8', 'active'
-FROM state_agencies WHERE code = 'DBHDS'
-AND NOT EXISTS (SELECT 1 FROM spec_documents WHERE title = 'DBHDS EDW Modernization CSB EHR Interface Design');
+FROM state_agencies WHERE code = 'DBHDS';
 
-INSERT INTO spec_documents (agency_id, document_type, title, version, status)
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
 SELECT id, 'specification', 'OHA ROADS EDI Data Dictionary and Business Rules', '1.36', 'active'
-FROM state_agencies WHERE code = 'OHA-ROADS'
-AND NOT EXISTS (SELECT 1 FROM spec_documents WHERE title = 'OHA ROADS EDI Data Dictionary and Business Rules');
+FROM state_agencies WHERE code = 'OHA-ROADS';
 
-INSERT INTO spec_documents (agency_id, document_type, title, version, status)
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
 SELECT id, 'specification', 'Iowa Central Data Repository Requirements', '2020', 'active'
-FROM state_agencies WHERE code = 'IOWA-CDR'
-AND NOT EXISTS (SELECT 1 FROM spec_documents WHERE title = 'Iowa Central Data Repository Requirements');
+FROM state_agencies WHERE code = 'IOWA-CDR';
 
-INSERT INTO spec_documents (agency_id, document_type, title, version, status)
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
 SELECT id, 'specification', 'AKAIMS Minimal Data Set Guide', '2018', 'active'
-FROM state_agencies WHERE code = 'AKAIMS'
-AND NOT EXISTS (SELECT 1 FROM spec_documents WHERE title = 'AKAIMS Minimal Data Set Guide');
+FROM state_agencies WHERE code = 'AKAIMS';
 
-INSERT INTO spec_documents (agency_id, document_type, title, version, status)
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
 SELECT id, 'implementation_guide', 'TEDS Coding Instructions', '2020', 'active'
-FROM state_agencies WHERE code = 'TEDS'
-AND NOT EXISTS (SELECT 1 FROM spec_documents WHERE title = 'TEDS Coding Instructions');
+FROM state_agencies WHERE code = 'TEDS';
 
-INSERT INTO spec_documents (agency_id, document_type, title, version, status)
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
 SELECT id, 'specification', 'DARTS Manual FY2023 SUD', 'FY2023', 'active'
-FROM state_agencies WHERE code = 'DARTS'
-AND NOT EXISTS (SELECT 1 FROM spec_documents WHERE title = 'DARTS Manual FY2023 SUD');
+FROM state_agencies WHERE code = 'DARTS';
 
 -- ============================================
 -- HL7 MESSAGE TRACKING & REJECTION QUEUE
