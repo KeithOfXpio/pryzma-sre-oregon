@@ -407,7 +407,7 @@ function buildHL7Message(record: ExtractedRecord, diagnoses: DiagnosisRecord[], 
   return segments.join('\r');
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(_request: NextRequest) {
   try {
     // EXTRACT: Pull all records from database
     const extractQuery = `

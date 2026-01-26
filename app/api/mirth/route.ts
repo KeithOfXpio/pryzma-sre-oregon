@@ -15,23 +15,6 @@ const MIRTH_CONFIG = {
 const MIRTH_BASE_URL = `https://${MIRTH_CONFIG.host}:${MIRTH_CONFIG.port}/api`;
 
 // Types
-interface ChannelStatus {
-  channelId: string;
-  name: string;
-  state: 'STARTED' | 'STOPPED' | 'PAUSED' | 'DEPLOYING' | 'UNDEPLOYED';
-  deployedRevisionDelta: number;
-  deployedDate: string;
-}
-
-interface ChannelStatistics {
-  channelId: string;
-  received: number;
-  sent: number;
-  error: number;
-  filtered: number;
-  queued: number;
-}
-
 interface MirthDashboardData {
   connected: boolean;
   serverInfo: {

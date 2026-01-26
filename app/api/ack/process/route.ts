@@ -2,7 +2,7 @@
 // Processes acknowledgment files from DBHDS and creates rejection queue entries
 
 import { NextRequest, NextResponse } from 'next/server';
-import db, {
+import {
   hl7MessageQueries,
   hl7AckQueries,
   rejectionQueueQueries,

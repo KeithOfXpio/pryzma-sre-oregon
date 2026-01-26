@@ -1,6 +1,6 @@
 // Rejection Queue API
 import { NextRequest, NextResponse } from 'next/server';
-import db, {
+import {
   rejectionQueueQueries,
   rejectionStatsQueries,
 } from '@/lib/db';

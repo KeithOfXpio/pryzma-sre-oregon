@@ -12,7 +12,6 @@ import {
   Download,
   CheckCircle2,
   Clock,
-  AlertTriangle,
   Sparkles,
 } from 'lucide-react';
 

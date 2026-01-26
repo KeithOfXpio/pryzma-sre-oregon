@@ -11,10 +11,8 @@ import {
   PlayCircle,
   RefreshCw,
   Loader2,
-  Send,
   Shield,
   Code,
-  Building,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -839,7 +837,7 @@ export default function PipelinePage() {
           <Eye className="w-16 h-16 mx-auto text-gray-400 mb-4" />
           <h2 className="text-xl font-bold text-black mb-2">Full Transparency Pipeline</h2>
           <p className="text-gray-900 mb-6">
-            Click "Run Pipeline" to see every step of the ETL process with full visibility into:
+            Click &ldquo;Run Pipeline&rdquo; to see every step of the ETL process with full visibility into:
           </p>
           <div className="grid grid-cols-4 gap-4 max-w-3xl mx-auto">
             <div className="p-4 bg-blue-50 rounded-lg">

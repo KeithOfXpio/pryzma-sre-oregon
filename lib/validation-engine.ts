@@ -226,7 +226,7 @@ function validateRequiredFields(
 function validateCodeTables(
   record: RecordToValidate,
   errors: ValidationError[],
-  warnings: ValidationError[]
+  _warnings: ValidationError[]
 ): void {
   for (const [fieldName, tableInfo] of Object.entries(CODE_TABLES)) {
     const value = record[fieldName];
