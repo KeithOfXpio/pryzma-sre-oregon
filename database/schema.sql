@@ -210,6 +210,47 @@ END;
 INSERT OR IGNORE INTO scheduler_config (id, enabled, interval_hours) VALUES (1, TRUE, 2);
 
 -- ============================================
+-- SAMPLE PATIENT DATA FOR DEMO
+-- ============================================
+
+-- Sample Patients
+INSERT OR IGNORE INTO patients (consumer_id, first_name, last_name, date_of_birth, gender_code, race_code, hispanic_origin_code, ssn, street_address, city, state, zip_code, phone)
+VALUES
+  ('CSB-10001', 'John', 'Smith', '1985-03-15', '01A', '05A', '06A', '123456789', '123 Main St', 'Richmond', 'VA', '23220', '8045551234'),
+  ('CSB-10002', 'Maria', 'Garcia', '1990-07-22', '02A', '03A', '01A', '234567890', '456 Oak Ave', 'Norfolk', 'VA', '23510', '7575552345'),
+  ('CSB-10003', 'James', 'Williams', '1978-11-08', '01A', '04A', '06A', '345678901', '789 Pine Rd', 'Virginia Beach', 'VA', '23451', '7575553456'),
+  ('CSB-10004', 'Sarah', 'Johnson', '1995-01-30', '02A', '05A', '06A', '456789012', '321 Elm St', 'Alexandria', 'VA', '22301', '7035554567'),
+  ('CSB-10005', 'Michael', 'Brown', '1982-09-12', '01A', '04A', '06A', '567890123', '654 Maple Dr', 'Roanoke', 'VA', '24011', '5405555678'),
+  ('CSB-10006', 'Jennifer', 'Davis', '1988-04-25', '02A', '05A', '06A', '678901234', '987 Cedar Ln', 'Charlottesville', 'VA', '22901', '4345556789'),
+  ('CSB-10007', 'Robert', 'Martinez', '1975-12-03', '01A', '03A', '02A', '789012345', '147 Birch Way', 'Lynchburg', 'VA', '24501', '4345557890'),
+  ('CSB-10008', 'Lisa', 'Anderson', '1992-06-18', '02A', '05A', '06A', '890123456', '258 Spruce Ave', 'Hampton', 'VA', '23669', '7575558901');
+
+-- Sample Visits (Admissions and Discharges)
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-001', 'O', '01A', '2026-01-15', 'A01' FROM patients WHERE consumer_id = 'CSB-10001';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-002', 'O', '02A', '2026-01-18', 'A01' FROM patients WHERE consumer_id = 'CSB-10002';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, discharge_date, discharge_status, message_type)
+SELECT id, 'V2026-003', 'O', '03A', '2026-01-10', '2026-01-24', '01A', 'A03' FROM patients WHERE consumer_id = 'CSB-10003';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-004', 'O', '01A', '2026-01-20', 'A01' FROM patients WHERE consumer_id = 'CSB-10004';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, discharge_date, discharge_status, message_type)
+SELECT id, 'V2026-005', 'O', '04A', '2026-01-05', '2026-01-22', '02A', 'A03' FROM patients WHERE consumer_id = 'CSB-10005';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-006', 'O', '01A', '2026-01-22', 'A01' FROM patients WHERE consumer_id = 'CSB-10006';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-007', 'O', '02A', '2026-01-23', 'A01' FROM patients WHERE consumer_id = 'CSB-10007';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-008', 'O', '05A', '2026-01-25', 'A01' FROM patients WHERE consumer_id = 'CSB-10008';
+
+-- ============================================
 -- SPEC MANAGER TABLES
 -- State Reporting Change Management System
 -- ============================================
