@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -37,6 +37,14 @@ interface Agency {
 }
 
 export default function AgenciesPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center">Loading...</div>}>
+      <AgenciesContent />
+    </Suspense>
+  );
+}
+
+function AgenciesContent() {
   const searchParams = useSearchParams();
   const stateFilter = searchParams.get('state');
 

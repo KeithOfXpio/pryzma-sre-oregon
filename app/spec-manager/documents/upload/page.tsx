@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -30,6 +30,14 @@ const DOCUMENT_TYPES = [
 ];
 
 export default function DocumentUploadPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center">Loading...</div>}>
+      <DocumentUploadContent />
+    </Suspense>
+  );
+}
+
+function DocumentUploadContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedAgency = searchParams.get('agency');
