@@ -1,0 +1,84 @@
+{
+  "document": {
+    "title": "DBHDS EDW Modernization CSB EHR Interface Design",
+    "version": "1.7",
+    "effective_date": "2024-07-01",
+    "agency": "Virginia DBHDS"
+  },
+  "changes_from_v1.7_to_v1.8": [
+    {
+      "change_type": "code_added",
+      "severity": "medium",
+      "segment": "PID-8",
+      "field": "Gender Code",
+      "description": "New gender code 03A (Non-Binary) added in v1.8",
+      "old_values": ["01A", "02A", "97A", "98A"],
+      "new_values": ["01A", "02A", "03A", "97A", "98A"]
+    },
+    {
+      "change_type": "field_required",
+      "severity": "high",
+      "segment": "ZAA-24",
+      "field": "Gender Identity",
+      "description": "Gender Identity field changed from optional to required for A01 messages in v1.8",
+      "old_requirement": "optional",
+      "new_requirement": "required_for_A01"
+    },
+    {
+      "change_type": "code_deprecated",
+      "severity": "low",
+      "segment": "PV1-36",
+      "field": "Discharge Status",
+      "description": "Discharge code 08A (Left AMA - Administrative) deprecated in v1.8, use 04A instead",
+      "deprecated_code": "08A",
+      "replacement_code": "04A"
+    },
+    {
+      "change_type": "format_change",
+      "severity": "medium",
+      "segment": "PID-19",
+      "field": "SSN",
+      "description": "SSN format changed from allowing dashes (XXX-XX-XXXX) to requiring 9 digits only (XXXXXXXXX)",
+      "old_format": "XXX-XX-XXXX or XXXXXXXXX",
+      "new_format": "XXXXXXXXX only"
+    },
+    {
+      "change_type": "new_segment",
+      "severity": "high",
+      "segment": "ZBH",
+      "field": "Behavioral Health Extended Data",
+      "description": "New ZBH segment added in v1.8 for tracking MAT (Medication Assisted Treatment) data",
+      "new_fields": ["ZBH-1 MAT Indicator", "ZBH-2 MAT Medication Type", "ZBH-3 MAT Start Date"]
+    },
+    {
+      "change_type": "validation_rule",
+      "severity": "medium",
+      "segment": "PV1-44/45",
+      "field": "Admission/Discharge Date",
+      "description": "New validation: Discharge date must be >= Admission date (was not enforced in v1.7)",
+      "old_validation": "none",
+      "new_validation": "discharge_date >= admission_date"
+    }
+  ],
+  "v1.7_code_tables": {
+    "gender": [
+      {"code": "01A", "description": "Male"},
+      {"code": "02A", "description": "Female"},
+      {"code": "97A", "description": "Unknown"},
+      {"code": "98A", "description": "Not Collected"}
+    ],
+    "discharge_status": [
+      {"code": "01A", "description": "Treatment Completed"},
+      {"code": "02A", "description": "Dropped Out"},
+      {"code": "03A", "description": "Terminated by Facility"},
+      {"code": "04A", "description": "Transferred"},
+      {"code": "05A", "description": "Incarcerated"},
+      {"code": "06A", "description": "Death"},
+      {"code": "07A", "description": "Other"},
+      {"code": "08A", "description": "Left AMA - Administrative", "status": "deprecated_in_v1.8"},
+      {"code": "97A", "description": "Unknown"},
+      {"code": "98A", "description": "Not Collected"},
+      {"code": "99A", "description": "Not Applicable"}
+    ]
+  }
+}

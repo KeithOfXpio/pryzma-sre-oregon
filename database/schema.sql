@@ -573,6 +573,90 @@ INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, 
 SELECT id, 'specification', 'DARTS Manual FY2023 SUD', 'FY2023', 'active'
 FROM state_agencies WHERE code = 'DARTS';
 
+-- Add DBHDS v1.7 as superseded version for change detection demo
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, effective_date, status)
+SELECT id, 'specification', 'DBHDS EDW Modernization CSB EHR Interface Design', '1.7', '2024-07-01', 'superseded'
+FROM state_agencies WHERE code = 'DBHDS';
+
+-- Seed test spec changes (v1.7 → v1.8) for demonstration
+INSERT OR IGNORE INTO spec_changes (agency_id, old_document_id, new_document_id, change_type, severity, affected_segment, affected_field, old_value, new_value, description, ai_analysis, technical_requirements, implementation_effort, status)
+SELECT
+  (SELECT id FROM state_agencies WHERE code = 'DBHDS'),
+  (SELECT id FROM spec_documents WHERE version = '1.7' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  (SELECT id FROM spec_documents WHERE version = '1.8' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  'code_added', 'medium', 'PID', 'PID-8 (Gender)',
+  '01A, 02A, 97A, 98A', '01A, 02A, 03A, 97A, 98A',
+  'New gender code 03A (Non-Binary) added',
+  'Low impact change. Systems should accept the new code but existing mappings remain valid.',
+  'Add code 03A to gender lookup table. Update validation to accept new code.',
+  'low', 'detected'
+WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'PID-8 (Gender)' AND change_type = 'code_added');
+
+INSERT OR IGNORE INTO spec_changes (agency_id, old_document_id, new_document_id, change_type, severity, affected_segment, affected_field, old_value, new_value, description, ai_analysis, technical_requirements, implementation_effort, status)
+SELECT
+  (SELECT id FROM state_agencies WHERE code = 'DBHDS'),
+  (SELECT id FROM spec_documents WHERE version = '1.7' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  (SELECT id FROM spec_documents WHERE version = '1.8' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  'requirement_change', 'high', 'ZAA', 'ZAA-24 (Gender Identity)',
+  'Optional', 'Required for A01',
+  'Gender Identity field now required for admission (A01) messages',
+  'HIGH IMPACT: All A01 messages must now include Gender Identity. Requires data collection workflow change.',
+  '1. Add Gender Identity field to intake forms. 2. Create mapping from EHR. 3. Implement default value for historical records.',
+  'high', 'detected'
+WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'ZAA-24 (Gender Identity)');
+
+INSERT OR IGNORE INTO spec_changes (agency_id, old_document_id, new_document_id, change_type, severity, affected_segment, affected_field, old_value, new_value, description, ai_analysis, technical_requirements, implementation_effort, status)
+SELECT
+  (SELECT id FROM state_agencies WHERE code = 'DBHDS'),
+  (SELECT id FROM spec_documents WHERE version = '1.7' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  (SELECT id FROM spec_documents WHERE version = '1.8' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  'code_deprecated', 'low', 'PV1', 'PV1-36 (Discharge Status)',
+  '08A (Left AMA) - Active', '08A - Deprecated, use 04A',
+  'Discharge code 08A deprecated, use 04A instead',
+  'Minor impact. Update mappings to use 04A for AMA discharges.',
+  'Update discharge status mapping: 08A → 04A.',
+  'low', 'detected'
+WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'PV1-36 (Discharge Status)');
+
+INSERT OR IGNORE INTO spec_changes (agency_id, old_document_id, new_document_id, change_type, severity, affected_segment, affected_field, old_value, new_value, description, ai_analysis, technical_requirements, implementation_effort, status)
+SELECT
+  (SELECT id FROM state_agencies WHERE code = 'DBHDS'),
+  (SELECT id FROM spec_documents WHERE version = '1.7' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  (SELECT id FROM spec_documents WHERE version = '1.8' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  'format_change', 'medium', 'PID', 'PID-19 (SSN)',
+  'XXX-XX-XXXX or XXXXXXXXX', 'XXXXXXXXX (9 digits only)',
+  'SSN format now requires 9 digits only, dashes no longer accepted',
+  'Medium impact. Strip dashes during HL7 generation.',
+  'Add SSN formatting function to remove dashes.',
+  'low', 'detected'
+WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'PID-19 (SSN)');
+
+INSERT OR IGNORE INTO spec_changes (agency_id, old_document_id, new_document_id, change_type, severity, affected_segment, affected_field, old_value, new_value, description, ai_analysis, technical_requirements, implementation_effort, status)
+SELECT
+  (SELECT id FROM state_agencies WHERE code = 'DBHDS'),
+  (SELECT id FROM spec_documents WHERE version = '1.7' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  (SELECT id FROM spec_documents WHERE version = '1.8' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  'segment_added', 'high', 'ZBH', 'ZBH (MAT Data)',
+  'N/A', 'New: ZBH-1 MAT Indicator, ZBH-2 Med Type, ZBH-3 Start Date',
+  'New ZBH segment for Medication Assisted Treatment (MAT) tracking',
+  'HIGH IMPACT: New segment required for MAT patients. Requires EHR integration.',
+  '1. Create ZBH segment generator. 2. Map MAT fields from EHR. 3. Add MAT data collection workflows.',
+  'high', 'detected'
+WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'ZBH (MAT Data)');
+
+INSERT OR IGNORE INTO spec_changes (agency_id, old_document_id, new_document_id, change_type, severity, affected_segment, affected_field, old_value, new_value, description, ai_analysis, technical_requirements, implementation_effort, status)
+SELECT
+  (SELECT id FROM state_agencies WHERE code = 'DBHDS'),
+  (SELECT id FROM spec_documents WHERE version = '1.7' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  (SELECT id FROM spec_documents WHERE version = '1.8' AND agency_id = (SELECT id FROM state_agencies WHERE code = 'DBHDS')),
+  'validation_added', 'medium', 'PV1', 'PV1-44/45 (Dates)',
+  'No cross-field validation', 'Discharge >= Admission required',
+  'New validation: Discharge date cannot be before admission date',
+  'Medium impact. Add pre-validation check for date logic.',
+  'Add date comparison validation to pre-validation engine.',
+  'low', 'detected'
+WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'PV1-44/45 (Dates)');
+
 -- ============================================
 -- HL7 MESSAGE TRACKING & REJECTION QUEUE
 -- For DBHDS ACK/NAK handling and error remediation
