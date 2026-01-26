@@ -407,6 +407,7 @@ function buildHL7Message(record: ExtractedRecord, diagnoses: DiagnosisRecord[], 
   return segments.join('\r');
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function POST(_request: NextRequest) {
   try {
     // EXTRACT: Pull all records from database

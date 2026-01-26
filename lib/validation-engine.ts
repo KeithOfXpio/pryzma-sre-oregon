@@ -226,6 +226,7 @@ function validateRequiredFields(
 function validateCodeTables(
   record: RecordToValidate,
   errors: ValidationError[],
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _warnings: ValidationError[]
 ): void {
   for (const [fieldName, tableInfo] of Object.entries(CODE_TABLES)) {
