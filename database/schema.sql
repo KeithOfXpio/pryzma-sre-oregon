@@ -455,21 +455,122 @@ CREATE INDEX IF NOT EXISTS idx_notification_queue_status ON notification_queue(s
 CREATE INDEX IF NOT EXISTS idx_url_monitors_enabled ON url_monitors(enabled);
 CREATE INDEX IF NOT EXISTS idx_stakeholder_assignments ON stakeholder_agency_assignments(agency_id);
 
--- Seed Virginia DBHDS as first agency
+-- Seed State Agencies
+-- Virginia DBHDS
 INSERT OR IGNORE INTO state_agencies (
     code, name, full_name, state_code, agency_type,
     website_url, spec_url, hl7_version, message_types
 ) VALUES (
-    'VA-DBHDS',
+    'DBHDS',
     'Virginia DBHDS',
-    'Virginia Department of Behavioral Health and Developmental Services',
+    'Department of Behavioral Health and Developmental Services',
     'VA',
-    'state',
+    'behavioral_health',
     'https://dbhds.virginia.gov',
-    'https://dbhds.virginia.gov/data-reporting',
+    'https://dbhds.virginia.gov/developmental-services/provider-development/electronic-health-record-ehr/',
     '2.8',
-    '["A01", "A03", "A08"]'
+    '["ADT^A01", "ADT^A03", "ADT^A08"]'
 );
+
+-- Oregon OHA ROADS
+INSERT OR IGNORE INTO state_agencies (
+    code, name, full_name, state_code, agency_type,
+    website_url, hl7_version, message_types
+) VALUES (
+    'OHA-ROADS',
+    'Oregon OHA ROADS',
+    'Oregon Health Authority - ROADS (Recovery-Oriented Addiction Data System)',
+    'OR',
+    'behavioral_health',
+    'https://www.oregon.gov/oha',
+    '2.5.1',
+    '["ADT^A01", "ADT^A03", "ADT^A04", "ADT^A08"]'
+);
+
+-- Iowa Central Data Repository
+INSERT OR IGNORE INTO state_agencies (
+    code, name, full_name, state_code, agency_type,
+    website_url, hl7_version, message_types
+) VALUES (
+    'IOWA-CDR',
+    'Iowa Central Data Repository',
+    'Iowa Department of Public Health - Central Data Repository',
+    'IA',
+    'behavioral_health',
+    'https://hhs.iowa.gov',
+    '2.5.1',
+    '["ADT^A01", "ADT^A03", "ADT^A08"]'
+);
+
+-- Alaska AKAIMS
+INSERT OR IGNORE INTO state_agencies (
+    code, name, full_name, state_code, agency_type,
+    website_url, hl7_version, message_types
+) VALUES (
+    'AKAIMS',
+    'Alaska AKAIMS',
+    'Alaska Automated Information Management System',
+    'AK',
+    'behavioral_health',
+    'https://dhss.alaska.gov/dbh',
+    '2.5.1',
+    '["ADT^A01", "ADT^A03"]'
+);
+
+-- Federal TEDS (SAMHSA)
+INSERT OR IGNORE INTO state_agencies (
+    code, name, full_name, state_code, agency_type,
+    website_url, spec_url, message_types
+) VALUES (
+    'TEDS',
+    'Federal TEDS',
+    'Treatment Episode Data Set (SAMHSA)',
+    'US',
+    'federal',
+    'https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set',
+    'https://www.samhsa.gov/data/sites/default/files/reports/rpt35314/2020_TEDS_Specifications.pdf',
+    '["TEDS-A", "TEDS-D"]'
+);
+
+-- Texas DARTS
+INSERT OR IGNORE INTO state_agencies (
+    code, name, full_name, state_code, agency_type,
+    website_url, hl7_version, message_types
+) VALUES (
+    'DARTS',
+    'Texas DARTS',
+    'Texas Department of State Health Services - DARTS SUD Reporting',
+    'TX',
+    'behavioral_health',
+    'https://www.dshs.texas.gov',
+    '2.5.1',
+    '["ADT^A01", "ADT^A03", "ADT^A08"]'
+);
+
+-- Link spec documents to agencies
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
+SELECT id, 'specification', 'DBHDS EDW Modernization CSB EHR Interface Design', '1.8', 'active'
+FROM state_agencies WHERE code = 'DBHDS';
+
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
+SELECT id, 'specification', 'OHA ROADS EDI Data Dictionary and Business Rules', '1.36', 'active'
+FROM state_agencies WHERE code = 'OHA-ROADS';
+
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
+SELECT id, 'specification', 'Iowa Central Data Repository Requirements', '2020', 'active'
+FROM state_agencies WHERE code = 'IOWA-CDR';
+
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
+SELECT id, 'specification', 'AKAIMS Minimal Data Set Guide', '2018', 'active'
+FROM state_agencies WHERE code = 'AKAIMS';
+
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
+SELECT id, 'implementation_guide', 'TEDS Coding Instructions', '2020', 'active'
+FROM state_agencies WHERE code = 'TEDS';
+
+INSERT OR IGNORE INTO spec_documents (agency_id, document_type, title, version, status)
+SELECT id, 'specification', 'DARTS Manual FY2023 SUD', 'FY2023', 'active'
+FROM state_agencies WHERE code = 'DARTS';
 
 -- ============================================
 -- HL7 MESSAGE TRACKING & REJECTION QUEUE
