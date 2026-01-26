@@ -92,7 +92,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const data = await request.json();
 
     // Check if agency exists
-    const existing = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(agencyId);
+    const existing = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(agencyId) as { name: string } | undefined;
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
