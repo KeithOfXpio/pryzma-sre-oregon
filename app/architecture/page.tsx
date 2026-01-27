@@ -105,9 +105,10 @@ const AI_EXPLANATIONS: Record<string, { title: string; explanation: string; keyP
     ],
   },
   mirth: {
-    title: 'Mirth Connect - HL7 Integration Engine',
-    explanation: 'Mirth Connect is an open-source healthcare integration engine that handles HL7 message routing and transmission. It reads generated messages, routes them based on type, and sends to DBHDS via TCP/IP. ACK/NAK responses are parsed and fed back to Pryzma.',
+    title: 'NextGen Mirth Connect - HL7 Integration Engine',
+    explanation: 'NextGen Mirth Connect is a healthcare integration engine developed by NextGen Healthcare. It handles HL7 message routing and transmission, seamlessly integrating with NextGen EHR. Mirth reads generated messages, routes them based on type, and transmits to DBHDS via TCP/IP. ACK/NAK responses are parsed and fed back to Pryzma.',
     keyPoints: [
+      'NextGen Healthcare integration platform',
       'Reads HL7 files from Pryzma output directory',
       'TCP/IP transmission to DBHDS state endpoint',
       'Parses ACK (accepted) and NAK (rejected) responses',
@@ -368,7 +369,7 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('mirth')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-orange-600" />
-              <div className="font-semibold text-gray-900">Mirth Connect</div>
+              <div className="font-semibold text-gray-900">NextGen Mirth</div>
               <div className="text-xs text-gray-500">HL7 Router / TCP Sender</div>
             </div>
           </div>
@@ -489,9 +490,10 @@ export default function ArchitecturePage() {
             )}
             {activeLayer === 'mirth' && (
               <div>
-                <h3 className="font-bold text-gray-900 mb-2">Mirth Connect</h3>
-                <p className="text-gray-600 text-sm mb-2">Healthcare integration engine:</p>
+                <h3 className="font-bold text-gray-900 mb-2">NextGen Mirth Connect</h3>
+                <p className="text-gray-600 text-sm mb-2">NextGen Healthcare integration engine:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li>NextGen Healthcare integration platform</li>
                   <li>Reads HL7 files from output directory</li>
                   <li>Routes messages based on type and destination</li>
                   <li>TCP/IP transmission to DBHDS endpoint</li>
@@ -617,7 +619,7 @@ export default function ArchitecturePage() {
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
-              <span><strong>Mirth Connect</strong> - HL7 Integration</span>
+              <span><strong>NextGen Mirth</strong> - HL7 Integration</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
