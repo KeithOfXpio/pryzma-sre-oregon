@@ -647,7 +647,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             </div>
           ) : fixInstructions ? (
             <div className="prose prose-sm max-w-none">
-              <div className="bg-gray-50 rounded-lg p-4 whitespace-pre-wrap font-mono text-sm">
+              <div className="bg-white border-2 border-blue-200 rounded-lg p-4 whitespace-pre-wrap font-mono text-sm text-gray-900">
                 {fixInstructions}
               </div>
               {selectedError && (

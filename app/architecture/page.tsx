@@ -15,20 +15,231 @@ import {
   Shield,
   Zap,
   Bot,
+  Sparkles,
+  X,
+  Loader2,
 } from 'lucide-react';
+
+// AI Guide explanations for architecture components
+const AI_EXPLANATIONS: Record<string, { title: string; explanation: string; keyPoints: string[] }> = {
+  ehr: {
+    title: 'NextGen EHR Integration',
+    explanation: 'NextGen is the primary Electronic Health Record system used by Fairfax-Falls Church CSB. Patient demographics, encounters, diagnoses, and insurance information flow from NextGen into Pryzma for state reporting. This integration ensures clinical staff continue working in their familiar EHR while Pryzma handles the complex DBHDS formatting requirements.',
+    keyPoints: [
+      'Source of truth for patient demographics (PID segment)',
+      'Encounter data maps to patient visits (PV1 segment)',
+      'Diagnoses become DG1 segments in HL7 messages',
+      'All data corrections must be made here, not in Pryzma',
+    ],
+  },
+  manual: {
+    title: 'Manual Entry Form',
+    explanation: 'The admission form provides a structured interface for entering new patient data when direct EHR integration is not available. The 8-tab workflow guides staff through all required DBHDS fields with real-time validation, catching errors before submission.',
+    keyPoints: [
+      '8 tabs: Patient, Visit, Substance Use (3), Clinical, Assessments, Diagnosis, Insurance',
+      'Pre-validation highlights errors before batch processing',
+      'Maps directly to HL7 segments (PID, PV1, ZAA, DG1, IN1)',
+      'Useful for data entry audits and manual overrides',
+    ],
+  },
+  import: {
+    title: 'CSV Batch Import',
+    explanation: 'For bulk data migration or batch uploads from external systems, CSV import processes multiple patient records simultaneously. The system validates all records before committing, providing a detailed error report for any issues.',
+    keyPoints: [
+      'Supports bulk migration from legacy systems',
+      'Pre-import validation catches formatting issues',
+      'Maps CSV columns to DBHDS field requirements',
+      'Useful for historical data backfills',
+    ],
+  },
+  validation: {
+    title: 'Validation Engine - 70+ DBHDS Rules',
+    explanation: 'The validation engine implements all business rules from the Virginia DBHDS CSB Data Business Rules specification. Each record is checked against message-type-specific requirements (A01 vs A03 have different required fields), code table lookups, format validation, and cross-field logic.',
+    keyPoints: [
+      'Message-type rules: A01 (Admit), A03 (Discharge), A05 (Pre-admit), A08 (Update)',
+      'Code tables: Gender (01A-98A), Race, Drug Types, Discharge Status, etc.',
+      'Format checks: SSN (9 digits), Medicaid (12 digits), dates, phone numbers',
+      'Cross-field: Pregnant status requires Female gender, SMI/SED age requirements',
+    ],
+  },
+  transform: {
+    title: 'Code Mapper - DBHDS Lookup Tables',
+    explanation: 'DBHDS requires specific coded values, not human-readable text. The Code Mapper transforms input like "Male" to "01A" or "Heroin" to "04A". Over 30 lookup tables contain 500+ valid codes that must match exactly.',
+    keyPoints: [
+      'Gender: 01A (Male), 02A (Female), 97A (Other), 98A (Unknown)',
+      'Race: 01A through 07A plus 97A (Unknown)',
+      'Drug Types: 01A (Alcohol) through 99A (None)',
+      'All codes from DBHDS EDW Interface Design specification',
+    ],
+  },
+  hl7: {
+    title: 'HL7 v2.8 Message Builder',
+    explanation: 'Generates compliant HL7 version 2.8 ADT (Admit/Discharge/Transfer) messages. Each message contains multiple segments with specific field positions. The ZAA segment is a custom Virginia DBHDS segment with 52 fields for behavioral health data.',
+    keyPoints: [
+      'MSH: Message header with Agency Code 23A (Fairfax-Falls Church)',
+      'PID: Patient identification - 17 demographic fields',
+      'PV1: Patient visit - admission/discharge dates and status',
+      'ZAA: Custom behavioral health segment - 52 DBHDS-specific fields',
+      'DG1/IN1: Repeatable diagnosis and insurance segments',
+    ],
+  },
+  scheduler: {
+    title: 'Batch Scheduler - 5x Daily',
+    explanation: 'Automated batch processing runs 5 times daily to ensure timely submission to DBHDS. Each batch collects all pending records, processes them through validation and HL7 generation, and queues them for transmission.',
+    keyPoints: [
+      'Schedule: 7:00 AM, 10:00 AM, 1:00 PM, 4:00 PM, 7:00 PM',
+      'Processes records since last successful batch',
+      'Tracks status: Pending → Processing → Completed/Failed',
+      'Failed records enter rejection queue for remediation',
+    ],
+  },
+  database: {
+    title: 'SQLite Database Schema',
+    explanation: 'The database stores all patient data, visit records, batch history, and rejection queue items. Tables are designed to mirror HL7 segment structure for efficient message generation. The schema supports the full DBHDS data model.',
+    keyPoints: [
+      'patients: Demographics matching PID segment',
+      'patient_visits: Admission/discharge matching PV1',
+      'zaa_segments: All 52 behavioral health fields',
+      'rejection_queue: Failed records with AI fix instructions',
+      'ai_audit_log: Compliance tracking for all AI interactions',
+    ],
+  },
+  mirth: {
+    title: 'Mirth Connect - HL7 Integration Engine',
+    explanation: 'Mirth Connect is an open-source healthcare integration engine that handles HL7 message routing and transmission. It reads generated messages, routes them based on type, and sends to DBHDS via TCP/IP. ACK/NAK responses are parsed and fed back to Pryzma.',
+    keyPoints: [
+      'Reads HL7 files from Pryzma output directory',
+      'TCP/IP transmission to DBHDS state endpoint',
+      'Parses ACK (accepted) and NAK (rejected) responses',
+      'Full audit trail of all transmissions',
+    ],
+  },
+  dbhds: {
+    title: 'Virginia DBHDS - State Reporting System',
+    explanation: 'The Department of Behavioral Health and Developmental Services operates the Enterprise Data Warehouse (EDW) that receives all CSB submissions. DBHDS validates messages against their business rules and returns ACK for accepted records or NAK with error codes for rejections.',
+    keyPoints: [
+      'EDW receives HL7 v2.8 ADT messages via TCP/IP',
+      'Validates against state business rules',
+      'ACK response: Record accepted into state system',
+      'NAK response: Includes error code, segment, and field reference',
+    ],
+  },
+  ai: {
+    title: 'Delphi AI Monitor - Advisory Agent',
+    explanation: 'The AI State Reporting Agent provides intelligent oversight of the submission process. It analyzes validation errors, generates NextGen fix instructions, monitors batch health, and answers questions about DBHDS requirements. Critically, the AI is advisory-only - it never modifies data automatically.',
+    keyPoints: [
+      'Error Analysis: AI explains why errors occurred and how to fix in NextGen',
+      'Batch Monitoring: Tracks success rates, trends, and generates alerts',
+      'Knowledge Assistant: Answers questions about DBHDS rules and HL7 formats',
+      'All interactions logged in ai_audit_log for compliance',
+      'Advisory-only: Staff must make all corrections in NextGen EHR',
+    ],
+  },
+};
 
 export default function ArchitecturePage() {
   const [activeLayer, setActiveLayer] = useState<string | null>(null);
+  const [guideMode, setGuideMode] = useState(false);
+  const [aiExplanation, setAiExplanation] = useState<{ title: string; explanation: string; keyPoints: string[] } | null>(null);
+  const [loadingExplanation, setLoadingExplanation] = useState(false);
+
+  const handleComponentClick = async (componentId: string) => {
+    if (guideMode) {
+      setLoadingExplanation(true);
+      // Simulate AI thinking delay for demo effect
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      setAiExplanation(AI_EXPLANATIONS[componentId] || null);
+      setLoadingExplanation(false);
+    } else {
+      setActiveLayer(activeLayer === componentId ? null : componentId);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* AI Guide Mode Panel */}
+      {guideMode && aiExplanation && (
+        <div className="fixed top-20 right-4 w-96 bg-white rounded-xl shadow-2xl border-2 border-purple-400 z-50 max-h-[80vh] overflow-y-auto">
+          <div className="bg-gradient-to-r from-purple-600 to-blue-600 text-white p-4 rounded-t-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5" />
+                <span className="font-bold">AI Guide</span>
+              </div>
+              <button
+                onClick={() => setAiExplanation(null)}
+                className="p-1 hover:bg-white/20 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <div className="p-4">
+            <h3 className="font-bold text-gray-900 text-lg mb-2">{aiExplanation.title}</h3>
+            <p className="text-gray-700 text-sm mb-4">{aiExplanation.explanation}</p>
+            <div className="bg-purple-50 rounded-lg p-3">
+              <h4 className="font-semibold text-purple-900 text-sm mb-2">Key Points:</h4>
+              <ul className="space-y-1">
+                {aiExplanation.keyPoints.map((point, i) => (
+                  <li key={i} className="text-sm text-purple-800 flex items-start gap-2">
+                    <span className="text-purple-500 mt-1">•</span>
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Loading indicator */}
+      {loadingExplanation && (
+        <div className="fixed top-20 right-4 w-96 bg-white rounded-xl shadow-2xl border-2 border-purple-400 z-50 p-8">
+          <div className="flex items-center justify-center gap-3">
+            <Loader2 className="w-6 h-6 text-purple-600 animate-spin" />
+            <span className="text-gray-700">AI analyzing component...</span>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">System Architecture</h1>
-        <p className="mt-2 text-gray-600">
-          Pryzma State Reporting Engine - Virginia DBHDS ADT Submission System
-        </p>
+      <div className="mb-8 flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">System Architecture</h1>
+          <p className="mt-2 text-gray-600">
+            Pryzma State Reporting Engine - Virginia DBHDS ADT Submission System
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setGuideMode(!guideMode);
+            if (guideMode) {
+              setAiExplanation(null);
+            }
+          }}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${
+            guideMode
+              ? 'bg-purple-600 text-white shadow-lg'
+              : 'bg-gray-100 text-gray-700 hover:bg-purple-100 hover:text-purple-700'
+          }`}
+        >
+          <Sparkles className={`w-5 h-5 ${guideMode ? 'animate-pulse' : ''}`} />
+          {guideMode ? 'AI Guide ON' : 'AI Guide Mode'}
+        </button>
       </div>
+
+      {/* Guide Mode Instructions */}
+      {guideMode && !aiExplanation && (
+        <div className="mb-6 bg-gradient-to-r from-purple-50 to-blue-50 border-2 border-purple-200 rounded-xl p-4">
+          <div className="flex items-center gap-3">
+            <Sparkles className="w-6 h-6 text-purple-600 animate-pulse" />
+            <div>
+              <p className="font-semibold text-purple-900">AI Guide Mode Active</p>
+              <p className="text-sm text-purple-700">Click any component in the diagram to get an AI-powered explanation</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Architecture Overview Diagram */}
       <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
@@ -45,24 +256,24 @@ export default function ArchitecturePage() {
 
           <div className="flex justify-center gap-4 mb-6">
             <div
-              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'ehr' ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300'}`}
-              onClick={() => setActiveLayer(activeLayer === 'ehr' ? null : 'ehr')}
+              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'ehr' ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+              onClick={() => handleComponentClick('ehr')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-blue-600" />
               <div className="font-semibold text-gray-900">NextGen EHR</div>
               <div className="text-xs text-gray-500">Patient Records</div>
             </div>
             <div
-              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'manual' ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'}`}
-              onClick={() => setActiveLayer(activeLayer === 'manual' ? null : 'manual')}
+              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'manual' ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+              onClick={() => handleComponentClick('manual')}
             >
               <FileText className="w-8 h-8 mx-auto mb-2 text-green-600" />
               <div className="font-semibold text-gray-900">Manual Entry</div>
               <div className="text-xs text-gray-500">Admission Form</div>
             </div>
             <div
-              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'import' ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}
-              onClick={() => setActiveLayer(activeLayer === 'import' ? null : 'import')}
+              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'import' ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+              onClick={() => handleComponentClick('import')}
             >
               <Layers className="w-8 h-8 mx-auto mb-2 text-purple-600" />
               <div className="font-semibold text-gray-900">CSV Import</div>
@@ -85,32 +296,32 @@ export default function ArchitecturePage() {
           <div className="bg-gradient-to-r from-blue-50 to-blue-100 border-2 border-blue-300 rounded-xl p-6 mb-6">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div
-                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'validation' ? 'ring-2 ring-yellow-500' : 'hover:shadow-md'}`}
-                onClick={() => setActiveLayer(activeLayer === 'validation' ? null : 'validation')}
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'validation' ? 'ring-2 ring-yellow-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('validation')}
               >
                 <Shield className="w-8 h-8 mx-auto mb-2 text-yellow-600" />
                 <div className="font-semibold text-gray-900">Validation Engine</div>
                 <div className="text-xs text-gray-500">70+ DBHDS Rules</div>
               </div>
               <div
-                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'transform' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'}`}
-                onClick={() => setActiveLayer(activeLayer === 'transform' ? null : 'transform')}
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'transform' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('transform')}
               >
                 <Zap className="w-8 h-8 mx-auto mb-2 text-purple-600" />
                 <div className="font-semibold text-gray-900">Code Mapper</div>
                 <div className="text-xs text-gray-500">Lookup Tables</div>
               </div>
               <div
-                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'hl7' ? 'ring-2 ring-green-500' : 'hover:shadow-md'}`}
-                onClick={() => setActiveLayer(activeLayer === 'hl7' ? null : 'hl7')}
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'hl7' ? 'ring-2 ring-green-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('hl7')}
               >
                 <FileText className="w-8 h-8 mx-auto mb-2 text-green-600" />
                 <div className="font-semibold text-gray-900">HL7 Builder</div>
                 <div className="text-xs text-gray-500">v2.8 ADT Messages</div>
               </div>
               <div
-                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'scheduler' ? 'ring-2 ring-blue-500' : 'hover:shadow-md'}`}
-                onClick={() => setActiveLayer(activeLayer === 'scheduler' ? null : 'scheduler')}
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'scheduler' ? 'ring-2 ring-blue-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('scheduler')}
               >
                 <Clock className="w-8 h-8 mx-auto mb-2 text-blue-600" />
                 <div className="font-semibold text-gray-900">Scheduler</div>
@@ -121,16 +332,16 @@ export default function ArchitecturePage() {
             {/* Database and AI Row */}
             <div className="mt-4 flex justify-center gap-4">
               <div
-                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'database' ? 'ring-2 ring-orange-500' : 'hover:shadow-md'}`}
-                onClick={() => setActiveLayer(activeLayer === 'database' ? null : 'database')}
+                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'database' ? 'ring-2 ring-orange-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('database')}
               >
                 <Database className="w-8 h-8 mx-auto mb-2 text-orange-600" />
                 <div className="font-semibold text-gray-900">SQLite Database</div>
                 <div className="text-xs text-gray-500">Patients, Visits, Batches, Rejections</div>
               </div>
               <div
-                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'ai' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'}`}
-                onClick={() => setActiveLayer(activeLayer === 'ai' ? null : 'ai')}
+                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'ai' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('ai')}
               >
                 <Bot className="w-8 h-8 mx-auto mb-2 text-purple-600" />
                 <div className="font-semibold text-gray-900">AI Monitor</div>
@@ -153,8 +364,8 @@ export default function ArchitecturePage() {
 
           <div className="flex justify-center gap-4 mb-6">
             <div
-              className={`border-2 rounded-lg p-4 w-48 text-center cursor-pointer transition-all ${activeLayer === 'mirth' ? 'border-orange-500 bg-orange-50' : 'border-gray-200 hover:border-orange-300'}`}
-              onClick={() => setActiveLayer(activeLayer === 'mirth' ? null : 'mirth')}
+              className={`border-2 rounded-lg p-4 w-48 text-center cursor-pointer transition-all ${activeLayer === 'mirth' ? 'border-orange-500 bg-orange-50' : 'border-gray-200 hover:border-orange-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+              onClick={() => handleComponentClick('mirth')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-orange-600" />
               <div className="font-semibold text-gray-900">Mirth Connect</div>
@@ -176,8 +387,8 @@ export default function ArchitecturePage() {
 
           <div className="flex justify-center">
             <div
-              className={`border-2 rounded-lg p-4 w-56 text-center cursor-pointer transition-all ${activeLayer === 'dbhds' ? 'border-red-500 bg-red-50' : 'border-gray-200 hover:border-red-300'}`}
-              onClick={() => setActiveLayer(activeLayer === 'dbhds' ? null : 'dbhds')}
+              className={`border-2 rounded-lg p-4 w-56 text-center cursor-pointer transition-all ${activeLayer === 'dbhds' ? 'border-red-500 bg-red-50' : 'border-gray-200 hover:border-red-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+              onClick={() => handleComponentClick('dbhds')}
             >
               <Globe className="w-8 h-8 mx-auto mb-2 text-red-600" />
               <div className="font-semibold text-gray-900">VA DBHDS</div>
