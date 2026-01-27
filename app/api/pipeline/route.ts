@@ -104,6 +104,31 @@ interface PatientRecord {
   independent_living_status: string | null; // ZAA.26
   pregnant_status: string | null;          // ZAA.27
   gender_identity: string | null;          // ZAA.28
+  // Assessment Fields (ZAA.29-52)
+  assessment_columbia_date: string | null;       // ZAA.29
+  assessment_columbia_value: string | null;      // ZAA.30
+  assessment_bmi_date: string | null;            // ZAA.31
+  assessment_bmi_value: string | null;           // ZAA.32
+  assessment_bmi_followup_date: string | null;   // ZAA.33
+  assessment_bmi_followup_value: string | null;  // ZAA.34
+  assessment_phq9_date: string | null;           // ZAA.35
+  assessment_phq9_value: string | null;          // ZAA.36
+  assessment_same_day_access_date: string | null; // ZAA.37
+  assessment_same_day_access_value: string | null; // ZAA.38
+  assessment_first_appt_offered_date: string | null; // ZAA.39
+  assessment_first_appt_offered_value: string | null; // ZAA.40
+  assessment_primary_care_date: string | null;   // ZAA.41
+  assessment_primary_care_value: string | null;  // ZAA.42
+  assessment_antipsychotic_date: string | null;  // ZAA.43
+  assessment_antipsychotic_value: string | null; // ZAA.44
+  assessment_metabolic_date: string | null;      // ZAA.45
+  assessment_metabolic_value: string | null;     // ZAA.46
+  assessment_dla20_date: string | null;          // ZAA.47
+  assessment_dla20_value: string | null;         // ZAA.48
+  assessment_referral_dest_date: string | null;  // ZAA.49
+  assessment_referral_dest_value: string | null; // ZAA.50
+  assessment_tuberculosis_date: string | null;   // ZAA.51
+  assessment_tuberculosis_value: string | null;  // ZAA.52
 }
 
 interface ValidationResult {
@@ -324,6 +349,31 @@ function buildHL7Message(record: PatientRecord, diagnoses: DiagnosisRecord[], in
     record.independent_living_status || '',                                  // ZAA.26
     record.pregnant_status || '',                                            // ZAA.27
     record.gender_identity || '',                                            // ZAA.28
+    // Assessment Fields (ZAA.29-52) - Date and Value pairs
+    record.assessment_columbia_date ? formatHL7Date(record.assessment_columbia_date) : '', // ZAA.29
+    record.assessment_columbia_value || '',                                  // ZAA.30
+    record.assessment_bmi_date ? formatHL7Date(record.assessment_bmi_date) : '', // ZAA.31
+    record.assessment_bmi_value || '',                                       // ZAA.32
+    record.assessment_bmi_followup_date ? formatHL7Date(record.assessment_bmi_followup_date) : '', // ZAA.33
+    record.assessment_bmi_followup_value || '',                              // ZAA.34
+    record.assessment_phq9_date ? formatHL7Date(record.assessment_phq9_date) : '', // ZAA.35
+    record.assessment_phq9_value || '',                                      // ZAA.36
+    record.assessment_same_day_access_date ? formatHL7Date(record.assessment_same_day_access_date) : '', // ZAA.37
+    record.assessment_same_day_access_value || '',                           // ZAA.38
+    record.assessment_first_appt_offered_date ? formatHL7Date(record.assessment_first_appt_offered_date) : '', // ZAA.39
+    record.assessment_first_appt_offered_value || '',                        // ZAA.40
+    record.assessment_primary_care_date ? formatHL7Date(record.assessment_primary_care_date) : '', // ZAA.41
+    record.assessment_primary_care_value || '',                              // ZAA.42
+    record.assessment_antipsychotic_date ? formatHL7Date(record.assessment_antipsychotic_date) : '', // ZAA.43
+    record.assessment_antipsychotic_value || '',                             // ZAA.44
+    record.assessment_metabolic_date ? formatHL7Date(record.assessment_metabolic_date) : '', // ZAA.45
+    record.assessment_metabolic_value || '',                                 // ZAA.46
+    record.assessment_dla20_date ? formatHL7Date(record.assessment_dla20_date) : '', // ZAA.47
+    record.assessment_dla20_value || '',                                     // ZAA.48
+    record.assessment_referral_dest_date ? formatHL7Date(record.assessment_referral_dest_date) : '', // ZAA.49
+    record.assessment_referral_dest_value || '',                             // ZAA.50
+    record.assessment_tuberculosis_date ? formatHL7Date(record.assessment_tuberculosis_date) : '', // ZAA.51
+    record.assessment_tuberculosis_value || '',                              // ZAA.52
   ];
   segments.push(`ZAA|${zaaFields.join('|')}`);
 

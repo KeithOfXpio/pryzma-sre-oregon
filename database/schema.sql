@@ -65,13 +65,56 @@ CREATE TABLE IF NOT EXISTS zaa_segments (
     method_tertiary TEXT,
     frequency_tertiary TEXT,
     age_first_use_tertiary TEXT,
-    -- Clinical
+    -- Additional fields (ZAA.18-19)
+    arrests_prior_30_days TEXT,
+    social_connectedness TEXT,
+    -- Clinical (ZAA.20-28)
+    smi_sed_status TEXT,
+    system_transaction_type TEXT DEFAULT 'A',
+    client_transaction_type TEXT,
+    discharge_client_transaction_type TEXT,
+    first_available_appointment DATE,
+    female_with_dependent_children TEXT,
+    independent_living_status TEXT,
     pregnant_status TEXT,
     gender_identity TEXT,
-    smi_sed_status TEXT,
-    independent_living_status TEXT,
-    first_available_appointment DATE,
-    system_transaction_type TEXT DEFAULT 'A',
+    -- Assessment Fields (ZAA.29-52) - Date and Value pairs
+    -- Columbia Suicide Severity Rating Scale (C-SSRS)
+    assessment_columbia_date DATE,
+    assessment_columbia_value TEXT,
+    -- BMI Assessment
+    assessment_bmi_date DATE,
+    assessment_bmi_value TEXT,
+    -- BMI Follow-up
+    assessment_bmi_followup_date DATE,
+    assessment_bmi_followup_value TEXT,
+    -- PHQ-9 Depression Screening
+    assessment_phq9_date DATE,
+    assessment_phq9_value TEXT,
+    -- Same Day Access
+    assessment_same_day_access_date DATE,
+    assessment_same_day_access_value TEXT,
+    -- First Available Appointment Offered
+    assessment_first_appt_offered_date DATE,
+    assessment_first_appt_offered_value TEXT,
+    -- Primary Care Screening
+    assessment_primary_care_date DATE,
+    assessment_primary_care_value TEXT,
+    -- Anti-psychotic Medications
+    assessment_antipsychotic_date DATE,
+    assessment_antipsychotic_value TEXT,
+    -- Metabolic Screening
+    assessment_metabolic_date DATE,
+    assessment_metabolic_value TEXT,
+    -- DLA-20 Score
+    assessment_dla20_date DATE,
+    assessment_dla20_value TEXT,
+    -- Referral Destination
+    assessment_referral_dest_date DATE,
+    assessment_referral_dest_value TEXT,
+    -- Tuberculosis (Program 300 only)
+    assessment_tuberculosis_date DATE,
+    assessment_tuberculosis_value TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );

@@ -53,6 +53,7 @@ const tabs = [
   { id: 'substance1', name: 'Substance (Primary)', icon: Pill },
   { id: 'substance2', name: 'Substance (2nd/3rd)', icon: Pill },
   { id: 'clinical', name: 'Clinical', icon: Stethoscope },
+  { id: 'assessments', name: 'Assessments', icon: FileText },
   { id: 'diagnosis', name: 'Diagnosis', icon: FileText },
   { id: 'insurance', name: 'Insurance', icon: CreditCard },
 ];
@@ -110,6 +111,31 @@ interface FormData {
   independent_living_status: string;
   first_available_appointment: string;
   system_transaction_type: string;
+  // ZAA Assessments (ZAA.29-52)
+  assessment_columbia_date: string;
+  assessment_columbia_value: string;
+  assessment_bmi_date: string;
+  assessment_bmi_value: string;
+  assessment_bmi_followup_date: string;
+  assessment_bmi_followup_value: string;
+  assessment_phq9_date: string;
+  assessment_phq9_value: string;
+  assessment_same_day_access_date: string;
+  assessment_same_day_access_value: string;
+  assessment_first_appt_offered_date: string;
+  assessment_first_appt_offered_value: string;
+  assessment_primary_care_date: string;
+  assessment_primary_care_value: string;
+  assessment_antipsychotic_date: string;
+  assessment_antipsychotic_value: string;
+  assessment_metabolic_date: string;
+  assessment_metabolic_value: string;
+  assessment_dla20_date: string;
+  assessment_dla20_value: string;
+  assessment_referral_dest_date: string;
+  assessment_referral_dest_value: string;
+  assessment_tuberculosis_date: string;
+  assessment_tuberculosis_value: string;
   // Diagnoses
   diagnoses: {
     diagnosis_code: string;
@@ -174,6 +200,31 @@ const initialFormData: FormData = {
   independent_living_status: '',
   first_available_appointment: '',
   system_transaction_type: 'A',
+  // Assessments (ZAA.29-52)
+  assessment_columbia_date: '',
+  assessment_columbia_value: '',
+  assessment_bmi_date: '',
+  assessment_bmi_value: '',
+  assessment_bmi_followup_date: '',
+  assessment_bmi_followup_value: '',
+  assessment_phq9_date: '',
+  assessment_phq9_value: '',
+  assessment_same_day_access_date: '',
+  assessment_same_day_access_value: '',
+  assessment_first_appt_offered_date: '',
+  assessment_first_appt_offered_value: '',
+  assessment_primary_care_date: '',
+  assessment_primary_care_value: '',
+  assessment_antipsychotic_date: '',
+  assessment_antipsychotic_value: '',
+  assessment_metabolic_date: '',
+  assessment_metabolic_value: '',
+  assessment_dla20_date: '',
+  assessment_dla20_value: '',
+  assessment_referral_dest_date: '',
+  assessment_referral_dest_value: '',
+  assessment_tuberculosis_date: '',
+  assessment_tuberculosis_value: '',
   diagnoses: [{ diagnosis_code: '', diagnosis_description: '', diagnosis_start_date: '', diagnosis_end_date: '', diagnosis_type: 'A' }],
   insurances: [{ plan_id: '', company_id: '', insurance_type: '', medicaid_number: '' }],
 };
@@ -343,6 +394,31 @@ export default function AdmissionForm() {
             independent_living_status: data.zaa?.independent_living_status || '',
             first_available_appointment: data.zaa?.first_available_appointment || '',
             system_transaction_type: data.zaa?.system_transaction_type || 'A',
+            // Assessment fields (ZAA.29-52)
+            assessment_columbia_date: data.zaa?.assessment_columbia_date || '',
+            assessment_columbia_value: data.zaa?.assessment_columbia_value || '',
+            assessment_bmi_date: data.zaa?.assessment_bmi_date || '',
+            assessment_bmi_value: data.zaa?.assessment_bmi_value || '',
+            assessment_bmi_followup_date: data.zaa?.assessment_bmi_followup_date || '',
+            assessment_bmi_followup_value: data.zaa?.assessment_bmi_followup_value || '',
+            assessment_phq9_date: data.zaa?.assessment_phq9_date || '',
+            assessment_phq9_value: data.zaa?.assessment_phq9_value || '',
+            assessment_same_day_access_date: data.zaa?.assessment_same_day_access_date || '',
+            assessment_same_day_access_value: data.zaa?.assessment_same_day_access_value || '',
+            assessment_first_appt_offered_date: data.zaa?.assessment_first_appt_offered_date || '',
+            assessment_first_appt_offered_value: data.zaa?.assessment_first_appt_offered_value || '',
+            assessment_primary_care_date: data.zaa?.assessment_primary_care_date || '',
+            assessment_primary_care_value: data.zaa?.assessment_primary_care_value || '',
+            assessment_antipsychotic_date: data.zaa?.assessment_antipsychotic_date || '',
+            assessment_antipsychotic_value: data.zaa?.assessment_antipsychotic_value || '',
+            assessment_metabolic_date: data.zaa?.assessment_metabolic_date || '',
+            assessment_metabolic_value: data.zaa?.assessment_metabolic_value || '',
+            assessment_dla20_date: data.zaa?.assessment_dla20_date || '',
+            assessment_dla20_value: data.zaa?.assessment_dla20_value || '',
+            assessment_referral_dest_date: data.zaa?.assessment_referral_dest_date || '',
+            assessment_referral_dest_value: data.zaa?.assessment_referral_dest_value || '',
+            assessment_tuberculosis_date: data.zaa?.assessment_tuberculosis_date || '',
+            assessment_tuberculosis_value: data.zaa?.assessment_tuberculosis_value || '',
             diagnoses: data.diagnoses?.length > 0
               ? data.diagnoses.map((d: { diagnosis_code: string; diagnosis_description: string; diagnosis_start_date: string; diagnosis_end_date: string; diagnosis_type: string }) => ({
                   diagnosis_code: d.diagnosis_code || '',
@@ -755,6 +831,118 @@ export default function AdmissionForm() {
               <SelectField label="Independent Living Status" value={formData.independent_living_status} onChange={(v) => updateField('independent_living_status', v)} options={yesNoOptions} />
               <InputField label="First Available Appointment" value={formData.first_available_appointment} onChange={(v) => updateField('first_available_appointment', v)} type="date" />
               <SelectField label="Transaction Type" value={formData.system_transaction_type} onChange={(v) => updateField('system_transaction_type', v)} options={transactionTypeOptions} />
+            </div>
+          )}
+
+          {/* Assessments Tab - ZAA.29-52 */}
+          {activeTab === 'assessments' && (
+            <div className="space-y-6">
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <p className="text-sm text-blue-800">
+                  Assessment fields capture clinical screening and outcome data per DBHDS specifications (ZAA.29-52).
+                  Each assessment requires a Date and Value. Leave blank if not applicable.
+                </p>
+              </div>
+
+              {/* Row 1: Columbia, BMI, BMI Follow-up */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">Columbia Suicide Severity (C-SSRS)</h4>
+                  <div className="space-y-3">
+                    <InputField label="Assessment Date" value={formData.assessment_columbia_date} onChange={(v) => updateField('assessment_columbia_date', v)} type="date" />
+                    <InputField label="Score/Value" value={formData.assessment_columbia_value} onChange={(v) => updateField('assessment_columbia_value', v)} placeholder="0-10" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">BMI Assessment</h4>
+                  <div className="space-y-3">
+                    <InputField label="Assessment Date" value={formData.assessment_bmi_date} onChange={(v) => updateField('assessment_bmi_date', v)} type="date" />
+                    <InputField label="BMI Value" value={formData.assessment_bmi_value} onChange={(v) => updateField('assessment_bmi_value', v)} placeholder="e.g., 24.5" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">BMI Follow-up</h4>
+                  <div className="space-y-3">
+                    <InputField label="Follow-up Date" value={formData.assessment_bmi_followup_date} onChange={(v) => updateField('assessment_bmi_followup_date', v)} type="date" />
+                    <InputField label="BMI Value" value={formData.assessment_bmi_followup_value} onChange={(v) => updateField('assessment_bmi_followup_value', v)} placeholder="e.g., 23.8" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: PHQ-9, Same Day Access, First Appt Offered */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">PHQ-9 Depression Screening</h4>
+                  <div className="space-y-3">
+                    <InputField label="Screening Date" value={formData.assessment_phq9_date} onChange={(v) => updateField('assessment_phq9_date', v)} type="date" />
+                    <InputField label="PHQ-9 Score" value={formData.assessment_phq9_value} onChange={(v) => updateField('assessment_phq9_value', v)} placeholder="0-27" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">Same Day Access</h4>
+                  <div className="space-y-3">
+                    <InputField label="Access Date" value={formData.assessment_same_day_access_date} onChange={(v) => updateField('assessment_same_day_access_date', v)} type="date" />
+                    <InputField label="Value" value={formData.assessment_same_day_access_value} onChange={(v) => updateField('assessment_same_day_access_value', v)} placeholder="Y/N" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">First Available Appt Offered</h4>
+                  <div className="space-y-3">
+                    <InputField label="Offered Date" value={formData.assessment_first_appt_offered_date} onChange={(v) => updateField('assessment_first_appt_offered_date', v)} type="date" />
+                    <InputField label="Value" value={formData.assessment_first_appt_offered_value} onChange={(v) => updateField('assessment_first_appt_offered_value', v)} placeholder="Y/N" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 3: Primary Care, Antipsychotic, Metabolic */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">Primary Care Screening</h4>
+                  <div className="space-y-3">
+                    <InputField label="Screening Date" value={formData.assessment_primary_care_date} onChange={(v) => updateField('assessment_primary_care_date', v)} type="date" />
+                    <InputField label="Value" value={formData.assessment_primary_care_value} onChange={(v) => updateField('assessment_primary_care_value', v)} placeholder="Y/N" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">Anti-psychotic Medications</h4>
+                  <div className="space-y-3">
+                    <InputField label="Assessment Date" value={formData.assessment_antipsychotic_date} onChange={(v) => updateField('assessment_antipsychotic_date', v)} type="date" />
+                    <InputField label="Value" value={formData.assessment_antipsychotic_value} onChange={(v) => updateField('assessment_antipsychotic_value', v)} placeholder="Y/N" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">Metabolic Screening</h4>
+                  <div className="space-y-3">
+                    <InputField label="Screening Date" value={formData.assessment_metabolic_date} onChange={(v) => updateField('assessment_metabolic_date', v)} type="date" />
+                    <InputField label="Value" value={formData.assessment_metabolic_value} onChange={(v) => updateField('assessment_metabolic_value', v)} placeholder="Y/N" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 4: DLA-20, Referral Destination, Tuberculosis */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">DLA-20 Score</h4>
+                  <div className="space-y-3">
+                    <InputField label="Assessment Date" value={formData.assessment_dla20_date} onChange={(v) => updateField('assessment_dla20_date', v)} type="date" />
+                    <InputField label="DLA-20 Score" value={formData.assessment_dla20_value} onChange={(v) => updateField('assessment_dla20_value', v)} placeholder="20-80" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <h4 className="font-medium text-gray-800 mb-3">Referral Destination</h4>
+                  <div className="space-y-3">
+                    <InputField label="Referral Date" value={formData.assessment_referral_dest_date} onChange={(v) => updateField('assessment_referral_dest_date', v)} type="date" />
+                    <InputField label="Destination Code" value={formData.assessment_referral_dest_value} onChange={(v) => updateField('assessment_referral_dest_value', v)} placeholder="Code" />
+                  </div>
+                </div>
+                <div className="border border-gray-200 rounded-lg p-4 bg-yellow-50">
+                  <h4 className="font-medium text-gray-800 mb-3">Tuberculosis (Program 300 Only)</h4>
+                  <div className="space-y-3">
+                    <InputField label="Screening Date" value={formData.assessment_tuberculosis_date} onChange={(v) => updateField('assessment_tuberculosis_date', v)} type="date" />
+                    <InputField label="Result" value={formData.assessment_tuberculosis_value} onChange={(v) => updateField('assessment_tuberculosis_value', v)} placeholder="Y/N" />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
