@@ -567,6 +567,35 @@ INSERT OR IGNORE INTO batch_schedule (schedule_name, run_time, enabled, descript
 UPDATE scheduler_config SET interval_hours = 3 WHERE id = 1;
 
 -- ============================================
+-- TEST PATIENTS WITH ERRORS (for rejection queue demo)
+-- These patients have data issues that get rejected
+-- ============================================
+
+INSERT OR IGNORE INTO patients (consumer_id, first_name, last_name, date_of_birth, gender_code, race_code, hispanic_origin_code, ssn, street_address, city, state, zip_code, county_fips, phone)
+VALUES
+  ('CSB-20001', 'David', 'Thompson', '1979-05-05', 'M', '05A', '06A', '987654321', '500 Test St', 'Fairfax', 'VA', '22030', '51059', '7035559999'),
+  ('CSB-20002', 'Linda', 'Wilson', '1988-09-15', '02A', '04A', '06A', '876543210', '600 Oak Lane', 'Arlington', 'VA', '22201', '51013', '7035558888'),
+  ('CSB-20003', 'Mark', 'Taylor', '1992-03-20', '01A', '05A', '06A', '123-45-6789', '700 Pine St', 'Manassas', 'VA', '20110', '51153', '7035557777'),
+  ('CSB-20004', 'Susan', 'Clark', '1985-07-12', '02A', '05A', '06A', '765432109', '800 Elm Ave', 'Leesburg', 'VA', '20176', '51107', '7035556666'),
+  ('CSB-20005', 'Kevin', 'Lee', '1977-11-30', '01A', '03A', '02A', '654321098', '900 Maple Dr', 'Fredericksburg', 'VA', '22401', '51630', '5405555555');
+
+-- Visits for test patients with errors
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-ERR01', 'O', '01A', '2026-01-25', 'A01' FROM patients WHERE consumer_id = 'CSB-20001';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-ERR02', 'O', '01A', '2026-01-10', 'A03' FROM patients WHERE consumer_id = 'CSB-20002';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-ERR03', 'O', '02A', '2026-01-24', 'A01' FROM patients WHERE consumer_id = 'CSB-20003';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, message_type)
+SELECT id, 'V2026-ERR04', 'O', '03A', '2026-01-24', 'A01' FROM patients WHERE consumer_id = 'CSB-20004';
+
+INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, referral_source_code, admission_date, discharge_date, discharge_status, message_type)
+SELECT id, 'V2026-ERR05', 'O', '01A', '2026-01-20', '2026-01-24', '08A', 'A03' FROM patients WHERE consumer_id = 'CSB-20005';
+
+-- ============================================
 -- HL7 MESSAGES IN BATCHES
 -- Individual messages generated per patient/visit
 -- ============================================
@@ -684,7 +713,7 @@ FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-011';
 -- Records needing correction and resubmission
 -- ============================================
 
--- Rejection for invalid gender code
+-- Rejection for invalid gender code - David Thompson (CSB-20001)
 INSERT OR IGNORE INTO rejection_queue (
   message_id, batch_id, patient_id, visit_id, error_source, error_category,
   error_code, error_field, error_segment, error_description, current_value,
@@ -693,7 +722,8 @@ INSERT OR IGNORE INTO rejection_queue (
 SELECT
   (SELECT id FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-010'),
   (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
-  NULL, NULL,
+  (SELECT id FROM patients WHERE consumer_id = 'CSB-20001'),
+  (SELECT id FROM patient_visits WHERE visit_number = 'V2026-ERR01'),
   'ack_response', 'invalid_code',
   '207', 'PID-8', 'PID',
   'Invalid gender code "M". DBHDS requires coded values, not text.',
@@ -702,7 +732,7 @@ SELECT
   '01A',
   'select_code', 'pending', 10;
 
--- Rejection for missing discharge date
+-- Rejection for missing discharge date - Linda Wilson (CSB-20002)
 INSERT OR IGNORE INTO rejection_queue (
   message_id, batch_id, patient_id, visit_id, error_source, error_category,
   error_code, error_field, error_segment, error_description, current_value,
@@ -711,7 +741,8 @@ INSERT OR IGNORE INTO rejection_queue (
 SELECT
   (SELECT id FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-011'),
   (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
-  NULL, NULL,
+  (SELECT id FROM patients WHERE consumer_id = 'CSB-20002'),
+  (SELECT id FROM patient_visits WHERE visit_number = 'V2026-ERR02'),
   'ack_response', 'missing_field',
   '101', 'PV1-45', 'PV1',
   'Discharge date (PV1-45) is required for ADT^A03 discharge messages but was empty.',
@@ -720,7 +751,7 @@ SELECT
   'Enter discharge date in YYYYMMDD format',
   'enter_value', 'pending', 15;
 
--- Additional rejection - SSN format error (dashes included)
+-- SSN format error (dashes included) - Mark Taylor (CSB-20003)
 INSERT OR IGNORE INTO rejection_queue (
   message_id, batch_id, patient_id, visit_id, error_source, error_category,
   error_code, error_field, error_segment, error_description, current_value,
@@ -729,7 +760,8 @@ INSERT OR IGNORE INTO rejection_queue (
 SELECT
   NULL,
   (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-24-07'),
-  NULL, NULL,
+  (SELECT id FROM patients WHERE consumer_id = 'CSB-20003'),
+  (SELECT id FROM patient_visits WHERE visit_number = 'V2026-ERR03'),
   'prevalidation', 'format_error',
   'FMT-001', 'PID-19', 'PID',
   'SSN format invalid. Per DBHDS v1.8, SSN must be 9 digits only, no dashes allowed.',
@@ -738,7 +770,7 @@ SELECT
   '123456789',
   'enter_value', 'fixed', 5;
 
--- Additional rejection - Invalid drug type code
+-- Invalid drug type code - Susan Clark (CSB-20004)
 INSERT OR IGNORE INTO rejection_queue (
   message_id, batch_id, patient_id, visit_id, error_source, error_category,
   error_code, error_field, error_segment, error_description, current_value,
@@ -747,7 +779,8 @@ INSERT OR IGNORE INTO rejection_queue (
 SELECT
   NULL,
   (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-24-13'),
-  NULL, NULL,
+  (SELECT id FROM patients WHERE consumer_id = 'CSB-20004'),
+  (SELECT id FROM patient_visits WHERE visit_number = 'V2026-ERR04'),
   'ack_response', 'invalid_code',
   '207', 'ZAA-6', 'ZAA',
   'Invalid primary drug type code. Source system sent "Alcohol" but DBHDS requires numeric codes.',
@@ -756,7 +789,7 @@ SELECT
   '02A',
   'select_code', 'pending', 8;
 
--- Rejection - Invalid discharge status (deprecated code 08A)
+-- Deprecated discharge status code 08A - Kevin Lee (CSB-20005)
 INSERT OR IGNORE INTO rejection_queue (
   message_id, batch_id, patient_id, visit_id, error_source, error_category,
   error_code, error_field, error_segment, error_description, current_value,
@@ -765,7 +798,8 @@ INSERT OR IGNORE INTO rejection_queue (
 SELECT
   NULL,
   (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-24-16'),
-  NULL, NULL,
+  (SELECT id FROM patients WHERE consumer_id = 'CSB-20005'),
+  (SELECT id FROM patient_visits WHERE visit_number = 'V2026-ERR05'),
   'ack_response', 'invalid_code',
   '207', 'PV1-36', 'PV1',
   'Discharge status code 08A has been deprecated in DBHDS v1.8. Use code 04A (Transferred) instead.',
