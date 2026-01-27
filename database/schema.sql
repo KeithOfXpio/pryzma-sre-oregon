@@ -251,6 +251,530 @@ INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, r
 SELECT id, 'V2026-008', 'O', '05A', '2026-01-25', 'A01' FROM patients WHERE consumer_id = 'CSB-10008';
 
 -- ============================================
+-- ZAA BEHAVIORAL HEALTH SEGMENTS
+-- Complete behavioral health data per DBHDS spec
+-- ============================================
+
+-- ZAA for John Smith (CSB-10001) - Alcohol use disorder, employed
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '01A', '98A', '09A', '01A', '02A',
+  '02A', '05A', '02A', '18',
+  '03A', '05A', '03A', '21',
+  '06A', '01A', '01A', '01A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10001' AND v.visit_number = 'V2026-001';
+
+-- ZAA for Maria Garcia (CSB-10002) - Opioid use, pregnant
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '02A', '98A', '12A', '03A', '01A',
+  '07A', '02A', '03A', '25',
+  '01A', '05A', '01A', '22',
+  '01A', '02A', '02A', '01A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10002' AND v.visit_number = 'V2026-002';
+
+-- ZAA for James Williams (CSB-10003) - Discharged, cocaine use
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '03A', '98A', '10A', '04A', '03A',
+  '04A', '03A', '04A', '19',
+  '02A', '05A', '02A', '16',
+  '06A', '01A', '01A', '02A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10003' AND v.visit_number = 'V2026-003';
+
+-- ZAA for Sarah Johnson (CSB-10004) - Cannabis, student
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '01A', '01A', '13A', '05A', '01A',
+  '03A', '04A', '02A', '17',
+  '96A', '98A', '98A', '98',
+  '02A', '02A', '02A', '01A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10004' AND v.visit_number = 'V2026-004';
+
+-- ZAA for Michael Brown (CSB-10005) - Discharged, methamphetamine
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '04A', '98A', '11A', '02A', '04A',
+  '05A', '03A', '04A', '22',
+  '02A', '05A', '03A', '15',
+  '06A', '01A', '01A', '01A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10005' AND v.visit_number = 'V2026-005';
+
+-- ZAA for Jennifer Davis (CSB-10006) - Benzodiazepines, employed
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '01A', '98A', '14A', '01A', '01A',
+  '13A', '05A', '02A', '28',
+  '02A', '05A', '01A', '21',
+  '02A', '02A', '01A', '01A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10006' AND v.visit_number = 'V2026-006';
+
+-- ZAA for Robert Martinez (CSB-10007) - Heroin, homeless
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  drug_type_tertiary, method_tertiary, frequency_tertiary, age_first_use_tertiary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '06A', '98A', '08A', '04A', '05A',
+  '06A', '02A', '04A', '23',
+  '04A', '03A', '03A', '20',
+  '02A', '05A', '02A', '18',
+  '06A', '01A', '01A', '03A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10007' AND v.visit_number = 'V2026-007';
+
+-- ZAA for Lisa Anderson (CSB-10008) - Prescription opioids
+INSERT OR IGNORE INTO zaa_segments (
+  patient_id, visit_id, type_of_residence, school_attendance, education_level, employment_status, prior_episodes,
+  drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+  drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+  pregnant_status, gender_identity, smi_sed_status, independent_living_status, system_transaction_type
+)
+SELECT p.id, v.id, '02A', '98A', '12A', '01A', '02A',
+  '08A', '05A', '03A', '26',
+  '13A', '05A', '01A', '24',
+  '02A', '02A', '02A', '01A', 'A'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10008' AND v.visit_number = 'V2026-008';
+
+-- ============================================
+-- DIAGNOSES (DG1 SEGMENTS)
+-- ICD-10 codes for behavioral health conditions
+-- ============================================
+
+-- John Smith - Alcohol use disorder, moderate depression
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F10.20', 'Alcohol dependence, uncomplicated', '2026-01-15', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10001' AND v.visit_number = 'V2026-001';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F32.1', 'Major depressive disorder, single episode, moderate', '2026-01-15', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10001' AND v.visit_number = 'V2026-001';
+
+-- Maria Garcia - Opioid use disorder, anxiety
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F11.20', 'Opioid dependence, uncomplicated', '2026-01-18', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10002' AND v.visit_number = 'V2026-002';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F41.1', 'Generalized anxiety disorder', '2026-01-18', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10002' AND v.visit_number = 'V2026-002';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 3, 'O99.320', 'Drug use complicating pregnancy, unspecified trimester', '2026-01-18', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10002' AND v.visit_number = 'V2026-002';
+
+-- James Williams - Cocaine use, PTSD (discharged)
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_end_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F14.20', 'Cocaine dependence, uncomplicated', '2026-01-10', '2026-01-24', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10003' AND v.visit_number = 'V2026-003';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_end_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F43.10', 'Post-traumatic stress disorder, unspecified', '2026-01-10', '2026-01-24', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10003' AND v.visit_number = 'V2026-003';
+
+-- Sarah Johnson - Cannabis use disorder
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F12.20', 'Cannabis dependence, uncomplicated', '2026-01-20', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10004' AND v.visit_number = 'V2026-004';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F90.0', 'Attention-deficit hyperactivity disorder, predominantly inattentive type', '2026-01-20', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10004' AND v.visit_number = 'V2026-004';
+
+-- Michael Brown - Methamphetamine use (discharged)
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_end_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F15.20', 'Other stimulant dependence, uncomplicated', '2026-01-05', '2026-01-22', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10005' AND v.visit_number = 'V2026-005';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_end_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F31.9', 'Bipolar disorder, unspecified', '2026-01-05', '2026-01-22', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10005' AND v.visit_number = 'V2026-005';
+
+-- Jennifer Davis - Benzodiazepine use, panic disorder
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F13.20', 'Sedative, hypnotic or anxiolytic dependence, uncomplicated', '2026-01-22', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10006' AND v.visit_number = 'V2026-006';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F41.0', 'Panic disorder without agoraphobia', '2026-01-22', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10006' AND v.visit_number = 'V2026-006';
+
+-- Robert Martinez - Heroin, polysubstance, schizophrenia
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F11.20', 'Opioid dependence, uncomplicated', '2026-01-23', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10007' AND v.visit_number = 'V2026-007';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'F14.20', 'Cocaine dependence, uncomplicated', '2026-01-23', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10007' AND v.visit_number = 'V2026-007';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 3, 'F20.9', 'Schizophrenia, unspecified', '2026-01-23', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10007' AND v.visit_number = 'V2026-007';
+
+-- Lisa Anderson - Prescription opioid use
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 1, 'F11.10', 'Opioid abuse, uncomplicated', '2026-01-25', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10008' AND v.visit_number = 'V2026-008';
+
+INSERT OR IGNORE INTO diagnoses (patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type)
+SELECT p.id, v.id, 2, 'G89.29', 'Other chronic pain', '2026-01-25', 'A'
+FROM patients p JOIN patient_visits v ON v.patient_id = p.id WHERE p.consumer_id = 'CSB-10008' AND v.visit_number = 'V2026-008';
+
+-- ============================================
+-- INSURANCE RECORDS (IN1 SEGMENTS)
+-- Medicaid and commercial insurance
+-- ============================================
+
+-- John Smith - Medicaid
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'VA-MEDICAID', 'DMAS', 'Medicaid', 'M123456789' FROM patients WHERE consumer_id = 'CSB-10001';
+
+-- Maria Garcia - Medicaid (pregnant)
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'VA-MEDICAID-PREG', 'DMAS', 'Medicaid', 'M234567890' FROM patients WHERE consumer_id = 'CSB-10002';
+
+-- James Williams - Commercial + Medicaid
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'BCBS-PPO', 'ANTHEM', 'Commercial', NULL FROM patients WHERE consumer_id = 'CSB-10003';
+
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 2, 'VA-MEDICAID', 'DMAS', 'Medicaid', 'M345678901' FROM patients WHERE consumer_id = 'CSB-10003';
+
+-- Sarah Johnson - Parent's insurance
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'AETNA-STUDENT', 'AETNA', 'Commercial', NULL FROM patients WHERE consumer_id = 'CSB-10004';
+
+-- Michael Brown - Medicaid
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'VA-MEDICAID', 'DMAS', 'Medicaid', 'M456789012' FROM patients WHERE consumer_id = 'CSB-10005';
+
+-- Jennifer Davis - Commercial
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'CIGNA-HMO', 'CIGNA', 'Commercial', NULL FROM patients WHERE consumer_id = 'CSB-10006';
+
+-- Robert Martinez - Medicaid only
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'VA-MEDICAID', 'DMAS', 'Medicaid', 'M567890123' FROM patients WHERE consumer_id = 'CSB-10007';
+
+-- Lisa Anderson - Commercial + Medicaid secondary
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 1, 'UHC-PPO', 'UHC', 'Commercial', NULL FROM patients WHERE consumer_id = 'CSB-10008';
+
+INSERT OR IGNORE INTO insurances (patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number)
+SELECT id, 2, 'VA-MEDICAID', 'DMAS', 'Medicaid', 'M678901234' FROM patients WHERE consumer_id = 'CSB-10008';
+
+-- ============================================
+-- UPDATE PATIENTS WITH COUNTY FIPS CODES
+-- Virginia county FIPS codes
+-- ============================================
+
+UPDATE patients SET county_fips = '51760' WHERE consumer_id = 'CSB-10001';  -- Richmond City
+UPDATE patients SET county_fips = '51710' WHERE consumer_id = 'CSB-10002';  -- Norfolk City
+UPDATE patients SET county_fips = '51810' WHERE consumer_id = 'CSB-10003';  -- Virginia Beach City
+UPDATE patients SET county_fips = '51510' WHERE consumer_id = 'CSB-10004';  -- Alexandria City
+UPDATE patients SET county_fips = '51770' WHERE consumer_id = 'CSB-10005';  -- Roanoke City
+UPDATE patients SET county_fips = '51540' WHERE consumer_id = 'CSB-10006';  -- Charlottesville City
+UPDATE patients SET county_fips = '51680' WHERE consumer_id = 'CSB-10007';  -- Lynchburg City
+UPDATE patients SET county_fips = '51650' WHERE consumer_id = 'CSB-10008';  -- Hampton City
+
+-- ============================================
+-- SAMPLE VALIDATION ERRORS FOR REJECTION QUEUE DEMO
+-- Pre-seed some realistic rejection scenarios
+-- ============================================
+
+-- Create test batches matching Traci's workflow (5x daily: 7am, 10am, 1pm, 4pm, 7pm)
+INSERT OR IGNORE INTO batches (batch_id, status, total_records, valid_records, rejected_records, started_at, completed_at)
+VALUES
+  ('BATCH-2026-01-25-07', 'completed', 12, 10, 2, '2026-01-25 07:00:00', '2026-01-25 07:05:23'),
+  ('BATCH-2026-01-25-10', 'completed', 8, 8, 0, '2026-01-25 10:00:00', '2026-01-25 10:03:15'),
+  ('BATCH-2026-01-25-13', 'completed', 15, 14, 1, '2026-01-25 13:00:00', '2026-01-25 13:06:42'),
+  ('BATCH-2026-01-25-16', 'completed', 6, 5, 1, '2026-01-25 16:00:00', '2026-01-25 16:02:38'),
+  ('BATCH-2026-01-25-19', 'completed', 10, 9, 1, '2026-01-25 19:00:00', '2026-01-25 19:04:11'),
+  ('BATCH-2026-01-24-07', 'completed', 11, 9, 2, '2026-01-24 07:00:00', '2026-01-24 07:04:55'),
+  ('BATCH-2026-01-24-10', 'completed', 7, 7, 0, '2026-01-24 10:00:00', '2026-01-24 10:02:30'),
+  ('BATCH-2026-01-24-13', 'completed', 14, 12, 2, '2026-01-24 13:00:00', '2026-01-24 13:05:18'),
+  ('BATCH-2026-01-24-16', 'completed', 9, 8, 1, '2026-01-24 16:00:00', '2026-01-24 16:03:45'),
+  ('BATCH-2026-01-24-19', 'completed', 13, 13, 0, '2026-01-24 19:00:00', '2026-01-24 19:05:02');
+
+-- ============================================
+-- BATCH SCHEDULE CONFIGURATION
+-- 5 batches daily per Pryzma/NextGen workflow
+-- ============================================
+
+-- Create batch_schedule table for the 5 daily runs
+CREATE TABLE IF NOT EXISTS batch_schedule (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_name TEXT NOT NULL,
+    run_time TEXT NOT NULL,
+    enabled INTEGER DEFAULT 1,
+    last_run DATETIME,
+    next_run DATETIME,
+    description TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Seed the 5 daily batch times (per Traci's workflow)
+INSERT OR IGNORE INTO batch_schedule (schedule_name, run_time, enabled, description) VALUES
+  ('morning_batch_1', '07:00', 1, 'First morning batch - captures overnight changes'),
+  ('morning_batch_2', '10:00', 1, 'Mid-morning batch - captures early appointments'),
+  ('afternoon_batch_1', '13:00', 1, 'After-lunch batch - captures morning activity'),
+  ('afternoon_batch_2', '16:00', 1, 'Late afternoon batch - captures afternoon activity'),
+  ('evening_batch', '19:00', 1, 'End of day batch - final daily submission');
+
+-- Update scheduler_config with batch timing info
+UPDATE scheduler_config SET interval_hours = 3 WHERE id = 1;
+
+-- ============================================
+-- HL7 MESSAGES IN BATCHES
+-- Individual messages generated per patient/visit
+-- ============================================
+
+-- Batch 1 (Jan 25, 7am) - 12 records, 10 valid, 2 rejected
+-- Valid messages for our sample patients
+INSERT OR IGNORE INTO hl7_messages (batch_id, patient_id, visit_id, message_control_id, message_type, hl7_content, status, validation_status, sent_at, ack_received_at)
+SELECT
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
+  p.id, v.id,
+  'MSG-2026012507-001',
+  'ADT^A01',
+  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-001|P|2.8
+EVN|A01|20260125070000
+PID|1||CSB-10001||Smith^John||19850315|01A||05A|123 Main St^^Richmond^VA^23220|51760|(804)555-1234|||123456789|||06A
+PV1|1|O|27A|||||||01A|||||||V2026-001||||||||||||||||||20260115
+ZAA|01A|98A|09A|01A|02A|02A|05A|02A|18|03A|05A|03A|21|||||06A|01A|01A|01A||A
+DG1|1||F10.20|Alcohol dependence, uncomplicated||A
+DG1|2||F32.1|Major depressive disorder, single episode, moderate||A
+IN1|1|VA-MEDICAID|DMAS||||||||||||M123456789',
+  'accepted', 'passed',
+  '2026-01-25 07:00:15', '2026-01-25 07:02:30'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10001' AND v.visit_number = 'V2026-001';
+
+INSERT OR IGNORE INTO hl7_messages (batch_id, patient_id, visit_id, message_control_id, message_type, hl7_content, status, validation_status, sent_at, ack_received_at)
+SELECT
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
+  p.id, v.id,
+  'MSG-2026012507-002',
+  'ADT^A01',
+  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-002|P|2.8
+EVN|A01|20260125070000
+PID|1||CSB-10002||Garcia^Maria||19900722|02A||03A|456 Oak Ave^^Norfolk^VA^23510|51710|(757)555-2345|||234567890|||01A
+PV1|1|O|27A|||||||02A|||||||V2026-002||||||||||||||||||20260118
+ZAA|02A|98A|12A|03A|01A|07A|02A|03A|25|01A|05A|01A|22|||||01A|02A|02A|01A||A
+DG1|1||F11.20|Opioid dependence, uncomplicated||A
+DG1|2||F41.1|Generalized anxiety disorder||A
+DG1|3||O99.320|Drug use complicating pregnancy||A
+IN1|1|VA-MEDICAID-PREG|DMAS||||||||||||M234567890',
+  'accepted', 'passed',
+  '2026-01-25 07:00:18', '2026-01-25 07:02:45'
+FROM patients p
+JOIN patient_visits v ON v.patient_id = p.id
+WHERE p.consumer_id = 'CSB-10002' AND v.visit_number = 'V2026-002';
+
+-- Sample rejected message - Invalid gender code "M" instead of "01A"
+INSERT OR IGNORE INTO hl7_messages (batch_id, patient_id, visit_id, message_control_id, message_type, hl7_content, status, validation_status, validation_errors_json, sent_at, ack_received_at)
+SELECT
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
+  NULL, NULL,
+  'MSG-2026012507-010',
+  'ADT^A01',
+  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-010|P|2.8
+EVN|A01|20260125070000
+PID|1||CSB-20001||Thompson^David||19790505|M||05A|500 Test St^^Fairfax^VA^22030|51059|(703)555-9999|||987654321|||06A
+PV1|1|O|27A|||||||01A|||||||V2026-TEST||||||||||||||||||20260125',
+  'rejected', 'failed',
+  '[{"field": "PID-8", "error": "Invalid gender code M. Must be 01A, 02A, 97A, or 98A"}]',
+  '2026-01-25 07:00:45', '2026-01-25 07:03:10';
+
+-- Sample rejected message - Missing required discharge date for A03
+INSERT OR IGNORE INTO hl7_messages (batch_id, patient_id, visit_id, message_control_id, message_type, hl7_content, status, validation_status, validation_errors_json, sent_at, ack_received_at)
+SELECT
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
+  NULL, NULL,
+  'MSG-2026012507-011',
+  'ADT^A03',
+  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A03|MSG-2026012507-011|P|2.8
+EVN|A03|20260125070000
+PID|1||CSB-20002||Wilson^Linda||19880915|02A||04A|600 Oak Lane^^Arlington^VA^22201|51013|(703)555-8888|||876543210|||06A
+PV1|1|O|27A|||||||01A||||01A||V2026-TEST2||||||||||||||||||20260110|',
+  'rejected', 'failed',
+  '[{"field": "PV1-45", "error": "Discharge date required for ADT^A03 messages"}]',
+  '2026-01-25 07:00:48', '2026-01-25 07:03:15';
+
+-- ============================================
+-- ACK RESPONSES FROM DBHDS
+-- Track acceptance/rejection from state
+-- ============================================
+
+-- ACK for accepted message
+INSERT OR IGNORE INTO hl7_ack_responses (message_id, ack_code, ack_type, raw_ack, received_at, processed)
+SELECT id, 'AA', 'Application Accept',
+  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|27A|20260125070230||ACK^A01|ACK-001|P|2.8
+MSA|AA|MSG-2026012507-001|Message accepted',
+  '2026-01-25 07:02:30', 1
+FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-001';
+
+-- NAK for rejected message (invalid gender)
+INSERT OR IGNORE INTO hl7_ack_responses (message_id, ack_code, ack_type, error_code, error_segment, error_field, error_message, raw_ack, received_at, processed)
+SELECT id, 'AE', 'Application Error',
+  '207', 'PID', 'PID-8',
+  'Invalid value "M" for gender code. Expected: 01A, 02A, 97A, 98A',
+  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|27A|20260125070310||ACK^A01|ACK-010|P|2.8
+MSA|AE|MSG-2026012507-010|Invalid code in PID-8
+ERR||PID^1^8|207|Invalid value "M" for gender code',
+  '2026-01-25 07:03:10', 1
+FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-010';
+
+-- NAK for rejected message (missing discharge date)
+INSERT OR IGNORE INTO hl7_ack_responses (message_id, ack_code, ack_type, error_code, error_segment, error_field, error_message, raw_ack, received_at, processed)
+SELECT id, 'AE', 'Application Error',
+  '101', 'PV1', 'PV1-45',
+  'Required field missing: Discharge date required for A03 messages',
+  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|27A|20260125070315||ACK^A03|ACK-011|P|2.8
+MSA|AE|MSG-2026012507-011|Required field missing
+ERR||PV1^1^45|101|Required field: Discharge date',
+  '2026-01-25 07:03:15', 1
+FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-011';
+
+-- ============================================
+-- REJECTION QUEUE ITEMS
+-- Records needing correction and resubmission
+-- ============================================
+
+-- Rejection for invalid gender code
+INSERT OR IGNORE INTO rejection_queue (
+  message_id, batch_id, patient_id, visit_id, error_source, error_category,
+  error_code, error_field, error_segment, error_description, current_value,
+  valid_values_json, suggested_fix, fix_type, status, priority
+)
+SELECT
+  (SELECT id FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-010'),
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
+  NULL, NULL,
+  'ack_response', 'invalid_code',
+  '207', 'PID-8', 'PID',
+  'Invalid gender code "M". DBHDS requires coded values, not text.',
+  'M',
+  '[{"code": "01A", "description": "Male"}, {"code": "02A", "description": "Female"}, {"code": "97A", "description": "Unknown"}, {"code": "98A", "description": "Not Collected"}]',
+  '01A',
+  'select_code', 'pending', 10;
+
+-- Rejection for missing discharge date
+INSERT OR IGNORE INTO rejection_queue (
+  message_id, batch_id, patient_id, visit_id, error_source, error_category,
+  error_code, error_field, error_segment, error_description, current_value,
+  valid_values_json, suggested_fix, fix_type, status, priority
+)
+SELECT
+  (SELECT id FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-011'),
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-25-07'),
+  NULL, NULL,
+  'ack_response', 'missing_field',
+  '101', 'PV1-45', 'PV1',
+  'Discharge date (PV1-45) is required for ADT^A03 discharge messages but was empty.',
+  NULL,
+  NULL,
+  'Enter discharge date in YYYYMMDD format',
+  'enter_value', 'pending', 15;
+
+-- Additional rejection - SSN format error (dashes included)
+INSERT OR IGNORE INTO rejection_queue (
+  message_id, batch_id, patient_id, visit_id, error_source, error_category,
+  error_code, error_field, error_segment, error_description, current_value,
+  valid_values_json, suggested_fix, fix_type, status, priority
+)
+SELECT
+  NULL,
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-24-07'),
+  NULL, NULL,
+  'prevalidation', 'format_error',
+  'FMT-001', 'PID-19', 'PID',
+  'SSN format invalid. Per DBHDS v1.8, SSN must be 9 digits only, no dashes allowed.',
+  '123-45-6789',
+  NULL,
+  '123456789',
+  'enter_value', 'fixed', 5;
+
+-- Additional rejection - Invalid drug type code
+INSERT OR IGNORE INTO rejection_queue (
+  message_id, batch_id, patient_id, visit_id, error_source, error_category,
+  error_code, error_field, error_segment, error_description, current_value,
+  valid_values_json, suggested_fix, fix_type, status, priority
+)
+SELECT
+  NULL,
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-24-13'),
+  NULL, NULL,
+  'ack_response', 'invalid_code',
+  '207', 'ZAA-6', 'ZAA',
+  'Invalid primary drug type code. Source system sent "Alcohol" but DBHDS requires numeric codes.',
+  'Alcohol',
+  '[{"code": "01A", "description": "None"}, {"code": "02A", "description": "Alcohol"}, {"code": "03A", "description": "Marijuana/Hashish"}, {"code": "04A", "description": "Crack"}, {"code": "05A", "description": "Other Cocaine"}, {"code": "06A", "description": "Heroin"}, {"code": "07A", "description": "Non-Rx Methadone"}, {"code": "08A", "description": "Other Opiates/Synthetics"}]',
+  '02A',
+  'select_code', 'pending', 8;
+
+-- Rejection - Invalid discharge status (deprecated code 08A)
+INSERT OR IGNORE INTO rejection_queue (
+  message_id, batch_id, patient_id, visit_id, error_source, error_category,
+  error_code, error_field, error_segment, error_description, current_value,
+  valid_values_json, suggested_fix, fix_type, status, priority
+)
+SELECT
+  NULL,
+  (SELECT id FROM batches WHERE batch_id = 'BATCH-2026-01-24-16'),
+  NULL, NULL,
+  'ack_response', 'invalid_code',
+  '207', 'PV1-36', 'PV1',
+  'Discharge status code 08A has been deprecated in DBHDS v1.8. Use code 04A (Transferred) instead.',
+  '08A',
+  '[{"code": "01A", "description": "Treatment Completed"}, {"code": "02A", "description": "Dropped Out"}, {"code": "03A", "description": "Terminated by Facility"}, {"code": "04A", "description": "Transferred"}, {"code": "05A", "description": "Incarcerated"}, {"code": "06A", "description": "Death"}, {"code": "07A", "description": "Other"}]',
+  '04A',
+  'select_code', 'in_progress', 6;
+
+-- ============================================
 -- SPEC MANAGER TABLES
 -- State Reporting Change Management System
 -- ============================================
