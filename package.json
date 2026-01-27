@@ -11,6 +11,7 @@
     "all": "concurrently \"npm run dev\" \"npm run scheduler\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.71.2",
     "@hookform/resolvers": "^5.2.2",
     "better-sqlite3": "^12.6.2",
     "framer-motion": "^12.29.0",

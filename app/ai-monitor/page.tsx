@@ -60,7 +60,7 @@ export default function AIMonitorPage() {
   const [metrics] = useState({
     todaySuccessRate: 94.2,
     weekSuccessRate: 91.8,
-    trend: 'improving' as const,
+    trend: 'improving' as 'improving' | 'declining' | 'stable',
     trendChange: 2.4,
     pendingFixes: 8,
     avgFixTimeMinutes: 4.5,

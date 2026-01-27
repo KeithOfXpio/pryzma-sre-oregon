@@ -3,7 +3,7 @@
  * Exports all AI services for the Pryzma State Reporting Engine
  */
 
-// Configuration
+// Configuration - functions
 export {
   getAIConfig,
   setAIConfig,
@@ -14,14 +14,20 @@ export {
   clearClientApiKey,
   getAIStatus,
   isValidApiKey,
-  AIConfig,
 } from './config';
 
-// Claude Client
+// Configuration - types
+export type { AIConfig } from './config';
+
+// Claude Client - functions
 export {
   getClaudeClient,
   getClaudeClientWithKey,
   createClaudeClient,
+} from './claude-client';
+
+// Claude Client - types
+export type {
   ClaudeClient,
   ClaudeResponse,
   ClaudeMessage,
@@ -38,19 +44,27 @@ export {
   getSystemPrompt,
 } from './prompts';
 
-// Error Analyzer
+// Error Analyzer - functions
 export {
   getErrorAnalyzer,
   ErrorAnalyzerService,
+} from './error-analyzer';
+
+// Error Analyzer - types
+export type {
   ValidationError,
   ErrorAnalysis,
   NextGenInstructions,
 } from './error-analyzer';
 
-// Batch Monitor
+// Batch Monitor - functions
 export {
   getBatchMonitor,
   BatchMonitorService,
+} from './batch-monitor';
+
+// Batch Monitor - types
+export type {
   BatchStats,
   BatchHealthStatus,
   BatchAnalysis,
@@ -59,10 +73,14 @@ export {
   MonitoringMetrics,
 } from './batch-monitor';
 
-// Knowledge Assistant
+// Knowledge Assistant - functions
 export {
   getKnowledgeAssistant,
   KnowledgeAssistantService,
+} from './knowledge-assistant';
+
+// Knowledge Assistant - types
+export type {
   ChatMessage,
   AskResponse,
 } from './knowledge-assistant';

@@ -51,10 +51,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           success: true,
           response: result.answer,
-          topic: result.topic,
-          confidence: result.confidence,
           tokensUsed: result.tokensUsed,
-          relatedQuestions: result.relatedQuestions,
+          relatedTopics: result.relatedTopics,
         });
       }
     } finally {
