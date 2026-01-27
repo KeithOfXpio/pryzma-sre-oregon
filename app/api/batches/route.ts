@@ -2,6 +2,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { batchQueries, validationErrorQueries } from '@/lib/db';
 
+// Force dynamic rendering since we use searchParams
+export const dynamic = 'force-dynamic';
+
 // GET /api/batches - List all batches
 export async function GET(request: NextRequest) {
   try {

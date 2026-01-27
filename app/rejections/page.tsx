@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -83,7 +83,7 @@ const STATUS_FILTERS = [
   { value: 'dismissed', label: 'Dismissed' },
 ];
 
-export default function RejectionsPage() {
+function RejectionsContent() {
   const searchParams = useSearchParams();
   const batchIdFromUrl = searchParams.get('batch');
 
@@ -656,5 +656,26 @@ export default function RejectionsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// Loading fallback for Suspense
+function RejectionsLoading() {
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="bg-white rounded-xl shadow-lg p-8 text-center">
+        <RefreshCw className="w-8 h-8 mx-auto text-purple-600 animate-spin mb-2" />
+        <p className="text-gray-800">Loading rejection queue...</p>
+      </div>
+    </div>
+  );
+}
+
+// Wrap with Suspense for useSearchParams
+export default function RejectionsPage() {
+  return (
+    <Suspense fallback={<RejectionsLoading />}>
+      <RejectionsContent />
+    </Suspense>
   );
 }
