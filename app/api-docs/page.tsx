@@ -1,0 +1,770 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  Code,
+  Server,
+  ChevronDown,
+  ChevronRight,
+  Send,
+  FileText,
+  AlertTriangle,
+  CheckCircle,
+  Clock,
+  Play,
+  Users,
+  List,
+} from 'lucide-react';
+
+interface Endpoint {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: string;
+  description: string;
+  requestBody?: {
+    description: string;
+    example: string;
+  };
+  response: {
+    description: string;
+    example: string;
+  };
+  notes?: string[];
+}
+
+interface ApiSection {
+  name: string;
+  description: string;
+  icon: React.ElementType;
+  iconColor: string;
+  basePath: string;
+  endpoints: Endpoint[];
+}
+
+const apiSections: ApiSection[] = [
+  {
+    name: 'Pipeline',
+    description: 'HL7 message generation and batch processing',
+    icon: Play,
+    iconColor: 'text-blue-600',
+    basePath: '/api/pipeline',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/pipeline',
+        description: 'Get current pipeline status including pending changes count and last batch info',
+        response: {
+          description: 'Pipeline status object',
+          example: `{
+  "pendingRecords": 5,
+  "lastBatch": {
+    "id": 42,
+    "batch_id": "BATCH-20260126-123456",
+    "status": "completed",
+    "total_records": 10,
+    "valid_records": 8,
+    "rejected_records": 2,
+    "created_at": "2026-01-26T10:30:00Z"
+  }
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/pipeline',
+        description: 'Execute the pipeline to validate records, generate HL7 messages, and create batch',
+        requestBody: {
+          description: 'Optional array of visit IDs to process (processes all if omitted)',
+          example: `{
+  "visitIds": [1, 2, 3]
+}`,
+        },
+        response: {
+          description: 'Pipeline execution results',
+          example: `{
+  "success": true,
+  "batchId": "BATCH-20260126-123456",
+  "totalRecords": 10,
+  "validRecords": 8,
+  "rejectedRecords": 2,
+  "hl7FilePath": "/output/DBHDS_ADT_20260126.hl7",
+  "errors": [
+    {
+      "rule_id": "PID 0801",
+      "field": "gender_code",
+      "segment": "PID",
+      "severity": "FATAL",
+      "message": "Invalid gender code",
+      "value": "X"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Records are validated against 70+ DBHDS business rules',
+          'Valid records generate HL7 v2.8 ADT messages',
+          'Failed records are added to the rejection queue',
+          'HL7 files are written to the output directory for Mirth',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Admissions',
+    description: 'Patient and visit management',
+    icon: Users,
+    iconColor: 'text-green-600',
+    basePath: '/api/admissions',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/admissions',
+        description: 'List all patients or get a specific patient by ID',
+        response: {
+          description: 'Patient list or single patient with visit, ZAA, diagnoses, and insurance data',
+          example: `{
+  "patients": [
+    {
+      "id": 1,
+      "consumer_id": "CSB-12345",
+      "first_name": "John",
+      "last_name": "Smith",
+      "date_of_birth": "1985-03-15",
+      "message_type": "A01"
+    }
+  ]
+}
+
+// Or with ?id=1:
+{
+  "patient": { ... },
+  "visit": { ... },
+  "zaa": { ... },
+  "diagnoses": [ ... ],
+  "insurances": [ ... ]
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/admissions',
+        description: 'Create or update a patient admission record',
+        requestBody: {
+          description: 'Full admission data including patient, visit, ZAA, diagnoses, and insurance',
+          example: `{
+  "consumer_id": "CSB-12345",
+  "first_name": "John",
+  "last_name": "Smith",
+  "date_of_birth": "1985-03-15",
+  "gender_code": "01A",
+  "race_code": "05A",
+  "visit_number": "V001",
+  "admission_date": "2026-01-26",
+  "message_type": "A01",
+  "type_of_residence": "01A",
+  "drug_type_primary": "04A",
+  "diagnoses": [
+    {
+      "diagnosis_code": "F32.1",
+      "diagnosis_type": "A"
+    }
+  ],
+  "insurances": [
+    {
+      "plan_id": "MEDICAID",
+      "insurance_type": "01A"
+    }
+  ],
+  "processImmediately": false
+}`,
+        },
+        response: {
+          description: 'Created patient and visit IDs',
+          example: `{
+  "success": true,
+  "patientId": 1,
+  "visitId": 1
+}`,
+        },
+        notes: [
+          'If consumer_id exists, updates the existing patient',
+          'Automatically creates change log entries for processing',
+          'Set processImmediately: true to trigger pipeline after save',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Batches',
+    description: 'Batch submission tracking and history',
+    icon: List,
+    iconColor: 'text-purple-600',
+    basePath: '/api/batches',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/batches',
+        description: 'List all batches with status and counts',
+        response: {
+          description: 'Array of batch records',
+          example: `{
+  "batches": [
+    {
+      "id": 42,
+      "batch_id": "BATCH-20260126-123456",
+      "status": "completed",
+      "total_records": 10,
+      "valid_records": 8,
+      "rejected_records": 2,
+      "hl7_file_path": "/output/DBHDS_ADT_20260126.hl7",
+      "started_at": "2026-01-26T10:30:00Z",
+      "completed_at": "2026-01-26T10:30:05Z",
+      "created_at": "2026-01-26T10:30:00Z"
+    }
+  ]
+}`,
+        },
+      },
+      {
+        method: 'GET',
+        path: '/api/batches/[id]',
+        description: 'Get detailed batch information including messages and errors',
+        response: {
+          description: 'Batch with related HL7 messages and validation errors',
+          example: `{
+  "batch": { ... },
+  "messages": [
+    {
+      "id": 1,
+      "message_control_id": "20260126103000001234",
+      "message_type": "A01",
+      "status": "accepted",
+      "patient_name": "John Smith"
+    }
+  ],
+  "errors": [
+    {
+      "rule_id": "PID 0801",
+      "field": "gender_code",
+      "message": "Invalid gender code"
+    }
+  ]
+}`,
+        },
+      },
+    ],
+  },
+  {
+    name: 'Rejections',
+    description: 'Rejection queue management and remediation',
+    icon: AlertTriangle,
+    iconColor: 'text-orange-600',
+    basePath: '/api/rejections',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/rejections',
+        description: 'List rejections with optional filters',
+        response: {
+          description: 'Rejection queue items with patient context',
+          example: `{
+  "rejections": [
+    {
+      "id": 1,
+      "patient_name": "John Smith",
+      "consumer_id": "CSB-12345",
+      "error_source": "prevalidation",
+      "error_category": "invalid_code",
+      "error_code": "PID 0801",
+      "error_field": "gender_code",
+      "error_description": "Invalid gender code 'X'",
+      "suggested_fix": "Use 01A (Male) or 02A (Female)",
+      "status": "pending",
+      "created_at": "2026-01-26T10:30:00Z"
+    }
+  ],
+  "stats": {
+    "total": 47,
+    "byCategory": {
+      "invalid_code": 12,
+      "missing_field": 8,
+      "format_error": 27
+    }
+  }
+}`,
+        },
+      },
+      {
+        method: 'PUT',
+        path: '/api/rejections/[id]',
+        description: 'Update rejection status or apply fix',
+        requestBody: {
+          description: 'Status update or field fix',
+          example: `{
+  "status": "fixed",
+  "fixedBy": "admin",
+  "fieldValue": "01A"
+}`,
+        },
+        response: {
+          description: 'Updated rejection record',
+          example: `{
+  "success": true,
+  "rejection": {
+    "id": 1,
+    "status": "fixed",
+    "fixed_by": "admin",
+    "fixed_at": "2026-01-26T11:00:00Z"
+  }
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/rejections/retry',
+        description: 'Retry fixed rejections by re-validating and resubmitting',
+        requestBody: {
+          description: 'Array of rejection IDs to retry',
+          example: `{
+  "rejectionIds": [1, 2, 3]
+}`,
+        },
+        response: {
+          description: 'Retry results',
+          example: `{
+  "success": true,
+  "retried": 3,
+  "passed": 2,
+  "failed": 1
+}`,
+        },
+      },
+    ],
+  },
+  {
+    name: 'Validation',
+    description: 'Pre-validation and rule management',
+    icon: CheckCircle,
+    iconColor: 'text-teal-600',
+    basePath: '/api/validation',
+    endpoints: [
+      {
+        method: 'POST',
+        path: '/api/validation',
+        description: 'Pre-validate records without generating HL7',
+        requestBody: {
+          description: 'Records to validate',
+          example: `{
+  "visitIds": [1, 2, 3]
+}`,
+        },
+        response: {
+          description: 'Validation results with errors and warnings',
+          example: `{
+  "totalRecords": 3,
+  "validRecords": 2,
+  "invalidRecords": 1,
+  "results": [
+    {
+      "visitId": 1,
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "visitId": 2,
+      "valid": false,
+      "errors": [
+        {
+          "code": "PID 0801",
+          "field": "gender_code",
+          "message": "Invalid gender code"
+        }
+      ],
+      "warnings": []
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Validates against all 70+ DBHDS business rules',
+          'Returns FATAL errors (block submission) and WARNINGs (allow with flag)',
+          'Use before pipeline execution to preview validation results',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/validation/rules',
+        description: 'Get list of all validation rules with descriptions',
+        response: {
+          description: 'Validation rules by category',
+          example: `{
+  "rules": {
+    "required": [
+      {
+        "id": "PID 0201",
+        "field": "consumer_id",
+        "description": "Consumer ID is required",
+        "severity": "FATAL"
+      }
+    ],
+    "format": [
+      {
+        "id": "PID 1901",
+        "field": "ssn",
+        "description": "SSN must be 9 digits",
+        "severity": "FATAL"
+      }
+    ],
+    "code_table": [
+      {
+        "id": "PID 0801",
+        "field": "gender_code",
+        "description": "Gender must be valid DBHDS code",
+        "severity": "FATAL"
+      }
+    ]
+  }
+}`,
+        },
+      },
+    ],
+  },
+  {
+    name: 'ACK Processing',
+    description: 'HL7 ACK/NAK response handling',
+    icon: FileText,
+    iconColor: 'text-red-600',
+    basePath: '/api/ack',
+    endpoints: [
+      {
+        method: 'POST',
+        path: '/api/ack/process',
+        description: 'Process incoming ACK/NAK files from DBHDS',
+        requestBody: {
+          description: 'ACK file content or path',
+          example: `{
+  "ackContent": "MSH|^~\\\\&|DBHDS|...|ACK^A01|..."
+}
+
+// Or:
+{
+  "filePath": "/input/ACK_20260126.hl7"
+}`,
+        },
+        response: {
+          description: 'Processing results with matched messages',
+          example: `{
+  "success": true,
+  "processed": 10,
+  "accepted": 8,
+  "rejected": 2,
+  "rejections": [
+    {
+      "messageControlId": "20260126103000001234",
+      "errorCode": "207",
+      "errorMessage": "Invalid value in PID-8"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Parses HL7 ACK/NAK message format',
+          'Matches responses to sent messages via Message Control ID',
+          'Creates rejection queue entries for rejected records',
+          'Updates hl7_messages status (accepted/rejected)',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Scheduler',
+    description: 'Batch scheduling and automation',
+    icon: Clock,
+    iconColor: 'text-indigo-600',
+    basePath: '/api/scheduler',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/scheduler',
+        description: 'Get scheduler status and next run times',
+        response: {
+          description: 'Scheduler configuration and status',
+          example: `{
+  "enabled": true,
+  "schedule": [
+    { "time": "07:00", "status": "completed", "lastRun": "2026-01-26T07:00:00Z" },
+    { "time": "10:00", "status": "pending" },
+    { "time": "13:00", "status": "pending" },
+    { "time": "16:00", "status": "pending" },
+    { "time": "19:00", "status": "pending" }
+  ],
+  "nextRun": "2026-01-26T10:00:00Z"
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/scheduler/trigger',
+        description: 'Manually trigger a scheduled batch run',
+        response: {
+          description: 'Triggered batch result',
+          example: `{
+  "success": true,
+  "batchId": "BATCH-20260126-100000",
+  "recordsProcessed": 15
+}`,
+        },
+      },
+    ],
+  },
+];
+
+const methodColors: Record<string, string> = {
+  GET: 'bg-green-100 text-green-800',
+  POST: 'bg-blue-100 text-blue-800',
+  PUT: 'bg-yellow-100 text-yellow-800',
+  DELETE: 'bg-red-100 text-red-800',
+};
+
+function EndpointCard({ endpoint }: { endpoint: Endpoint }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  return (
+    <div className="border border-gray-200 rounded-lg overflow-hidden">
+      <div
+        className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
+        <div className="flex items-center gap-3">
+          <span className={`px-2 py-1 rounded text-xs font-bold ${methodColors[endpoint.method]}`}>
+            {endpoint.method}
+          </span>
+          <code className="text-sm font-mono text-gray-900">{endpoint.path}</code>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">{endpoint.description}</span>
+          {isExpanded ? (
+            <ChevronDown className="w-5 h-5 text-gray-400" />
+          ) : (
+            <ChevronRight className="w-5 h-5 text-gray-400" />
+          )}
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="border-t border-gray-200 p-4 bg-gray-50 space-y-4">
+          {endpoint.requestBody && (
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Request Body</h4>
+              <p className="text-sm text-gray-600 mb-2">{endpoint.requestBody.description}</p>
+              <pre className="bg-gray-900 text-gray-100 p-3 rounded-lg text-xs overflow-x-auto">
+                {endpoint.requestBody.example}
+              </pre>
+            </div>
+          )}
+
+          <div>
+            <h4 className="text-sm font-semibold text-gray-700 mb-2">Response</h4>
+            <p className="text-sm text-gray-600 mb-2">{endpoint.response.description}</p>
+            <pre className="bg-gray-900 text-gray-100 p-3 rounded-lg text-xs overflow-x-auto">
+              {endpoint.response.example}
+            </pre>
+          </div>
+
+          {endpoint.notes && endpoint.notes.length > 0 && (
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Notes</h4>
+              <ul className="list-disc list-inside text-sm text-gray-600 space-y-1">
+                {endpoint.notes.map((note, i) => (
+                  <li key={i}>{note}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ApiSectionCard({ section }: { section: ApiSection }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const Icon = section.icon;
+
+  return (
+    <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+      <div
+        className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
+        <div className="flex items-center gap-3">
+          <Icon className={`w-6 h-6 ${section.iconColor}`} />
+          <div>
+            <div className="font-bold text-gray-900">{section.name}</div>
+            <div className="text-sm text-gray-500">{section.description}</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <code className="text-xs font-mono text-gray-400 bg-gray-100 px-2 py-1 rounded">
+            {section.basePath}
+          </code>
+          <span className="text-sm text-gray-400">{section.endpoints.length} endpoints</span>
+          {isExpanded ? (
+            <ChevronDown className="w-5 h-5 text-gray-400" />
+          ) : (
+            <ChevronRight className="w-5 h-5 text-gray-400" />
+          )}
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="border-t border-gray-200 p-4 space-y-3">
+          {section.endpoints.map((endpoint, i) => (
+            <EndpointCard key={i} endpoint={endpoint} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ApiDocsPage() {
+  const [expandAll, setExpandAll] = useState(false);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Header */}
+      <div className="mb-8 flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+            <Code className="w-8 h-8 text-blue-600" />
+            API Reference
+          </h1>
+          <p className="mt-2 text-gray-600">
+            REST API documentation for Pryzma State Reporting Engine
+          </p>
+        </div>
+        <button
+          onClick={() => setExpandAll(!expandAll)}
+          className="px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded"
+        >
+          {expandAll ? 'Collapse All' : 'Expand All'}
+        </button>
+      </div>
+
+      {/* Quick Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div className="bg-white rounded-lg shadow-md p-4 text-center">
+          <div className="text-2xl font-bold text-blue-600">{apiSections.length}</div>
+          <div className="text-sm text-gray-500">API Sections</div>
+        </div>
+        <div className="bg-white rounded-lg shadow-md p-4 text-center">
+          <div className="text-2xl font-bold text-green-600">
+            {apiSections.reduce((sum, s) => sum + s.endpoints.length, 0)}
+          </div>
+          <div className="text-sm text-gray-500">Endpoints</div>
+        </div>
+        <div className="bg-white rounded-lg shadow-md p-4 text-center">
+          <div className="text-2xl font-bold text-purple-600">JSON</div>
+          <div className="text-sm text-gray-500">Content Type</div>
+        </div>
+        <div className="bg-white rounded-lg shadow-md p-4 text-center">
+          <div className="text-2xl font-bold text-orange-600">v2.8</div>
+          <div className="text-sm text-gray-500">HL7 Version</div>
+        </div>
+      </div>
+
+      {/* Base URL */}
+      <div className="bg-blue-50 rounded-xl p-6 mb-8">
+        <h3 className="font-bold text-blue-900 mb-2">Base URL</h3>
+        <code className="text-sm text-blue-800 bg-blue-100 px-3 py-1 rounded">
+          https://pryzma-sre.railway.app
+        </code>
+        <p className="text-sm text-blue-700 mt-3">
+          All endpoints accept and return JSON. Use <code className="bg-blue-100 px-1 rounded">Content-Type: application/json</code> for POST/PUT requests.
+        </p>
+      </div>
+
+      {/* API Sections */}
+      <div className="space-y-4">
+        {apiSections.map((section) => (
+          <ApiSectionCard key={section.name} section={section} />
+        ))}
+      </div>
+
+      {/* Authentication Note */}
+      <div className="mt-8 bg-yellow-50 rounded-xl p-6">
+        <h3 className="font-bold text-yellow-900 mb-2">Authentication</h3>
+        <p className="text-sm text-yellow-800">
+          This POC deployment does not require authentication. Production deployments should implement
+          proper API key or OAuth authentication.
+        </p>
+      </div>
+
+      {/* Error Codes */}
+      <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
+        <h3 className="text-xl font-bold text-gray-900 mb-4">Error Codes</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-4 py-2 text-left font-medium text-gray-700">HTTP Code</th>
+                <th className="px-4 py-2 text-left font-medium text-gray-700">Meaning</th>
+                <th className="px-4 py-2 text-left font-medium text-gray-700">Common Causes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              <tr>
+                <td className="px-4 py-2 font-mono">200</td>
+                <td className="px-4 py-2 text-green-600">Success</td>
+                <td className="px-4 py-2 text-gray-600">Request completed successfully</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2 font-mono">400</td>
+                <td className="px-4 py-2 text-yellow-600">Bad Request</td>
+                <td className="px-4 py-2 text-gray-600">Invalid JSON, missing required fields</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2 font-mono">404</td>
+                <td className="px-4 py-2 text-orange-600">Not Found</td>
+                <td className="px-4 py-2 text-gray-600">Resource ID does not exist</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2 font-mono">500</td>
+                <td className="px-4 py-2 text-red-600">Server Error</td>
+                <td className="px-4 py-2 text-gray-600">Database error, validation engine failure</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* HL7 Message Types */}
+      <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
+        <h3 className="text-xl font-bold text-gray-900 mb-4">HL7 ADT Message Types</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="border border-gray-200 rounded-lg p-4">
+            <div className="text-lg font-bold text-blue-600">A01</div>
+            <div className="text-sm font-medium text-gray-900">Admission</div>
+            <div className="text-xs text-gray-500 mt-1">New patient admission to service</div>
+          </div>
+          <div className="border border-gray-200 rounded-lg p-4">
+            <div className="text-lg font-bold text-purple-600">A03</div>
+            <div className="text-sm font-medium text-gray-900">Discharge</div>
+            <div className="text-xs text-gray-500 mt-1">Patient discharge from service</div>
+          </div>
+          <div className="border border-gray-200 rounded-lg p-4">
+            <div className="text-lg font-bold text-green-600">A05</div>
+            <div className="text-sm font-medium text-gray-900">Pre-Admit</div>
+            <div className="text-xs text-gray-500 mt-1">Pending admission registration</div>
+          </div>
+          <div className="border border-gray-200 rounded-lg p-4">
+            <div className="text-lg font-bold text-orange-600">A08</div>
+            <div className="text-sm font-medium text-gray-900">Update</div>
+            <div className="text-xs text-gray-500 mt-1">Patient information update</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

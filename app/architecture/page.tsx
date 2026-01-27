@@ -1,0 +1,397 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  Database,
+  Server,
+  FileText,
+  ArrowRight,
+  ArrowDown,
+  CheckCircle,
+  AlertTriangle,
+  Clock,
+  Layers,
+  Globe,
+  Shield,
+  Zap,
+} from 'lucide-react';
+
+export default function ArchitecturePage() {
+  const [activeLayer, setActiveLayer] = useState<string | null>(null);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-gray-900">System Architecture</h1>
+        <p className="mt-2 text-gray-600">
+          Pryzma State Reporting Engine - Virginia DBHDS ADT Submission System
+        </p>
+      </div>
+
+      {/* Architecture Overview Diagram */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
+        <h2 className="text-xl font-bold text-gray-900 mb-6">System Overview</h2>
+
+        {/* Main Flow Diagram */}
+        <div className="relative">
+          {/* Row 1: Data Sources */}
+          <div className="flex justify-center mb-4">
+            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+              DATA SOURCES
+            </div>
+          </div>
+
+          <div className="flex justify-center gap-4 mb-6">
+            <div
+              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'ehr' ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300'}`}
+              onClick={() => setActiveLayer(activeLayer === 'ehr' ? null : 'ehr')}
+            >
+              <Server className="w-8 h-8 mx-auto mb-2 text-blue-600" />
+              <div className="font-semibold text-gray-900">NextGen EHR</div>
+              <div className="text-xs text-gray-500">Patient Records</div>
+            </div>
+            <div
+              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'manual' ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'}`}
+              onClick={() => setActiveLayer(activeLayer === 'manual' ? null : 'manual')}
+            >
+              <FileText className="w-8 h-8 mx-auto mb-2 text-green-600" />
+              <div className="font-semibold text-gray-900">Manual Entry</div>
+              <div className="text-xs text-gray-500">Admission Form</div>
+            </div>
+            <div
+              className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'import' ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}
+              onClick={() => setActiveLayer(activeLayer === 'import' ? null : 'import')}
+            >
+              <Layers className="w-8 h-8 mx-auto mb-2 text-purple-600" />
+              <div className="font-semibold text-gray-900">CSV Import</div>
+              <div className="text-xs text-gray-500">Batch Upload</div>
+            </div>
+          </div>
+
+          {/* Arrow */}
+          <div className="flex justify-center mb-6">
+            <ArrowDown className="w-8 h-8 text-gray-400" />
+          </div>
+
+          {/* Row 2: Pryzma Core */}
+          <div className="flex justify-center mb-4">
+            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+              PRYZMA SRE CORE
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-r from-blue-50 to-blue-100 border-2 border-blue-300 rounded-xl p-6 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'validation' ? 'ring-2 ring-yellow-500' : 'hover:shadow-md'}`}
+                onClick={() => setActiveLayer(activeLayer === 'validation' ? null : 'validation')}
+              >
+                <Shield className="w-8 h-8 mx-auto mb-2 text-yellow-600" />
+                <div className="font-semibold text-gray-900">Validation Engine</div>
+                <div className="text-xs text-gray-500">70+ DBHDS Rules</div>
+              </div>
+              <div
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'transform' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'}`}
+                onClick={() => setActiveLayer(activeLayer === 'transform' ? null : 'transform')}
+              >
+                <Zap className="w-8 h-8 mx-auto mb-2 text-purple-600" />
+                <div className="font-semibold text-gray-900">Code Mapper</div>
+                <div className="text-xs text-gray-500">Lookup Tables</div>
+              </div>
+              <div
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'hl7' ? 'ring-2 ring-green-500' : 'hover:shadow-md'}`}
+                onClick={() => setActiveLayer(activeLayer === 'hl7' ? null : 'hl7')}
+              >
+                <FileText className="w-8 h-8 mx-auto mb-2 text-green-600" />
+                <div className="font-semibold text-gray-900">HL7 Builder</div>
+                <div className="text-xs text-gray-500">v2.8 ADT Messages</div>
+              </div>
+              <div
+                className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'scheduler' ? 'ring-2 ring-blue-500' : 'hover:shadow-md'}`}
+                onClick={() => setActiveLayer(activeLayer === 'scheduler' ? null : 'scheduler')}
+              >
+                <Clock className="w-8 h-8 mx-auto mb-2 text-blue-600" />
+                <div className="font-semibold text-gray-900">Scheduler</div>
+                <div className="text-xs text-gray-500">5x Daily Batches</div>
+              </div>
+            </div>
+
+            {/* Database */}
+            <div className="mt-4 flex justify-center">
+              <div
+                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'database' ? 'ring-2 ring-orange-500' : 'hover:shadow-md'}`}
+                onClick={() => setActiveLayer(activeLayer === 'database' ? null : 'database')}
+              >
+                <Database className="w-8 h-8 mx-auto mb-2 text-orange-600" />
+                <div className="font-semibold text-gray-900">SQLite Database</div>
+                <div className="text-xs text-gray-500">Patients, Visits, Batches, Rejections</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Arrow */}
+          <div className="flex justify-center mb-6">
+            <ArrowDown className="w-8 h-8 text-gray-400" />
+          </div>
+
+          {/* Row 3: Integration */}
+          <div className="flex justify-center mb-4">
+            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+              INTEGRATION LAYER
+            </div>
+          </div>
+
+          <div className="flex justify-center gap-4 mb-6">
+            <div
+              className={`border-2 rounded-lg p-4 w-48 text-center cursor-pointer transition-all ${activeLayer === 'mirth' ? 'border-orange-500 bg-orange-50' : 'border-gray-200 hover:border-orange-300'}`}
+              onClick={() => setActiveLayer(activeLayer === 'mirth' ? null : 'mirth')}
+            >
+              <Server className="w-8 h-8 mx-auto mb-2 text-orange-600" />
+              <div className="font-semibold text-gray-900">Mirth Connect</div>
+              <div className="text-xs text-gray-500">HL7 Router / TCP Sender</div>
+            </div>
+          </div>
+
+          {/* Arrow */}
+          <div className="flex justify-center mb-6">
+            <ArrowDown className="w-8 h-8 text-gray-400" />
+          </div>
+
+          {/* Row 4: Destination */}
+          <div className="flex justify-center mb-4">
+            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+              STATE SYSTEM
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <div
+              className={`border-2 rounded-lg p-4 w-56 text-center cursor-pointer transition-all ${activeLayer === 'dbhds' ? 'border-red-500 bg-red-50' : 'border-gray-200 hover:border-red-300'}`}
+              onClick={() => setActiveLayer(activeLayer === 'dbhds' ? null : 'dbhds')}
+            >
+              <Globe className="w-8 h-8 mx-auto mb-2 text-red-600" />
+              <div className="font-semibold text-gray-900">VA DBHDS</div>
+              <div className="text-xs text-gray-500">State Reporting System</div>
+              <div className="text-xs text-gray-400 mt-1">ACK/NAK Responses</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Detail Panel */}
+        {activeLayer && (
+          <div className="mt-8 p-4 bg-gray-50 rounded-lg border border-gray-200">
+            {activeLayer === 'ehr' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">NextGen EHR Integration</h3>
+                <p className="text-gray-600 text-sm">Electronic Health Record system containing patient demographics, encounters, diagnoses, and insurance information. Data can be pulled via API or exported for batch processing.</p>
+              </div>
+            )}
+            {activeLayer === 'manual' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Manual Entry Form</h3>
+                <p className="text-gray-600 text-sm">Web-based admission form with 8 tabs covering Patient, Visit, Substance (Primary/Secondary/Tertiary), Clinical, Assessments, Diagnosis, and Insurance data. Pre-validation highlights errors before submission.</p>
+              </div>
+            )}
+            {activeLayer === 'import' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">CSV Batch Import</h3>
+                <p className="text-gray-600 text-sm">Upload CSV files containing multiple patient records for batch processing. System validates all records and reports errors before committing to database.</p>
+              </div>
+            )}
+            {activeLayer === 'validation' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Validation Engine</h3>
+                <p className="text-gray-600 text-sm mb-2">Implements 70+ DBHDS Business Rules from CSB Data Business Rules V1.7:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li>Required field validation per message type (A01, A03, A05, A08)</li>
+                  <li>Code table lookups (Gender, Race, Discharge Status, Drug Types, etc.)</li>
+                  <li>Format validation (SSN, dates, phone, Medicaid numbers)</li>
+                  <li>Cross-field rules (Pregnant status vs Gender, SMI/SED vs Age)</li>
+                  <li>Date range validation (DOB, Admission, Discharge)</li>
+                </ul>
+              </div>
+            )}
+            {activeLayer === 'transform' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Code Mapper</h3>
+                <p className="text-gray-600 text-sm mb-2">Maps input values to DBHDS-approved codes:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li>30+ lookup tables with 500+ valid codes</li>
+                  <li>Gender, Race, Hispanic Origin, Military Status</li>
+                  <li>Discharge Status, Referral Source, Residence Type</li>
+                  <li>Drug Types, Methods, Frequency, Age at First Use</li>
+                  <li>Insurance Types, Transaction Types, Assessment Actions</li>
+                </ul>
+              </div>
+            )}
+            {activeLayer === 'hl7' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">HL7 v2.8 Message Builder</h3>
+                <p className="text-gray-600 text-sm mb-2">Generates compliant ADT messages with segments:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li><strong>MSH</strong> - Message Header (Agency: 27A)</li>
+                  <li><strong>EVN</strong> - Event Type (A01/A03/A05/A08)</li>
+                  <li><strong>PID</strong> - Patient Identification (17 fields)</li>
+                  <li><strong>PV1</strong> - Patient Visit (Admission, Discharge)</li>
+                  <li><strong>ZAA</strong> - Behavioral Health Custom (52 fields)</li>
+                  <li><strong>DG1</strong> - Diagnosis (repeatable)</li>
+                  <li><strong>IN1</strong> - Insurance (repeatable)</li>
+                </ul>
+              </div>
+            )}
+            {activeLayer === 'scheduler' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Batch Scheduler</h3>
+                <p className="text-gray-600 text-sm mb-2">Automated submission schedule:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li>5x daily: 7:00 AM, 10:00 AM, 1:00 PM, 4:00 PM, 7:00 PM</li>
+                  <li>Processes all pending records since last batch</li>
+                  <li>Tracks batch status: Pending → Processing → Completed/Failed</li>
+                  <li>Records validation errors and rejection queue items</li>
+                </ul>
+              </div>
+            )}
+            {activeLayer === 'database' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">SQLite Database</h3>
+                <p className="text-gray-600 text-sm mb-2">Core data tables:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li><strong>patients</strong> - Demographics, SSN, contact info</li>
+                  <li><strong>patient_visits</strong> - Admission/discharge records</li>
+                  <li><strong>zaa_segments</strong> - Behavioral health data (52 fields)</li>
+                  <li><strong>diagnoses</strong> - ICD-10 codes per visit</li>
+                  <li><strong>insurances</strong> - Coverage information</li>
+                  <li><strong>batches</strong> - Submission tracking</li>
+                  <li><strong>rejection_queue</strong> - Failed records for remediation</li>
+                </ul>
+              </div>
+            )}
+            {activeLayer === 'mirth' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Mirth Connect</h3>
+                <p className="text-gray-600 text-sm mb-2">Healthcare integration engine:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li>Reads HL7 files from output directory</li>
+                  <li>Routes messages based on type and destination</li>
+                  <li>TCP/IP transmission to DBHDS endpoint</li>
+                  <li>Receives and parses ACK/NAK responses</li>
+                  <li>Logs all transactions for audit trail</li>
+                </ul>
+              </div>
+            )}
+            {activeLayer === 'dbhds' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Virginia DBHDS</h3>
+                <p className="text-gray-600 text-sm mb-2">Department of Behavioral Health and Developmental Services:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li>Receives ADT messages via HL7 v2.8</li>
+                  <li>Validates against state business rules</li>
+                  <li>Returns ACK (accepted) or NAK (rejected) responses</li>
+                  <li>NAK includes error codes and field references</li>
+                  <li>Rejected records enter remediation workflow</li>
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Data Flow */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
+        <h2 className="text-xl font-bold text-gray-900 mb-4">Data Flow</h2>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {[
+            { step: '1', name: 'Input', desc: 'Patient data entered', color: 'bg-blue-500' },
+            { step: '2', name: 'Validate', desc: '70+ rule checks', color: 'bg-yellow-500' },
+            { step: '3', name: 'Transform', desc: 'Code mapping', color: 'bg-purple-500' },
+            { step: '4', name: 'Build HL7', desc: 'Generate message', color: 'bg-green-500' },
+            { step: '5', name: 'Queue', desc: 'Batch staging', color: 'bg-indigo-500' },
+            { step: '6', name: 'Transmit', desc: 'Mirth sends', color: 'bg-orange-500' },
+            { step: '7', name: 'Respond', desc: 'ACK/NAK', color: 'bg-red-500' },
+          ].map((item, index, arr) => (
+            <div key={item.step} className="flex items-center">
+              <div className={`${item.color} text-white px-4 py-3 rounded-lg text-center min-w-[100px]`}>
+                <div className="text-xs opacity-80">Step {item.step}</div>
+                <div className="font-semibold">{item.name}</div>
+                <div className="text-xs opacity-80">{item.desc}</div>
+              </div>
+              {index < arr.length - 1 && (
+                <ArrowRight className="w-6 h-6 text-gray-400 mx-1" />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Technology Stack */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Frontend</h3>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Next.js 14</strong> - React Framework</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>TypeScript</strong> - Type Safety</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Tailwind CSS</strong> - Styling</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Lucide Icons</strong> - UI Icons</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Backend</h3>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Next.js API Routes</strong> - REST APIs</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>SQLite</strong> - Database</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>better-sqlite3</strong> - DB Driver</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Node.js</strong> - Runtime</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Infrastructure</h3>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Railway</strong> - Hosting</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>GitHub</strong> - Source Control</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>Mirth Connect</strong> - HL7 Integration</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-500" />
+              <span><strong>TCP/IP</strong> - State Transmission</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}

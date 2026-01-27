@@ -88,7 +88,17 @@ export default function NavBar() {
                 </svg>
               </button>
               {adminOpen && (
-                <div className="absolute right-0 mt-1 w-40 bg-white rounded-md shadow-lg z-50">
+                <div className="absolute right-0 mt-1 w-48 bg-white rounded-md shadow-lg z-50">
+                  <Link href="/architecture" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    System Architecture
+                  </Link>
+                  <Link href="/database" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    Database Schema
+                  </Link>
+                  <Link href="/api-docs" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    API Reference
+                  </Link>
+                  <div className="border-t border-gray-100 my-1"></div>
                   <Link href="/spec-manager" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                     Spec Manager
                   </Link>
