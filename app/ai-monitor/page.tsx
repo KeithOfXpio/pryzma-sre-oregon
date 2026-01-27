@@ -415,7 +415,7 @@ export default function AIMonitorPage() {
         <p className="text-gray-700 leading-relaxed">
           &quot;{aiInsight}&quot;
         </p>
-        <p className="text-right text-sm text-gray-500 mt-2">- Claude AI</p>
+        <p className="text-right text-sm text-gray-500 mt-2">- Delphi AI</p>
       </div>
 
       {/* Top Errors */}
@@ -474,7 +474,7 @@ export default function AIMonitorPage() {
                 }`}
               >
                 <div className="text-xs text-gray-500 mb-1">
-                  {msg.role === 'user' ? 'You' : 'Claude AI'}
+                  {msg.role === 'user' ? 'You' : 'Delphi AI'}
                 </div>
                 <div className="text-sm text-gray-800 whitespace-pre-wrap">{msg.content}</div>
               </div>

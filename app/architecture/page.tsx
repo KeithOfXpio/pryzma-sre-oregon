@@ -134,7 +134,7 @@ export default function ArchitecturePage() {
               >
                 <Bot className="w-8 h-8 mx-auto mb-2 text-purple-600" />
                 <div className="font-semibold text-gray-900">AI Monitor</div>
-                <div className="text-xs text-gray-500">Claude AI Analysis & Insights</div>
+                <div className="text-xs text-gray-500">Delphi AI Analysis & Insights</div>
               </div>
             </div>
           </div>
@@ -305,7 +305,7 @@ export default function ArchitecturePage() {
             {activeLayer === 'ai' && (
               <div>
                 <h3 className="font-bold text-gray-900 mb-2">AI State Reporting Monitor</h3>
-                <p className="text-gray-600 text-sm mb-2">Claude AI-powered oversight and analysis:</p>
+                <p className="text-gray-600 text-sm mb-2">Delphi AI-powered oversight and analysis:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
                   <li><strong>Error Analysis</strong> - Analyzes validation errors and generates NextGen fix instructions</li>
                   <li><strong>Batch Monitoring</strong> - Tracks batch health, success rates, and trends</li>
@@ -423,7 +423,7 @@ export default function ArchitecturePage() {
           AI State Reporting Agent
         </h2>
         <p className="text-gray-600 mb-4">
-          Powered by Claude AI (Anthropic), the AI agent provides advisory-only oversight of state reporting operations.
+          Powered by Delphi AI (Anthropic), the AI agent provides advisory-only oversight of state reporting operations.
           All data corrections must be made in NextGen EHR - the agent provides guidance on what to fix and how.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

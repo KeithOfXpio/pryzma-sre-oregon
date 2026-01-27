@@ -1,6 +1,6 @@
 /**
  * Error Analyzer Service
- * Analyzes validation errors and generates fix instructions using Claude AI
+ * Analyzes validation errors and generates fix instructions using Delphi AI
  */
 
 import { getClaudeClient } from './claude-client';

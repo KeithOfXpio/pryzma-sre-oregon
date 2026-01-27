@@ -579,7 +579,7 @@ const apiSections: ApiSection[] = [
 }`,
         },
         notes: [
-          'Uses Claude AI to analyze errors and generate fix instructions',
+          'Uses Delphi AI to analyze errors and generate fix instructions',
           'Results are cached to reduce API costs (24hr default)',
           'Supports client-specific API keys for multi-tenant usage',
         ],

@@ -110,8 +110,18 @@ function getQuickAnswer(question: string): string | null {
 // =============================================================================
 
 export class KnowledgeAssistantService {
-  private claude = getClaudeClient();
+  private claude: ReturnType<typeof getClaudeClient> | null = null;
   private conversations = new Map<string, ConversationContext>();
+
+  /**
+   * Get Claude client lazily (avoids error at service creation time)
+   */
+  private getClient() {
+    if (!this.claude) {
+      this.claude = getClaudeClient();
+    }
+    return this.claude;
+  }
 
   /**
    * Answer a single question about the system
@@ -129,7 +139,8 @@ export class KnowledgeAssistantService {
 
     // Use AI for complex questions
     try {
-      const response = await this.claude.complete(question, KNOWLEDGE_ASSISTANT_SYSTEM_PROMPT);
+      const client = this.getClient();
+      const response = await client.complete(question, KNOWLEDGE_ASSISTANT_SYSTEM_PROMPT);
 
       return {
         answer: response.content,
@@ -138,8 +149,26 @@ export class KnowledgeAssistantService {
       };
     } catch (err) {
       console.error('Error getting AI response:', err);
+      const errorMessage = err instanceof Error ? err.message : String(err);
+
+      // Provide helpful error messages
+      if (errorMessage.includes('API key')) {
+        return {
+          answer: 'Delphi AI requires an Anthropic API key. Please configure ANTHROPIC_API_KEY in environment variables or use the Settings panel on the AI Monitor dashboard to enter your API key.',
+          tokensUsed: 0,
+          relatedTopics: [],
+        };
+      }
+      if (errorMessage.includes('disabled')) {
+        return {
+          answer: 'Delphi AI features are currently disabled. Enable them using the toggle on the AI Monitor dashboard or set AI_ENABLED=true in environment variables.',
+          tokensUsed: 0,
+          relatedTopics: [],
+        };
+      }
+
       return {
-        answer: 'I apologize, but I encountered an error processing your question. Please try again or rephrase your question.',
+        answer: `I encountered an error processing your question: ${errorMessage}. Please try again or contact support if the issue persists.`,
         tokensUsed: 0,
         relatedTopics: [],
       };
@@ -167,14 +196,15 @@ export class KnowledgeAssistantService {
       timestamp: new Date(),
     });
 
-    // Prepare messages for Claude
+    // Prepare messages for API
     const claudeMessages: ClaudeMessage[] = context.messages.map((m) => ({
       role: m.role,
       content: m.content,
     }));
 
     try {
-      const response = await this.claude.chat(claudeMessages, KNOWLEDGE_ASSISTANT_SYSTEM_PROMPT);
+      const client = this.getClient();
+      const response = await client.chat(claudeMessages, KNOWLEDGE_ASSISTANT_SYSTEM_PROMPT);
 
       // Add assistant response to context
       context.messages.push({
@@ -189,8 +219,24 @@ export class KnowledgeAssistantService {
       };
     } catch (err) {
       console.error('Error in chat:', err);
+      const errorMessage = err instanceof Error ? err.message : String(err);
+
+      // Provide helpful error messages
+      if (errorMessage.includes('API key')) {
+        return {
+          response: 'Delphi AI requires an Anthropic API key. Please configure ANTHROPIC_API_KEY in environment variables or use the Settings panel to enter your API key.',
+          tokensUsed: 0,
+        };
+      }
+      if (errorMessage.includes('disabled')) {
+        return {
+          response: 'Delphi AI features are currently disabled. Enable them using the toggle on the AI Monitor dashboard.',
+          tokensUsed: 0,
+        };
+      }
+
       return {
-        response: 'I encountered an error. Please try again.',
+        response: `I encountered an error: ${errorMessage}. Please try again.`,
         tokensUsed: 0,
       };
     }

@@ -16,7 +16,7 @@ export interface AIConfig {
 const defaultConfig: AIConfig = {
   enabled: process.env.AI_ENABLED !== 'false', // Enabled by default unless explicitly disabled
   apiKey: process.env.ANTHROPIC_API_KEY || null,
-  defaultModel: process.env.AI_MODEL || 'claude-sonnet-4-20250514',
+  defaultModel: process.env.AI_MODEL || 'claude-opus-4-5-20251101',
   cacheTtlHours: parseInt(process.env.AI_CACHE_TTL_HOURS || '24', 10),
   alertThreshold: parseFloat(process.env.AI_ALERT_THRESHOLD || '0.85'),
   maxTokensPerRequest: parseInt(process.env.AI_MAX_TOKENS || '4096', 10),
