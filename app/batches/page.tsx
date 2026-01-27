@@ -12,6 +12,10 @@ import {
   AlertTriangle,
   ChevronRight,
   Search,
+  Send,
+  Mail,
+  CheckCheck,
+  Ban,
 } from 'lucide-react';
 
 interface Batch {
@@ -35,6 +39,39 @@ interface ValidationError {
   severity: 'FATAL' | 'WARNING';
   message: string;
   value: string | null;
+}
+
+interface MessageAck {
+  ack_code: string;
+  ack_type: string | null;
+  error_code: string | null;
+  error_segment: string | null;
+  error_field: string | null;
+  error_message: string | null;
+  received_at: string;
+}
+
+interface HL7Message {
+  id: number;
+  message_control_id: string;
+  message_type: string;
+  patient_name: string | null;
+  consumer_id: string | null;
+  status: string;
+  validation_status: string;
+  validation_errors: { field: string; error: string }[] | null;
+  sent_at: string | null;
+  ack_received_at: string | null;
+  created_at: string;
+  ack: MessageAck | null;
+}
+
+interface MessageSummary {
+  total: number;
+  pending: number;
+  sent: number;
+  accepted: number;
+  rejected: number;
 }
 
 // Demo data
@@ -81,6 +118,9 @@ export default function BatchesPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
   const [errors, setErrors] = useState<ValidationError[]>([]);
+  const [messages, setMessages] = useState<HL7Message[]>([]);
+  const [messageSummary, setMessageSummary] = useState<MessageSummary | null>(null);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -108,6 +148,9 @@ export default function BatchesPage() {
 
   async function viewBatchDetails(batch: Batch) {
     setSelectedBatch(batch);
+    setMessagesLoading(true);
+
+    // Fetch validation errors
     try {
       const response = await fetch(`/api/batches?batch_id=${batch.batch_id}`);
       if (response.ok) {
@@ -124,6 +167,24 @@ export default function BatchesPage() {
       } else {
         setErrors([]);
       }
+    }
+
+    // Fetch HL7 messages with ACK/NAK responses
+    try {
+      const msgResponse = await fetch(`/api/batches/${batch.id}/messages`);
+      if (msgResponse.ok) {
+        const msgData = await msgResponse.json();
+        setMessages(msgData.data?.messages || []);
+        setMessageSummary(msgData.data?.summary || null);
+      } else {
+        setMessages([]);
+        setMessageSummary(null);
+      }
+    } catch {
+      setMessages([]);
+      setMessageSummary(null);
+    } finally {
+      setMessagesLoading(false);
     }
   }
 
@@ -150,6 +211,40 @@ export default function BatchesPage() {
     return (
       <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status]}`}>
         {status.charAt(0).toUpperCase() + status.slice(1)}
+      </span>
+    );
+  };
+
+  const getMessageStatusIcon = (status: string, ackCode?: string | null) => {
+    if (ackCode === 'AA') {
+      return <CheckCheck className="w-4 h-4 text-green-500" />;
+    }
+    if (ackCode === 'AE' || ackCode === 'AR' || status === 'rejected') {
+      return <Ban className="w-4 h-4 text-red-500" />;
+    }
+    if (status === 'sent') {
+      return <Send className="w-4 h-4 text-blue-500" />;
+    }
+    if (status === 'pending') {
+      return <Clock className="w-4 h-4 text-yellow-500" />;
+    }
+    return <Mail className="w-4 h-4 text-gray-400" />;
+  };
+
+  const getAckBadge = (ackCode: string) => {
+    const styles: Record<string, string> = {
+      'AA': 'bg-green-100 text-green-700',
+      'AE': 'bg-red-100 text-red-700',
+      'AR': 'bg-red-100 text-red-700',
+    };
+    const labels: Record<string, string> = {
+      'AA': 'Accepted',
+      'AE': 'Error',
+      'AR': 'Rejected',
+    };
+    return (
+      <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${styles[ackCode] || 'bg-gray-100 text-gray-600'}`}>
+        {labels[ackCode] || ackCode}
       </span>
     );
   };
@@ -258,9 +353,13 @@ export default function BatchesPage() {
                             <span className="text-gray-700"> / </span>
                             <span className="text-gray-900">{batch.total_records}</span>
                             {batch.rejected_records > 0 && (
-                              <span className="text-red-500 ml-1">
+                              <Link
+                                href={`/rejections?batch=${batch.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-red-500 hover:text-red-700 hover:underline ml-1"
+                              >
                                 ({batch.rejected_records} rejected)
-                              </span>
+                              </Link>
                             )}
                           </div>
                         </td>
@@ -321,6 +420,16 @@ export default function BatchesPage() {
                   </div>
                 </div>
 
+                {selectedBatch.rejected_records > 0 && (
+                  <Link
+                    href={`/rejections?batch=${selectedBatch.id}`}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium"
+                  >
+                    <AlertTriangle className="w-4 h-4" />
+                    View {selectedBatch.rejected_records} Rejection{selectedBatch.rejected_records !== 1 ? 's' : ''} in Queue
+                  </Link>
+                )}
+
                 {selectedBatch.hl7_file_path && (
                   <div>
                     <label className="text-xs text-gray-800 uppercase">HL7 File</label>
@@ -349,9 +458,114 @@ export default function BatchesPage() {
                 </div>
               </div>
 
+              {/* Message Status (ACK/NAK) */}
+              <div className="mt-6 pt-4 border-t border-gray-200">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Message Status (ACK/NAK)</h3>
+                {messagesLoading ? (
+                  <div className="text-center py-4">
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-gray-400" />
+                    <p className="text-sm text-gray-600">Loading messages...</p>
+                  </div>
+                ) : messageSummary && messages.length > 0 ? (
+                  <>
+                    {/* Message Summary */}
+                    <div className="grid grid-cols-4 gap-2 mb-4">
+                      <div className="bg-gray-50 p-2 rounded text-center">
+                        <div className="text-lg font-bold text-gray-900">{messageSummary.total}</div>
+                        <div className="text-xs text-gray-600">Total</div>
+                      </div>
+                      <div className="bg-yellow-50 p-2 rounded text-center">
+                        <div className="text-lg font-bold text-yellow-600">{messageSummary.pending}</div>
+                        <div className="text-xs text-yellow-700">Pending</div>
+                      </div>
+                      <div className="bg-green-50 p-2 rounded text-center">
+                        <div className="text-lg font-bold text-green-600">{messageSummary.accepted}</div>
+                        <div className="text-xs text-green-700">Accepted</div>
+                      </div>
+                      <div className="bg-red-50 p-2 rounded text-center">
+                        <div className="text-lg font-bold text-red-600">{messageSummary.rejected}</div>
+                        <div className="text-xs text-red-700">Rejected</div>
+                      </div>
+                    </div>
+
+                    {/* Message List */}
+                    <div className="space-y-2 max-h-64 overflow-y-auto">
+                      {messages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={`p-3 rounded-lg border ${
+                            msg.ack?.ack_code === 'AA'
+                              ? 'bg-green-50 border-green-200'
+                              : msg.ack?.ack_code === 'AE' || msg.ack?.ack_code === 'AR'
+                              ? 'bg-red-50 border-red-200'
+                              : msg.status === 'sent'
+                              ? 'bg-blue-50 border-blue-200'
+                              : 'bg-gray-50 border-gray-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              {getMessageStatusIcon(msg.status, msg.ack?.ack_code)}
+                              <div>
+                                <div className="font-mono text-xs text-gray-700">
+                                  {msg.message_control_id}
+                                </div>
+                                <div className="text-sm font-medium text-gray-900">
+                                  {msg.patient_name || 'Unknown Patient'}
+                                  {msg.consumer_id && (
+                                    <span className="text-gray-500 text-xs ml-1">({msg.consumer_id})</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-gray-500">{msg.message_type}</span>
+                              {msg.ack && getAckBadge(msg.ack.ack_code)}
+                            </div>
+                          </div>
+                          {/* Show ACK error details if rejected */}
+                          {msg.ack && (msg.ack.ack_code === 'AE' || msg.ack.ack_code === 'AR') && msg.ack.error_message && (
+                            <div className="mt-2 pt-2 border-t border-red-200">
+                              <div className="text-xs text-red-700">
+                                <span className="font-medium">Error:</span> {msg.ack.error_message}
+                              </div>
+                              {msg.ack.error_field && (
+                                <div className="text-xs text-red-600 mt-1">
+                                  Field: <span className="font-mono">{msg.ack.error_segment}-{msg.ack.error_field}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {/* Show validation errors if present */}
+                          {msg.validation_errors && msg.validation_errors.length > 0 && !msg.ack && (
+                            <div className="mt-2 pt-2 border-t border-gray-200">
+                              {msg.validation_errors.slice(0, 2).map((err, idx) => (
+                                <div key={idx} className="text-xs text-gray-700">
+                                  <span className="font-mono">{err.field}:</span> {err.error}
+                                </div>
+                              ))}
+                              {msg.validation_errors.length > 2 && (
+                                <div className="text-xs text-gray-500">
+                                  +{msg.validation_errors.length - 2} more errors
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center py-4 text-gray-500 text-sm">
+                    <Mail className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    No message data available
+                  </div>
+                )}
+              </div>
+
               {/* Validation Errors */}
               {errors.length > 0 && (
-                <div className="mt-6">
+                <div className="mt-6 pt-4 border-t border-gray-200">
                   <h3 className="text-sm font-semibold text-gray-900 mb-3">Validation Errors</h3>
                   <div className="space-y-2">
                     {errors.map((error) => (

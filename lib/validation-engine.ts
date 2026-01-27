@@ -1,5 +1,7 @@
 // DBHDS Pre-Validation Engine
 // Validates records BEFORE submission to catch errors early
+// Implements rules from: CSB Data Business Rules V1.7.xlsx
+// Reference: /docs/DBHDS_BUSINESS_RULES_V1.7.txt
 
 import {
   genderOptions,
@@ -21,7 +23,13 @@ import {
   yesNoOptions,
   genderIdentityOptions,
   smiSedOptions,
+  socialConnectednessOptions,
+  clientTransactionTypeOptions,
+  dischargeClientTransactionTypeOptions,
   insuranceTypeOptions,
+  transactionTypeOptions,
+  stateOptions,
+  agencyOptions,
   LookupOption,
 } from './lookups';
 
@@ -31,12 +39,13 @@ export type ValidationSeverity = 'FATAL' | 'WARNING' | 'INFO';
 export interface ValidationError {
   field: string;
   segment: string;
-  code: string;
+  code: string;           // DBHDS error code (e.g., "PID 0501")
   message: string;
   severity: ValidationSeverity;
   currentValue: string | null;
   validValues?: string[];
   suggestedFix?: string;
+  ruleNumber?: number;    // Reference to business rule number
 }
 
 export interface ValidationResult {
@@ -49,6 +58,7 @@ export interface ValidationResult {
 
 export interface RecordToValidate {
   message_type: string;
+  agency_code?: string;
   consumer_id?: string;
   first_name?: string;
   last_name?: string;
@@ -63,11 +73,13 @@ export interface RecordToValidate {
   state?: string;
   zip?: string;
   phone?: string;
+  email?: string;
   patient_class?: string;
   referral_source?: string;
   admission_date?: string;
   discharge_date?: string;
   discharge_status?: string;
+  recorded_date?: string;         // EVN.2.1 - for date comparisons
   type_of_residence?: string;
   school_attendance?: string;
   education?: string;
@@ -85,81 +97,91 @@ export interface RecordToValidate {
   tertiary_drug_method?: string;
   tertiary_drug_frequency?: string;
   tertiary_drug_age_first_use?: string;
-  iv_drug_use?: string;
+  arrests_prior_30_days?: string;
+  social_connectedness?: string;
+  smi_sed?: string;
+  system_transaction_type?: string;
+  client_transaction_type?: string;
+  discharge_client_transaction_type?: string;
   pregnant?: string;
   gender_identity?: string;
-  smi_sed?: string;
   insurance_type?: string;
+  medicaid_number?: string;
   [key: string]: string | undefined;
 }
 
 // Code table mappings for validation
-const CODE_TABLES: Record<string, { options: LookupOption[]; segment: string; fieldNum: string }> = {
-  gender: { options: genderOptions, segment: 'PID', fieldNum: '8' },
-  race: { options: raceOptions, segment: 'PID', fieldNum: '10' },
-  hispanic_origin: { options: hispanicOptions, segment: 'PID', fieldNum: '22' },
-  military_status: { options: militaryStatusOptions, segment: 'PID', fieldNum: '27' },
-  patient_class: { options: patientClassOptions, segment: 'PV1', fieldNum: '2' },
-  referral_source: { options: referralSourceOptions, segment: 'PV1', fieldNum: '16' },
-  discharge_status: { options: dischargeStatusOptions, segment: 'PV1', fieldNum: '36' },
-  type_of_residence: { options: typeOfResidenceOptions, segment: 'ZAA', fieldNum: '1' },
-  school_attendance: { options: schoolAttendanceOptions, segment: 'ZAA', fieldNum: '2' },
-  education: { options: educationOptions, segment: 'ZAA', fieldNum: '3' },
-  employment: { options: employmentOptions, segment: 'ZAA', fieldNum: '4' },
-  prior_episodes: { options: priorEpisodesOptions, segment: 'ZAA', fieldNum: '5' },
-  primary_drug: { options: drugTypeOptions, segment: 'ZAA', fieldNum: '6' },
-  primary_drug_method: { options: methodOfUseOptions, segment: 'ZAA', fieldNum: '7' },
-  primary_drug_frequency: { options: frequencyOfUseOptions, segment: 'ZAA', fieldNum: '8' },
-  primary_drug_age_first_use: { options: ageFirstUseOptions, segment: 'ZAA', fieldNum: '9' },
-  secondary_drug: { options: drugTypeOptions, segment: 'ZAA', fieldNum: '10' },
-  secondary_drug_method: { options: methodOfUseOptions, segment: 'ZAA', fieldNum: '11' },
-  secondary_drug_frequency: { options: frequencyOfUseOptions, segment: 'ZAA', fieldNum: '12' },
-  secondary_drug_age_first_use: { options: ageFirstUseOptions, segment: 'ZAA', fieldNum: '13' },
-  tertiary_drug: { options: drugTypeOptions, segment: 'ZAA', fieldNum: '14' },
-  tertiary_drug_method: { options: methodOfUseOptions, segment: 'ZAA', fieldNum: '15' },
-  tertiary_drug_frequency: { options: frequencyOfUseOptions, segment: 'ZAA', fieldNum: '16' },
-  tertiary_drug_age_first_use: { options: ageFirstUseOptions, segment: 'ZAA', fieldNum: '17' },
-  iv_drug_use: { options: yesNoOptions, segment: 'ZAA', fieldNum: '22' },
-  pregnant: { options: yesNoOptions, segment: 'ZAA', fieldNum: '28' },
-  gender_identity: { options: genderIdentityOptions, segment: 'ZAA', fieldNum: '33' },
-  smi_sed: { options: smiSedOptions, segment: 'ZAA', fieldNum: '34' },
-  insurance_type: { options: insuranceTypeOptions, segment: 'IN1', fieldNum: '15' },
+const CODE_TABLES: Record<string, { options: LookupOption[]; segment: string; fieldNum: string; ruleNum: number }> = {
+  agency_code: { options: agencyOptions, segment: 'MSH', fieldNum: '4', ruleNum: 1 },
+  gender: { options: genderOptions, segment: 'PID', fieldNum: '8', ruleNum: 13 },
+  race: { options: raceOptions, segment: 'PID', fieldNum: '10', ruleNum: 15 },
+  hispanic_origin: { options: hispanicOptions, segment: 'PID', fieldNum: '22', ruleNum: 16 },
+  military_status: { options: militaryStatusOptions, segment: 'PID', fieldNum: '27', ruleNum: 19 },
+  patient_class: { options: patientClassOptions, segment: 'PV1', fieldNum: '2', ruleNum: 0 },
+  referral_source: { options: referralSourceOptions, segment: 'PV1', fieldNum: '18', ruleNum: 22 },
+  discharge_status: { options: dischargeStatusOptions, segment: 'PV1', fieldNum: '36', ruleNum: 48 },
+  type_of_residence: { options: typeOfResidenceOptions, segment: 'ZAA', fieldNum: '1', ruleNum: 20 },
+  school_attendance: { options: schoolAttendanceOptions, segment: 'ZAA', fieldNum: '2', ruleNum: 24 },
+  education: { options: educationOptions, segment: 'ZAA', fieldNum: '3', ruleNum: 23 },
+  employment: { options: employmentOptions, segment: 'ZAA', fieldNum: '4', ruleNum: 25 },
+  prior_episodes: { options: priorEpisodesOptions, segment: 'ZAA', fieldNum: '5', ruleNum: 26 },
+  primary_drug: { options: drugTypeOptions, segment: 'ZAA', fieldNum: '6', ruleNum: 27 },
+  primary_drug_method: { options: methodOfUseOptions, segment: 'ZAA', fieldNum: '7', ruleNum: 28 },
+  primary_drug_frequency: { options: frequencyOfUseOptions, segment: 'ZAA', fieldNum: '8', ruleNum: 29 },
+  primary_drug_age_first_use: { options: ageFirstUseOptions, segment: 'ZAA', fieldNum: '9', ruleNum: 30 },
+  secondary_drug: { options: drugTypeOptions, segment: 'ZAA', fieldNum: '10', ruleNum: 31 },
+  secondary_drug_method: { options: methodOfUseOptions, segment: 'ZAA', fieldNum: '11', ruleNum: 32 },
+  secondary_drug_frequency: { options: frequencyOfUseOptions, segment: 'ZAA', fieldNum: '12', ruleNum: 33 },
+  secondary_drug_age_first_use: { options: ageFirstUseOptions, segment: 'ZAA', fieldNum: '13', ruleNum: 34 },
+  tertiary_drug: { options: drugTypeOptions, segment: 'ZAA', fieldNum: '14', ruleNum: 35 },
+  tertiary_drug_method: { options: methodOfUseOptions, segment: 'ZAA', fieldNum: '15', ruleNum: 36 },
+  tertiary_drug_frequency: { options: frequencyOfUseOptions, segment: 'ZAA', fieldNum: '16', ruleNum: 37 },
+  tertiary_drug_age_first_use: { options: ageFirstUseOptions, segment: 'ZAA', fieldNum: '17', ruleNum: 38 },
+  social_connectedness: { options: socialConnectednessOptions, segment: 'ZAA', fieldNum: '19', ruleNum: 40 },
+  smi_sed: { options: smiSedOptions, segment: 'ZAA', fieldNum: '20', ruleNum: 41 },
+  system_transaction_type: { options: transactionTypeOptions, segment: 'ZAA', fieldNum: '21', ruleNum: 42 },
+  client_transaction_type: { options: clientTransactionTypeOptions, segment: 'ZAA', fieldNum: '22', ruleNum: 43 },
+  discharge_client_transaction_type: { options: dischargeClientTransactionTypeOptions, segment: 'ZAA', fieldNum: '23', ruleNum: 44 },
+  pregnant: { options: yesNoOptions, segment: 'ZAA', fieldNum: '27', ruleNum: 18 },
+  gender_identity: { options: genderIdentityOptions, segment: 'ZAA', fieldNum: '28', ruleNum: 14 },
+  insurance_type: { options: insuranceTypeOptions, segment: 'IN1', fieldNum: '15', ruleNum: 21 },
+  state: { options: stateOptions, segment: 'PID', fieldNum: '11.4', ruleNum: 11 },
 };
 
 // Required fields by message type
-const REQUIRED_FIELDS: Record<string, { field: string; segment: string; fieldNum: string; label: string }[]> = {
+const REQUIRED_FIELDS: Record<string, { field: string; segment: string; fieldNum: string; label: string; ruleNum: number }[]> = {
   A01: [
-    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID' },
-    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name' },
-    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name' },
-    { field: 'dob', segment: 'PID', fieldNum: '7', label: 'Date of Birth' },
-    { field: 'gender', segment: 'PID', fieldNum: '8', label: 'Gender' },
-    { field: 'admission_date', segment: 'PV1', fieldNum: '44', label: 'Admission Date' },
+    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID', ruleNum: 17 },
+    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name', ruleNum: 2 },
+    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name', ruleNum: 3 },
+    { field: 'dob', segment: 'PID', fieldNum: '7', label: 'Date of Birth', ruleNum: 5 },
+    { field: 'gender', segment: 'PID', fieldNum: '8', label: 'Gender', ruleNum: 13 },
+    { field: 'admission_date', segment: 'PV1', fieldNum: '44', label: 'Admission Date', ruleNum: 46 },
   ],
   A03: [
-    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID' },
-    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name' },
-    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name' },
-    { field: 'dob', segment: 'PID', fieldNum: '7', label: 'Date of Birth' },
-    { field: 'gender', segment: 'PID', fieldNum: '8', label: 'Gender' },
-    { field: 'admission_date', segment: 'PV1', fieldNum: '44', label: 'Admission Date' },
-    { field: 'discharge_date', segment: 'PV1', fieldNum: '45', label: 'Discharge Date' },
-    { field: 'discharge_status', segment: 'PV1', fieldNum: '36', label: 'Discharge Status' },
+    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID', ruleNum: 17 },
+    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name', ruleNum: 2 },
+    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name', ruleNum: 3 },
+    { field: 'dob', segment: 'PID', fieldNum: '7', label: 'Date of Birth', ruleNum: 5 },
+    { field: 'gender', segment: 'PID', fieldNum: '8', label: 'Gender', ruleNum: 13 },
+    { field: 'admission_date', segment: 'PV1', fieldNum: '44', label: 'Admission Date', ruleNum: 46 },
+    { field: 'discharge_date', segment: 'PV1', fieldNum: '45', label: 'Discharge Date', ruleNum: 47 },
+    { field: 'discharge_status', segment: 'PV1', fieldNum: '36', label: 'Discharge Status', ruleNum: 48 },
+  ],
+  A05: [
+    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID', ruleNum: 17 },
+    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name', ruleNum: 2 },
+    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name', ruleNum: 3 },
   ],
   A08: [
-    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID' },
-    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name' },
-    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name' },
+    { field: 'consumer_id', segment: 'PID', fieldNum: '2', label: 'Consumer ID', ruleNum: 17 },
+    { field: 'first_name', segment: 'PID', fieldNum: '5.2', label: 'First Name', ruleNum: 2 },
+    { field: 'last_name', segment: 'PID', fieldNum: '5.1', label: 'Last Name', ruleNum: 3 },
   ],
 };
 
-// Format validation patterns
-const FORMAT_PATTERNS = {
-  ssn: /^\d{9}$/,
-  date: /^\d{8}$/, // YYYYMMDD
-  phone: /^(\(\d{3}\)\d{3}-\d{4}|\d{10})$/,
-  zip: /^(\d{5}|\d{9})$/,
-};
+// Allowed special characters for names (per Rule #2, #3)
+const NAME_ALLOWED_CHARS = /^[a-zA-Z\s\-'`ïÏñÑéÉâÂ]+$/;
 
 /**
  * Main validation function - validates a record against DBHDS rules
@@ -176,11 +198,20 @@ export function validateRecord(record: RecordToValidate): ValidationResult {
   // 2. Validate code table values
   validateCodeTables(record, errors, warnings);
 
-  // 3. Validate formats
+  // 3. Validate formats (SSN, dates, etc.)
   validateFormats(record, errors, warnings);
 
   // 4. Cross-field validations
-  validateCrossFieldRules(record, errors, warnings);
+  validateCrossFieldRules(record, messageType, errors, warnings);
+
+  // 5. Name validations (Rule #2, #3)
+  validateNames(record, errors);
+
+  // 6. Drug cross-rules (Rules #27-38)
+  validateDrugRules(record, errors, warnings);
+
+  // 7. Date validations (Rules #46, #47)
+  validateDates(record, messageType, errors, warnings);
 
   const fatalCount = errors.filter(e => e.severity === 'FATAL').length;
   const warningCount = warnings.length;
@@ -210,11 +241,12 @@ function validateRequiredFields(
       errors.push({
         field: req.field,
         segment: req.segment,
-        code: `DBHDS_REQ_${req.segment}_${req.fieldNum}`,
+        code: `${req.segment} ${req.fieldNum.replace('.', '')}01`,
         message: `${req.label} is required for ${messageType} messages`,
         severity: 'FATAL',
         currentValue: value || null,
         suggestedFix: `Enter a valid ${req.label}`,
+        ruleNumber: req.ruleNum,
       });
     }
   }
@@ -226,8 +258,7 @@ function validateRequiredFields(
 function validateCodeTables(
   record: RecordToValidate,
   errors: ValidationError[],
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _warnings: ValidationError[]
+  warnings: ValidationError[]
 ): void {
   for (const [fieldName, tableInfo] of Object.entries(CODE_TABLES)) {
     const value = record[fieldName];
@@ -238,20 +269,123 @@ function validateCodeTables(
     const validCodes = tableInfo.options.map(o => o.code);
 
     if (!validCodes.includes(value)) {
-      // Generate suggested fix based on common mistakes
       const suggestedFix = getSuggestedCode(value, tableInfo.options);
+      const errorCode = `${tableInfo.segment} ${tableInfo.fieldNum.replace('.', '')}01`;
 
       errors.push({
         field: fieldName,
         segment: tableInfo.segment,
-        code: `DBHDS_CODE_${tableInfo.segment}_${tableInfo.fieldNum}`,
-        message: `Invalid ${fieldName.replace(/_/g, ' ')} code: "${value}"`,
+        code: errorCode,
+        message: `Must match a value in lookup table. Invalid: "${value}"`,
         severity: 'FATAL',
         currentValue: value,
         validValues: validCodes,
         suggestedFix: suggestedFix
           ? `Did you mean "${suggestedFix.code}" (${suggestedFix.description})?`
           : `Must be one of: ${validCodes.slice(0, 5).join(', ')}${validCodes.length > 5 ? '...' : ''}`,
+        ruleNumber: tableInfo.ruleNum,
+      });
+    }
+  }
+}
+
+/**
+ * Validate name fields (Rules #2, #3)
+ */
+function validateNames(record: RecordToValidate, errors: ValidationError[]): void {
+  // Rule #2: First Name
+  if (record.first_name) {
+    const firstName = record.first_name.trim();
+
+    // Length check: 1-50 characters
+    if (firstName.length < 1 || firstName.length > 50) {
+      errors.push({
+        field: 'first_name',
+        segment: 'PID',
+        code: 'PID 0501',
+        message: 'Consumer First Name length is not between 1 and 50 characters',
+        severity: 'FATAL',
+        currentValue: record.first_name,
+        suggestedFix: 'First name must be 1-50 characters',
+        ruleNumber: 2,
+      });
+    }
+
+    // Character validation
+    if (!NAME_ALLOWED_CHARS.test(firstName)) {
+      errors.push({
+        field: 'first_name',
+        segment: 'PID',
+        code: 'PID 0501',
+        message: 'Consumer First Name contains invalid characters',
+        severity: 'FATAL',
+        currentValue: record.first_name,
+        suggestedFix: 'Only letters, spaces, hyphens, and apostrophes are allowed',
+        ruleNumber: 2,
+      });
+    }
+  }
+
+  // Rule #3: Last Name
+  if (record.last_name) {
+    const lastName = record.last_name.trim();
+
+    // Length check: 1-50 characters
+    if (lastName.length < 1 || lastName.length > 50) {
+      errors.push({
+        field: 'last_name',
+        segment: 'PID',
+        code: 'PID 0502',
+        message: 'Consumer Last Name length is not between 1 and 50 characters',
+        severity: 'FATAL',
+        currentValue: record.last_name,
+        suggestedFix: 'Last name must be 1-50 characters',
+        ruleNumber: 3,
+      });
+    }
+
+    // Character validation
+    if (!NAME_ALLOWED_CHARS.test(lastName)) {
+      errors.push({
+        field: 'last_name',
+        segment: 'PID',
+        code: 'PID 0502',
+        message: 'Consumer Last Name contains invalid characters',
+        severity: 'FATAL',
+        currentValue: record.last_name,
+        suggestedFix: 'Only letters, spaces, hyphens, and apostrophes are allowed',
+        ruleNumber: 3,
+      });
+    }
+  }
+
+  // Rule #17: Consumer ID - max 10 alphanumeric characters
+  if (record.consumer_id) {
+    const consumerId = record.consumer_id.trim();
+
+    if (consumerId.length > 10) {
+      errors.push({
+        field: 'consumer_id',
+        segment: 'PID',
+        code: 'PID 0202',
+        message: 'Consumer ID must be 10 or less alphanumeric characters',
+        severity: 'FATAL',
+        currentValue: record.consumer_id,
+        suggestedFix: 'Shorten Consumer ID to 10 characters or less',
+        ruleNumber: 17,
+      });
+    }
+
+    if (!/^[a-zA-Z0-9\-]+$/.test(consumerId)) {
+      errors.push({
+        field: 'consumer_id',
+        segment: 'PID',
+        code: 'PID 0202',
+        message: 'Consumer ID must contain only alphanumeric characters',
+        severity: 'FATAL',
+        currentValue: record.consumer_id,
+        suggestedFix: 'Use only letters, numbers, and hyphens',
+        ruleNumber: 17,
       });
     }
   }
@@ -259,111 +393,538 @@ function validateCodeTables(
 
 /**
  * Validate field formats (SSN, dates, phone, etc.)
+ * Implements Rules #4-12
  */
 function validateFormats(
   record: RecordToValidate,
   errors: ValidationError[],
   warnings: ValidationError[]
 ): void {
-  // SSN format (9 digits, no dashes)
+  // Rule #4: SSN format and pattern rules
   if (record.ssn && record.ssn.trim() !== '') {
     const cleanSSN = record.ssn.replace(/[-\s]/g, '');
-    if (!FORMAT_PATTERNS.ssn.test(cleanSSN)) {
+
+    // Rule 4.1: Must be exactly 9 digits
+    if (!/^\d{9}$/.test(cleanSSN)) {
       errors.push({
         field: 'ssn',
         segment: 'PID',
-        code: 'DBHDS_FMT_SSN',
-        message: `SSN must be exactly 9 digits with no dashes. Got: "${record.ssn}"`,
+        code: 'PID 1901',
+        message: 'SSN must contain exactly 9 digits',
         severity: 'FATAL',
         currentValue: record.ssn,
-        suggestedFix: cleanSSN.length === 9 ? cleanSSN : 'Enter 9-digit SSN without dashes (e.g., 123456789)',
-      });
-    }
-  }
-
-  // Date of Birth format (YYYYMMDD)
-  if (record.dob && record.dob.trim() !== '') {
-    if (!FORMAT_PATTERNS.date.test(record.dob)) {
-      const suggestedDate = formatDateToYYYYMMDD(record.dob);
-      errors.push({
-        field: 'dob',
-        segment: 'PID',
-        code: 'DBHDS_FMT_DOB',
-        message: `Date of Birth must be in YYYYMMDD format. Got: "${record.dob}"`,
-        severity: 'FATAL',
-        currentValue: record.dob,
-        suggestedFix: suggestedDate || 'Enter date as YYYYMMDD (e.g., 19850315 for March 15, 1985)',
+        suggestedFix: 'Enter 9-digit SSN without dashes (e.g., 123456789)',
+        ruleNumber: 4,
       });
     } else {
-      // Validate date is reasonable
-      const dateWarning = validateDateReasonable(record.dob, 'Date of Birth');
-      if (dateWarning) warnings.push(dateWarning);
+      // Rule 4.3: Cannot start with 000, 666, or 900-999
+      const prefix = cleanSSN.substring(0, 3);
+      if (prefix === '000' || prefix === '666' || parseInt(prefix) >= 900) {
+        errors.push({
+          field: 'ssn',
+          segment: 'PID',
+          code: 'PID 1903',
+          message: "SSN cannot start with '000', '666', or '900'-'999'",
+          severity: 'FATAL',
+          currentValue: record.ssn,
+          suggestedFix: 'Enter a valid SSN with a different prefix',
+          ruleNumber: 4,
+        });
+      }
+
+      // Rule 4.4: Cannot have 00s in positions 4-5 or 6-9
+      const middle = cleanSSN.substring(3, 5);
+      const last = cleanSSN.substring(5, 9);
+      if (middle === '00' || last === '0000') {
+        errors.push({
+          field: 'ssn',
+          segment: 'PID',
+          code: 'PID 1904',
+          message: "SSN cannot have '00' in 4th-5th positions or '0000' in last 4 positions",
+          severity: 'FATAL',
+          currentValue: record.ssn,
+          suggestedFix: 'Enter a valid SSN',
+          ruleNumber: 4,
+        });
+      }
+
+      // Rule 4.5: Cannot be known invalid SSNs
+      if (['000000000', '999999999', '123456789'].includes(cleanSSN)) {
+        errors.push({
+          field: 'ssn',
+          segment: 'PID',
+          code: 'PID 1905',
+          message: "SSN cannot be '000000000', '999999999', or '123456789'",
+          severity: 'FATAL',
+          currentValue: record.ssn,
+          suggestedFix: 'Enter a valid SSN',
+          ruleNumber: 4,
+        });
+      }
     }
   }
 
-  // Admission Date format
-  if (record.admission_date && record.admission_date.trim() !== '') {
-    if (!FORMAT_PATTERNS.date.test(record.admission_date)) {
-      const suggestedDate = formatDateToYYYYMMDD(record.admission_date);
+  // Rule #6: Medicaid Number
+  if (record.medicaid_number && record.medicaid_number.trim() !== '') {
+    const medicaid = record.medicaid_number.trim();
+
+    // Must be numeric only
+    if (!/^\d+$/.test(medicaid)) {
       errors.push({
-        field: 'admission_date',
-        segment: 'PV1',
-        code: 'DBHDS_FMT_ADMIT_DATE',
-        message: `Admission Date must be in YYYYMMDD format. Got: "${record.admission_date}"`,
+        field: 'medicaid_number',
+        segment: 'IN1',
+        code: 'IN1 3601',
+        message: 'Medicaid Number value must contain numbers only',
         severity: 'FATAL',
-        currentValue: record.admission_date,
-        suggestedFix: suggestedDate || 'Enter date as YYYYMMDD (e.g., 20260115)',
+        currentValue: record.medicaid_number,
+        suggestedFix: 'Enter only numeric digits',
+        ruleNumber: 6,
+      });
+    }
+
+    // Must be length of 12
+    if (medicaid.length !== 12) {
+      errors.push({
+        field: 'medicaid_number',
+        segment: 'IN1',
+        code: 'IN1 3602',
+        message: 'Medicaid number must be length of 12',
+        severity: 'FATAL',
+        currentValue: record.medicaid_number,
+        suggestedFix: 'Enter 12-digit Medicaid number',
+        ruleNumber: 6,
       });
     }
   }
 
-  // Discharge Date format
-  if (record.discharge_date && record.discharge_date.trim() !== '') {
-    if (!FORMAT_PATTERNS.date.test(record.discharge_date)) {
-      const suggestedDate = formatDateToYYYYMMDD(record.discharge_date);
-      errors.push({
-        field: 'discharge_date',
-        segment: 'PV1',
-        code: 'DBHDS_FMT_DISCH_DATE',
-        message: `Discharge Date must be in YYYYMMDD format. Got: "${record.discharge_date}"`,
-        severity: 'FATAL',
-        currentValue: record.discharge_date,
-        suggestedFix: suggestedDate || 'Enter date as YYYYMMDD (e.g., 20260125)',
-      });
-    }
-  }
-
-  // Phone format
+  // Rule #7: Phone Number
   if (record.phone && record.phone.trim() !== '') {
-    const cleanPhone = record.phone.replace(/[\s-]/g, '');
-    if (!FORMAT_PATTERNS.phone.test(cleanPhone) && !FORMAT_PATTERNS.phone.test(record.phone)) {
+    const cleanPhone = record.phone.replace(/[\s\-\(\)]/g, '');
+
+    // Cannot be all 0s, all 9s, or 1234567890
+    if (/^0+$/.test(cleanPhone) || /^9+$/.test(cleanPhone) || cleanPhone === '1234567890') {
       warnings.push({
         field: 'phone',
         segment: 'PID',
-        code: 'DBHDS_FMT_PHONE',
-        message: `Phone format should be (XXX)XXX-XXXX or 10 digits. Got: "${record.phone}"`,
+        code: 'PID 1301',
+        message: "Phone number cannot be all 0's, 9's, or 1234567890",
         severity: 'WARNING',
         currentValue: record.phone,
-        suggestedFix: cleanPhone.length === 10
-          ? `(${cleanPhone.slice(0,3)})${cleanPhone.slice(3,6)}-${cleanPhone.slice(6)}`
-          : 'Enter phone as (703)555-1234 or 7035551234',
+        suggestedFix: 'Enter a valid phone number',
+        ruleNumber: 7,
+      });
+    }
+
+    // Must be 10 digits
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      warnings.push({
+        field: 'phone',
+        segment: 'PID',
+        code: 'PID 1304',
+        message: 'Phone number should be a valid 10 digit number',
+        severity: 'WARNING',
+        currentValue: record.phone,
+        suggestedFix: 'Enter phone as (703)555-1234 or 7035551234',
+        ruleNumber: 7,
       });
     }
   }
 
-  // ZIP code format
+  // Rule #8: Email Address
+  if (record.email && record.email.trim() !== '') {
+    const atCount = (record.email.match(/@/g) || []).length;
+    if (atCount !== 1) {
+      warnings.push({
+        field: 'email',
+        segment: 'PID',
+        code: 'PID 1305',
+        message: 'Require a single @ symbol to separate local and domain part',
+        severity: 'WARNING',
+        currentValue: record.email,
+        suggestedFix: 'Enter valid email format: user@domain.com',
+        ruleNumber: 8,
+      });
+    }
+  }
+
+  // Rule #10: City (text only if provided)
+  if (record.city && record.city.trim() !== '') {
+    if (/\d/.test(record.city)) {
+      warnings.push({
+        field: 'city',
+        segment: 'PID',
+        code: 'PID 1101',
+        message: 'City field needs to be text',
+        severity: 'WARNING',
+        currentValue: record.city,
+        suggestedFix: 'Enter city name without numbers',
+        ruleNumber: 10,
+      });
+    }
+  }
+
+  // Rule #11: State validation
+  if (record.state && record.state.trim() !== '' && record.state.toUpperCase() !== 'NON-US') {
+    const validStates = stateOptions.map(s => s.code);
+    if (!validStates.includes(record.state.toUpperCase())) {
+      warnings.push({
+        field: 'state',
+        segment: 'PID',
+        code: 'PID 1102',
+        message: 'State must be one of the 59 state values or Non-US',
+        severity: 'WARNING',
+        currentValue: record.state,
+        validValues: validStates,
+        suggestedFix: 'Enter valid 2-letter state code (e.g., VA)',
+        ruleNumber: 11,
+      });
+    }
+  }
+
+  // Rule #12: ZIP Code format
   if (record.zip && record.zip.trim() !== '') {
     const cleanZip = record.zip.replace(/[-\s]/g, '');
-    if (!FORMAT_PATTERNS.zip.test(cleanZip)) {
+    if (!/^\d{5}$/.test(cleanZip) && !/^\d{9}$/.test(cleanZip)) {
       warnings.push({
         field: 'zip',
         segment: 'PID',
-        code: 'DBHDS_FMT_ZIP',
-        message: `ZIP code must be 5 or 9 digits. Got: "${record.zip}"`,
+        code: 'PID 1103',
+        message: 'ZIP is optional field, if entered should be 5 or 9 digits',
         severity: 'WARNING',
         currentValue: record.zip,
         suggestedFix: 'Enter ZIP as 5 digits (22030) or 9 digits (220301234)',
+        ruleNumber: 12,
       });
+    }
+  }
+}
+
+/**
+ * Drug cross-field validation rules (Rules #27-38)
+ */
+function validateDrugRules(
+  record: RecordToValidate,
+  errors: ValidationError[],
+  warnings: ValidationError[]
+): void {
+  const noDrugCodes = ['01A', '97A', '98A'];
+  const naMethodFreqAgeCodes = ['96A', '97A', '98A'];
+
+  // Primary Drug Rules
+  if (record.primary_drug && noDrugCodes.includes(record.primary_drug)) {
+    // Rule #28: If primary drug is None/Unknown/Not Collected, method must be N/A or Unknown
+    if (record.primary_drug_method && !naMethodFreqAgeCodes.includes(record.primary_drug_method)) {
+      warnings.push({
+        field: 'primary_drug_method',
+        segment: 'ZAA',
+        code: 'ZAA 0702',
+        message: "If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Drug Method of Use code must = '96A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.primary_drug_method,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 28,
+      });
+    }
+
+    // Rule #29: If primary drug is None/Unknown/Not Collected, frequency must be N/A or Unknown
+    if (record.primary_drug_frequency && !naMethodFreqAgeCodes.includes(record.primary_drug_frequency)) {
+      warnings.push({
+        field: 'primary_drug_frequency',
+        segment: 'ZAA',
+        code: 'ZAA 0802',
+        message: "If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Drug Frequency of Use code must = '96A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.primary_drug_frequency,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 29,
+      });
+    }
+
+    // Rule #30: If primary drug is None/Unknown/Not Collected, age first use must be N/A or Unknown
+    if (record.primary_drug_age_first_use && !naMethodFreqAgeCodes.includes(record.primary_drug_age_first_use)) {
+      warnings.push({
+        field: 'primary_drug_age_first_use',
+        segment: 'ZAA',
+        code: 'ZAA 0903',
+        message: "If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Age at First Use code must = '96A', '97A', or '98A'",
+        severity: 'WARNING',
+        currentValue: record.primary_drug_age_first_use,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 30,
+      });
+    }
+
+    // Rule #31: If primary drug is None/Unknown/Not Collected, secondary must also be
+    if (record.secondary_drug && !noDrugCodes.includes(record.secondary_drug)) {
+      warnings.push({
+        field: 'secondary_drug',
+        segment: 'ZAA',
+        code: 'ZAA 1003',
+        message: "If SA Primary Drug Type code = '01A', '97A' or '98A', SA Secondary Drug Type code must = '01A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.secondary_drug,
+        validValues: noDrugCodes,
+        ruleNumber: 31,
+      });
+    }
+  }
+
+  // Secondary Drug Rules
+  if (record.secondary_drug && noDrugCodes.includes(record.secondary_drug)) {
+    // Rule #32
+    if (record.secondary_drug_method && !naMethodFreqAgeCodes.includes(record.secondary_drug_method)) {
+      warnings.push({
+        field: 'secondary_drug_method',
+        segment: 'ZAA',
+        code: 'ZAA 1102',
+        message: "If SA Secondary Drug Type code = '01A', '97A' or '98A', SA Secondary Drug Method of Use code must = '96A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.secondary_drug_method,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 32,
+      });
+    }
+
+    // Rule #33
+    if (record.secondary_drug_frequency && !naMethodFreqAgeCodes.includes(record.secondary_drug_frequency)) {
+      warnings.push({
+        field: 'secondary_drug_frequency',
+        segment: 'ZAA',
+        code: 'ZAA 1202',
+        message: "If SA Secondary Drug Type code = '01A', '97A' or '98A', SA Secondary Drug Frequency of Use code must = '96A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.secondary_drug_frequency,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 33,
+      });
+    }
+
+    // Rule #34
+    if (record.secondary_drug_age_first_use && !naMethodFreqAgeCodes.includes(record.secondary_drug_age_first_use)) {
+      warnings.push({
+        field: 'secondary_drug_age_first_use',
+        segment: 'ZAA',
+        code: 'ZAA 1303',
+        message: "If SA Secondary Drug Type code = '01A', '97A' or '98A', SA Secondary Age at First Use code must = '96A', '97A', or '98A'",
+        severity: 'WARNING',
+        currentValue: record.secondary_drug_age_first_use,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 34,
+      });
+    }
+
+    // Rule #35: If secondary is None, tertiary must be too
+    if (record.tertiary_drug && !noDrugCodes.includes(record.tertiary_drug)) {
+      warnings.push({
+        field: 'tertiary_drug',
+        segment: 'ZAA',
+        code: 'ZAA 1403',
+        message: "If SA Secondary Drug Type code = '01A', '97A' or '98A', SA Tertiary Drug Type code must = '01A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.tertiary_drug,
+        validValues: noDrugCodes,
+        ruleNumber: 35,
+      });
+    }
+  }
+
+  // Tertiary Drug Rules
+  if (record.tertiary_drug && noDrugCodes.includes(record.tertiary_drug)) {
+    // Rule #36
+    if (record.tertiary_drug_method && !naMethodFreqAgeCodes.includes(record.tertiary_drug_method)) {
+      warnings.push({
+        field: 'tertiary_drug_method',
+        segment: 'ZAA',
+        code: 'ZAA 1502',
+        message: "If SA Tertiary Drug Type code = '01A', '97A' or '98A', SA Tertiary Drug Method of Use code must = '96A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.tertiary_drug_method,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 36,
+      });
+    }
+
+    // Rule #37
+    if (record.tertiary_drug_frequency && !naMethodFreqAgeCodes.includes(record.tertiary_drug_frequency)) {
+      warnings.push({
+        field: 'tertiary_drug_frequency',
+        segment: 'ZAA',
+        code: 'ZAA 1602',
+        message: "If SA Tertiary Drug Type code = '01A', '97A' or '98A', SA Tertiary Drug Frequency of Use code must = '96A', '97A' or '98A'",
+        severity: 'WARNING',
+        currentValue: record.tertiary_drug_frequency,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 37,
+      });
+    }
+
+    // Rule #38
+    if (record.tertiary_drug_age_first_use && !naMethodFreqAgeCodes.includes(record.tertiary_drug_age_first_use)) {
+      warnings.push({
+        field: 'tertiary_drug_age_first_use',
+        segment: 'ZAA',
+        code: 'ZAA 1703',
+        message: "If SA Tertiary Drug Type code = '01A', '97A' or '98A', SA Tertiary Age at First Use code must = '96A', '97A', or '98A'",
+        severity: 'WARNING',
+        currentValue: record.tertiary_drug_age_first_use,
+        validValues: naMethodFreqAgeCodes,
+        ruleNumber: 38,
+      });
+    }
+  }
+
+  // Rule #39: Arrests Prior 30 Days
+  if (record.arrests_prior_30_days && record.arrests_prior_30_days.trim() !== '') {
+    const arrests = record.arrests_prior_30_days.trim();
+    const validArrestCodes = ['97A', '98A'];
+    const numericArrest = parseInt(arrests, 10);
+
+    if (!validArrestCodes.includes(arrests) && (isNaN(numericArrest) || numericArrest < 0 || numericArrest > 31)) {
+      warnings.push({
+        field: 'arrests_prior_30_days',
+        segment: 'ZAA',
+        code: 'ZAA 1801',
+        message: 'Number of Arrests value must be between 00 and 31 inclusive or 97A, 98A',
+        severity: 'WARNING',
+        currentValue: record.arrests_prior_30_days,
+        suggestedFix: 'Enter a number 0-31, or 97A (Unknown) or 98A (Not Collected)',
+        ruleNumber: 39,
+      });
+    }
+  }
+}
+
+/**
+ * Date validation rules (Rules #5, #46, #47)
+ */
+function validateDates(
+  record: RecordToValidate,
+  messageType: string,
+  errors: ValidationError[],
+  warnings: ValidationError[]
+): void {
+  const today = new Date();
+  today.setHours(23, 59, 59, 999); // End of today
+
+  // Get recorded date, default to today if not provided or invalid
+  const parsedRecordedDate = record.recorded_date ? parseDate(record.recorded_date) : null;
+  const recordedDate = parsedRecordedDate ?? today;
+
+  // Rule #5: Date of Birth
+  if (record.dob && record.dob.trim() !== '') {
+    const dob = parseDate(record.dob);
+
+    if (!dob) {
+      errors.push({
+        field: 'dob',
+        segment: 'PID',
+        code: 'PID 0701',
+        message: 'Date of Birth must be a valid date',
+        severity: 'FATAL',
+        currentValue: record.dob,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 19850315)',
+        ruleNumber: 5,
+      });
+    } else if (dob > recordedDate) {
+      errors.push({
+        field: 'dob',
+        segment: 'PID',
+        code: 'PID 0702',
+        message: 'Date of Birth must be less than submission date',
+        severity: 'FATAL',
+        currentValue: record.dob,
+        ruleNumber: 5,
+      });
+    }
+  }
+
+  // Rule #46: Admission Date
+  if (record.admission_date && record.admission_date.trim() !== '') {
+    const admissionDate = parseDate(record.admission_date);
+    const dob = record.dob ? parseDate(record.dob) : null;
+
+    if (!admissionDate) {
+      errors.push({
+        field: 'admission_date',
+        segment: 'PV1',
+        code: 'PV1 4402',
+        message: 'Admission Date must be a valid date',
+        severity: 'FATAL',
+        currentValue: record.admission_date,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260115)',
+        ruleNumber: 46,
+      });
+    } else {
+      // Rule 46.1: Must be <= recorded date
+      if (admissionDate > recordedDate) {
+        errors.push({
+          field: 'admission_date',
+          segment: 'PV1',
+          code: 'PV1 4401',
+          message: 'Admission Date must be <= Recorded Date (cannot be a future date)',
+          severity: 'FATAL',
+          currentValue: record.admission_date,
+          ruleNumber: 46,
+        });
+      }
+
+      // Rule 46.3: Must be >= DOB
+      if (dob && admissionDate < dob) {
+        errors.push({
+          field: 'admission_date',
+          segment: 'PV1',
+          code: 'PV1 4403',
+          message: 'Admission Date must be greater than or equal to Date of Birth',
+          severity: 'FATAL',
+          currentValue: record.admission_date,
+          ruleNumber: 46,
+        });
+      }
+    }
+  }
+
+  // Rule #47: Discharge Date
+  if (record.discharge_date && record.discharge_date.trim() !== '') {
+    const dischargeDate = parseDate(record.discharge_date);
+    const admissionDate = record.admission_date ? parseDate(record.admission_date) : null;
+
+    if (!dischargeDate) {
+      errors.push({
+        field: 'discharge_date',
+        segment: 'PV1',
+        code: 'PV1 4502',
+        message: 'Discharge Date must be a valid date',
+        severity: 'FATAL',
+        currentValue: record.discharge_date,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260125)',
+        ruleNumber: 47,
+      });
+    } else {
+      // Rule 47.1: Must be <= recorded date
+      if (dischargeDate > recordedDate) {
+        errors.push({
+          field: 'discharge_date',
+          segment: 'PV1',
+          code: 'PV1 4501',
+          message: 'Discharge Date must be <= Recorded Date (cannot be a future date)',
+          severity: 'FATAL',
+          currentValue: record.discharge_date,
+          ruleNumber: 47,
+        });
+      }
+
+      // Rule 47.3: Must be >= admission date
+      if (admissionDate && dischargeDate < admissionDate) {
+        errors.push({
+          field: 'discharge_date',
+          segment: 'PV1',
+          code: 'PV1 4503',
+          message: 'Discharge Date must be >= Admission Date',
+          severity: 'FATAL',
+          currentValue: record.discharge_date,
+          ruleNumber: 47,
+        });
+      }
     }
   }
 }
@@ -373,22 +934,22 @@ function validateFormats(
  */
 function validateCrossFieldRules(
   record: RecordToValidate,
+  messageType: string,
   errors: ValidationError[],
   warnings: ValidationError[]
 ): void {
-  const messageType = record.message_type || 'A01';
-
   // Discharge date required if discharge status is present
   if (record.discharge_status && record.discharge_status.trim() !== '' &&
       (!record.discharge_date || record.discharge_date.trim() === '')) {
     errors.push({
       field: 'discharge_date',
       segment: 'PV1',
-      code: 'DBHDS_CROSS_DISCH_DATE',
+      code: 'PV1 4502',
       message: 'Discharge Date is required when Discharge Status is provided',
       severity: 'FATAL',
       currentValue: null,
       suggestedFix: 'Enter the discharge date in YYYYMMDD format',
+      ruleNumber: 47,
     });
   }
 
@@ -398,73 +959,162 @@ function validateCrossFieldRules(
     errors.push({
       field: 'discharge_status',
       segment: 'PV1',
-      code: 'DBHDS_CROSS_DISCH_STATUS',
+      code: 'PV1 3601',
       message: 'Discharge Status is required when Discharge Date is provided',
       severity: 'FATAL',
       currentValue: null,
       validValues: dischargeStatusOptions.map(o => o.code),
       suggestedFix: 'Select a valid discharge status (e.g., 01A - Treatment Completed)',
+      ruleNumber: 48,
     });
   }
 
-  // Discharge date must be >= admission date
-  if (record.admission_date && record.discharge_date) {
-    const admitDate = parseInt(record.admission_date, 10);
-    const dischDate = parseInt(record.discharge_date, 10);
-    if (dischDate < admitDate) {
+  // Rule #18: Pregnant status cross-validation
+  if (record.pregnant) {
+    // 18.2: Gender must be 02A (Female) if pregnant is 01A (Yes)
+    if (record.pregnant === '01A' && record.gender !== '02A') {
       errors.push({
-        field: 'discharge_date',
-        segment: 'PV1',
-        code: 'DBHDS_CROSS_DATE_ORDER',
-        message: `Discharge Date (${record.discharge_date}) cannot be before Admission Date (${record.admission_date})`,
-        severity: 'FATAL',
-        currentValue: record.discharge_date,
-        suggestedFix: `Discharge date must be on or after ${record.admission_date}`,
-      });
-    }
-  }
-
-  // A03 (Discharge) requires discharge info
-  if (messageType === 'A03') {
-    if (!record.discharge_date || record.discharge_date.trim() === '') {
-      // Already handled in required fields, but add context
-    }
-    if (!record.discharge_status || record.discharge_status.trim() === '') {
-      // Already handled in required fields
-    }
-  }
-
-  // Primary drug method required if primary drug is not "None" or "N/A"
-  if (record.primary_drug && !['01A', '96A'].includes(record.primary_drug)) {
-    if (!record.primary_drug_method || record.primary_drug_method.trim() === '') {
-      warnings.push({
-        field: 'primary_drug_method',
+        field: 'pregnant',
         segment: 'ZAA',
-        code: 'DBHDS_CROSS_DRUG_METHOD',
-        message: 'Method of use is recommended when a primary drug is specified',
-        severity: 'WARNING',
-        currentValue: null,
-        suggestedFix: 'Select a method of use (e.g., 01A - Oral, 02A - Smoking)',
+        code: 'ZAA 2702',
+        message: "Gender code must = '02A' if Pregnant Status = '01A'",
+        severity: 'FATAL',
+        currentValue: record.pregnant,
+        ruleNumber: 18,
+      });
+    }
+
+    // 18.3: If gender is male (01A), pregnant must be 96A (Not Applicable)
+    if (record.gender === '01A' && record.pregnant !== '96A') {
+      errors.push({
+        field: 'pregnant',
+        segment: 'ZAA',
+        code: 'ZAA 2703',
+        message: 'If gender code is male then the valid value is 96A Not Applicable',
+        severity: 'FATAL',
+        currentValue: record.pregnant,
+        suggestedFix: '96A',
+        ruleNumber: 18,
       });
     }
   }
 
-  // Pregnant only valid for female
-  if (record.pregnant && record.pregnant !== '96A' && record.gender === '01A') {
-    warnings.push({
-      field: 'pregnant',
-      segment: 'ZAA',
-      code: 'DBHDS_CROSS_PREGNANT',
-      message: 'Pregnant field should be "Not Applicable" (96A) for male patients',
-      severity: 'WARNING',
-      currentValue: record.pregnant,
-      suggestedFix: '96A',
-    });
+  // Rule #41: SMI/SED age cross-validation
+  if (record.smi_sed && record.dob) {
+    const dob = parseDate(record.dob);
+    if (dob) {
+      const age = calculateAge(dob);
+
+      // 41.2: If SED (02A) or At Risk for SED (03A), must be < 18
+      if ((record.smi_sed === '02A' || record.smi_sed === '03A') && age >= 18) {
+        warnings.push({
+          field: 'smi_sed',
+          segment: 'ZAA',
+          code: 'ZAA 2002',
+          message: 'If SMISEDAtRisk code is 02A or 03A, consumer must be less than 18 years old',
+          severity: 'WARNING',
+          currentValue: record.smi_sed,
+          ruleNumber: 41,
+        });
+      }
+
+      // 41.3: If SMI (01A), must be >= 18
+      if (record.smi_sed === '01A' && age < 18) {
+        warnings.push({
+          field: 'smi_sed',
+          segment: 'ZAA',
+          code: 'ZAA 2003',
+          message: 'If SMISEDAtRisk code is 01A, consumer must be 18 years old or older',
+          severity: 'WARNING',
+          currentValue: record.smi_sed,
+          ruleNumber: 41,
+        });
+      }
+
+      // 41.4: If At Risk for SED (03A), must be < 8
+      if (record.smi_sed === '03A' && age >= 8) {
+        warnings.push({
+          field: 'smi_sed',
+          segment: 'ZAA',
+          code: 'ZAA 2004',
+          message: 'If SMISEDAtRisk code is 03A, the consumer must be less than 8 years old',
+          severity: 'WARNING',
+          currentValue: record.smi_sed,
+          ruleNumber: 41,
+        });
+      }
+    }
+  }
+
+  // Rule #43: Client Transaction Type - MHI requires age < 19
+  if (record.client_transaction_type === 'MHI' && record.dob) {
+    const dob = parseDate(record.dob);
+    if (dob) {
+      const age = calculateAge(dob);
+      if (age >= 19) {
+        warnings.push({
+          field: 'client_transaction_type',
+          segment: 'ZAA',
+          code: 'ZAA 2202',
+          message: "If ClientTranType = 'MHI' consumer's age must be less than 19",
+          severity: 'WARNING',
+          currentValue: record.client_transaction_type,
+          ruleNumber: 43,
+        });
+      }
+    }
   }
 }
 
+// ============================================
+// Helper Functions
+// ============================================
+
 /**
- * Helper: Suggest a code based on common mistakes
+ * Parse a date string in YYYYMMDD format
+ */
+function parseDate(dateStr: string): Date | null {
+  if (!dateStr) return null;
+
+  // Handle YYYYMMDD format
+  if (/^\d{8}$/.test(dateStr)) {
+    const year = parseInt(dateStr.substring(0, 4), 10);
+    const month = parseInt(dateStr.substring(4, 6), 10) - 1;
+    const day = parseInt(dateStr.substring(6, 8), 10);
+    const date = new Date(year, month, day);
+
+    // Validate the date is real
+    if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) {
+      return date;
+    }
+  }
+
+  // Try ISO format
+  const parsed = new Date(dateStr);
+  if (!isNaN(parsed.getTime())) {
+    return parsed;
+  }
+
+  return null;
+}
+
+/**
+ * Calculate age from DOB
+ */
+function calculateAge(dob: Date): number {
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+
+  return age;
+}
+
+/**
+ * Suggest a code based on common mistakes
  */
 function getSuggestedCode(value: string, options: LookupOption[]): LookupOption | null {
   const lowerValue = value.toLowerCase().trim();
@@ -498,98 +1148,12 @@ function getSuggestedCode(value: string, options: LookupOption[]): LookupOption 
     'ama': '02A', 'left against advice': '02A',
     'transferred': '04A',
     'deceased': '06A', 'death': '06A',
+    'add': 'A', 'change': 'C', 'delete': 'D',
   };
 
   const mappedCode = commonMappings[lowerValue];
   if (mappedCode) {
     return options.find(o => o.code === mappedCode) || null;
-  }
-
-  return null;
-}
-
-/**
- * Helper: Try to format various date formats to YYYYMMDD
- */
-function formatDateToYYYYMMDD(dateStr: string): string | null {
-  // Already correct format
-  if (/^\d{8}$/.test(dateStr)) return dateStr;
-
-  // Try common formats
-  const cleanDate = dateStr.replace(/[\/\-\.]/g, '');
-
-  // MMDDYYYY
-  if (/^\d{8}$/.test(cleanDate) && parseInt(cleanDate.slice(0, 2), 10) <= 12) {
-    const mm = cleanDate.slice(0, 2);
-    const dd = cleanDate.slice(2, 4);
-    const yyyy = cleanDate.slice(4, 8);
-    return `${yyyy}${mm}${dd}`;
-  }
-
-  // Try parsing ISO format or other standard formats
-  try {
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) {
-      const yyyy = parsed.getFullYear().toString();
-      const mm = (parsed.getMonth() + 1).toString().padStart(2, '0');
-      const dd = parsed.getDate().toString().padStart(2, '0');
-      return `${yyyy}${mm}${dd}`;
-    }
-  } catch {
-    // Ignore parsing errors
-  }
-
-  return null;
-}
-
-/**
- * Helper: Check if date is reasonable (not in future, not too old)
- */
-function validateDateReasonable(dateStr: string, fieldLabel: string): ValidationError | null {
-  const year = parseInt(dateStr.slice(0, 4), 10);
-  const month = parseInt(dateStr.slice(4, 6), 10);
-  const day = parseInt(dateStr.slice(6, 8), 10);
-
-  const date = new Date(year, month - 1, day);
-  const now = new Date();
-
-  // Future date
-  if (date > now) {
-    return {
-      field: fieldLabel.toLowerCase().replace(/ /g, '_'),
-      segment: 'PID',
-      code: 'DBHDS_DATE_FUTURE',
-      message: `${fieldLabel} is in the future: ${dateStr}`,
-      severity: 'WARNING',
-      currentValue: dateStr,
-      suggestedFix: 'Verify the date is correct',
-    };
-  }
-
-  // DOB too old (over 120 years)
-  if (fieldLabel === 'Date of Birth' && year < now.getFullYear() - 120) {
-    return {
-      field: 'dob',
-      segment: 'PID',
-      code: 'DBHDS_DATE_OLD',
-      message: `${fieldLabel} appears unreasonably old: ${dateStr}`,
-      severity: 'WARNING',
-      currentValue: dateStr,
-      suggestedFix: 'Verify the date is correct',
-    };
-  }
-
-  // Invalid month/day
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return {
-      field: fieldLabel.toLowerCase().replace(/ /g, '_'),
-      segment: 'PID',
-      code: 'DBHDS_DATE_INVALID',
-      message: `${fieldLabel} has invalid month or day: ${dateStr}`,
-      severity: 'WARNING',
-      currentValue: dateStr,
-      suggestedFix: 'Enter valid YYYYMMDD date',
-    };
   }
 
   return null;
@@ -607,6 +1171,7 @@ export function validateBatch(records: RecordToValidate[]): {
     warnings: number;
     errorsByField: Record<string, number>;
     errorsByCode: Record<string, number>;
+    errorsByRule: Record<number, number>;
   };
 } {
   const results = records.map((record, index) => ({
@@ -617,11 +1182,15 @@ export function validateBatch(records: RecordToValidate[]): {
 
   const errorsByField: Record<string, number> = {};
   const errorsByCode: Record<string, number> = {};
+  const errorsByRule: Record<number, number> = {};
 
   for (const r of results) {
     for (const err of r.result.errors) {
       errorsByField[err.field] = (errorsByField[err.field] || 0) + 1;
       errorsByCode[err.code] = (errorsByCode[err.code] || 0) + 1;
+      if (err.ruleNumber) {
+        errorsByRule[err.ruleNumber] = (errorsByRule[err.ruleNumber] || 0) + 1;
+      }
     }
   }
 
@@ -634,6 +1203,7 @@ export function validateBatch(records: RecordToValidate[]): {
       warnings: results.filter(r => r.result.warningCount > 0).length,
       errorsByField,
       errorsByCode,
+      errorsByRule,
     },
   };
 }
@@ -643,8 +1213,8 @@ export function validateBatch(records: RecordToValidate[]): {
  */
 export function getValidationRules(): {
   requiredFields: typeof REQUIRED_FIELDS;
-  codeTables: { field: string; segment: string; fieldNum: string; validCodes: string[] }[];
-  formatRules: { field: string; pattern: string; example: string }[];
+  codeTables: { field: string; segment: string; fieldNum: string; validCodes: string[]; ruleNum: number }[];
+  formatRules: { field: string; pattern: string; example: string; ruleNum: number }[];
 } {
   return {
     requiredFields: REQUIRED_FIELDS,
@@ -653,14 +1223,20 @@ export function getValidationRules(): {
       segment: info.segment,
       fieldNum: info.fieldNum,
       validCodes: info.options.map(o => o.code),
+      ruleNum: info.ruleNum,
     })),
     formatRules: [
-      { field: 'ssn', pattern: '9 digits, no dashes', example: '123456789' },
-      { field: 'dob', pattern: 'YYYYMMDD', example: '19850315' },
-      { field: 'admission_date', pattern: 'YYYYMMDD', example: '20260115' },
-      { field: 'discharge_date', pattern: 'YYYYMMDD', example: '20260125' },
-      { field: 'phone', pattern: '(XXX)XXX-XXXX or 10 digits', example: '(703)555-1234' },
-      { field: 'zip', pattern: '5 or 9 digits', example: '22030' },
+      { field: 'ssn', pattern: '9 digits, no dashes', example: '123456789', ruleNum: 4 },
+      { field: 'dob', pattern: 'YYYYMMDD', example: '19850315', ruleNum: 5 },
+      { field: 'medicaid_number', pattern: '12 digits', example: '123456789012', ruleNum: 6 },
+      { field: 'phone', pattern: '10 digits', example: '7035551234', ruleNum: 7 },
+      { field: 'email', pattern: 'user@domain.com', example: 'patient@email.com', ruleNum: 8 },
+      { field: 'zip', pattern: '5 or 9 digits', example: '22030', ruleNum: 12 },
+      { field: 'admission_date', pattern: 'YYYYMMDD', example: '20260115', ruleNum: 46 },
+      { field: 'discharge_date', pattern: 'YYYYMMDD', example: '20260125', ruleNum: 47 },
+      { field: 'consumer_id', pattern: 'Max 10 alphanumeric', example: 'CSB-12345', ruleNum: 17 },
+      { field: 'first_name', pattern: '1-50 chars, letters only', example: 'John', ruleNum: 2 },
+      { field: 'last_name', pattern: '1-50 chars, letters only', example: 'Smith', ruleNum: 3 },
     ],
   };
 }

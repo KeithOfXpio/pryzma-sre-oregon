@@ -790,3 +790,44 @@ export const rejectionStatsQueries = {
     ORDER BY date DESC
   `),
 };
+
+// ============================================
+// Batch Schedule Operations (5x Daily per Traci's workflow)
+// ============================================
+
+export const batchScheduleQueries = {
+  getAll: db.prepare(`
+    SELECT * FROM batch_schedule ORDER BY run_time
+  `),
+
+  getById: db.prepare(`
+    SELECT * FROM batch_schedule WHERE id = ?
+  `),
+
+  getEnabled: db.prepare(`
+    SELECT * FROM batch_schedule WHERE enabled = 1 ORDER BY run_time
+  `),
+
+  updateEnabled: db.prepare(`
+    UPDATE batch_schedule SET enabled = @enabled WHERE id = @id
+  `),
+
+  updateLastRun: db.prepare(`
+    UPDATE batch_schedule SET last_run = @last_run WHERE id = @id
+  `),
+
+  updateNextRun: db.prepare(`
+    UPDATE batch_schedule SET next_run = @next_run WHERE id = @id
+  `),
+
+  getNextScheduledRun: db.prepare(`
+    SELECT * FROM batch_schedule
+    WHERE enabled = 1
+    ORDER BY
+      CASE
+        WHEN next_run IS NULL THEN run_time
+        ELSE next_run
+      END
+    LIMIT 1
+  `),
+};

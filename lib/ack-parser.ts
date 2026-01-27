@@ -97,26 +97,38 @@ function parseHL7Segments(hl7Content: string): AckSegment[] {
 
 /**
  * Parse ERR segment into structured error
- * ERR segment format (HL7 2.8):
- * ERR|Error Code and Location|Error Location|HL7 Error Code|Severity|Application Error Code|Application Error Parameter|Diagnostic Information|...
+ * DBHDS ERR segment format (per Interface Design V1.8):
+ * ERR|PID^1^2^1^1^||103|F|Short description|||Detailed message|StaffID
+ *
+ * ERR.1 = Error Location (Segment^Sequence^Field^Repetition^Component)
+ * ERR.2 = (empty)
+ * ERR.3 = HL7 Error Code (101=required missing, 103=invalid value, 207=app error)
+ * ERR.4 = Severity (F=Fatal, W=Warning, I=Info)
+ * ERR.5 = Application Error Code (short description)
+ * ERR.6-7 = (empty)
+ * ERR.8 = User Message (detailed description with rule code)
+ * ERR.9 = Inform Person Indicator (Staff ID)
  */
 function parseErrorSegment(segment: AckSegment): AckError {
   const fields = segment.fields;
 
-  // ERR-2: Error Location (Segment^Sequence^Field^Component)
-  const errorLocation = fields[2] || '';
+  // ERR.1: Error Location (Segment^Sequence^Field^Repetition^Component)
+  // DBHDS uses ERR.1 for location, not ERR.2
+  const errorLocation = fields[1] || '';
   const locationParts = errorLocation.split('^');
 
   const errorSegment = locationParts[0] || null;
+  const segmentSequence = locationParts[1] || null;
   const errorField = locationParts[2] || null;
-  const errorComponent = locationParts[3] || null;
+  const fieldRepetition = locationParts[3] || null;
+  const errorComponent = locationParts[4] || null;
 
-  // ERR-3: HL7 Error Code
+  // ERR.3: HL7 Error Code
   const errorCodeField = fields[3] || '';
   const errorCode = errorCodeField.split('^')[0] || null;
 
-  // ERR-4: Severity (W=Warning, E=Error, F=Fatal, I=Information)
-  const severityCode = fields[4] || 'E';
+  // ERR.4: Severity (F=Fatal, W=Warning, I=Info)
+  const severityCode = (fields[4] || 'F').toUpperCase();
   const severityMap: Record<string, AckError['severity']> = {
     'F': 'fatal',
     'E': 'error',
@@ -125,17 +137,17 @@ function parseErrorSegment(segment: AckSegment): AckError {
   };
   const severity = severityMap[severityCode] || 'error';
 
-  // ERR-5: Application Error Code
+  // ERR.5: Application Error Code (short description)
   const appErrorCode = fields[5] || '';
 
-  // ERR-7: Diagnostic Information (free text description)
-  const diagnosticInfo = fields[7] || '';
+  // ERR.8: User Message (detailed description) - DBHDS puts detailed message here
+  const userMessage = fields[8] || '';
 
-  // Build error message
-  let errorMessage = diagnosticInfo;
-  if (!errorMessage && appErrorCode) {
-    errorMessage = `Application Error: ${appErrorCode}`;
-  }
+  // ERR.9: Inform Person Indicator (Staff ID)
+  const staffId = fields[9] || '';
+
+  // Build error message - prefer ERR.8 (detailed), fall back to ERR.5 (short)
+  let errorMessage = userMessage || appErrorCode;
   if (!errorMessage && errorCode) {
     errorMessage = `HL7 Error Code: ${errorCode}`;
   }
@@ -278,30 +290,50 @@ export function generateFixSuggestion(error: AckError, validValues?: string[]): 
 }
 
 /**
- * Map ERR segment field location to our field names
+ * Map ERR segment field location to our database field names
+ * Per DBHDS Interface Design V1.8
  */
 export function mapSegmentFieldToName(segment: string | null, field: string | null): string | null {
   if (!segment || !field) return null;
 
   const fieldMap: Record<string, Record<string, string>> = {
+    'MSH': {
+      '4': 'agency_code',
+      '7': 'message_datetime',
+      '9': 'message_type',
+      '10': 'message_control_id',
+    },
+    'EVN': {
+      '2': 'recorded_datetime',
+      '5': 'operator_id',
+      '6': 'event_occurred',
+      '7': 'event_facility',
+    },
     'PID': {
       '2': 'consumer_id',
       '3': 'patient_identifier',
       '5': 'name',
       '5.1': 'last_name',
       '5.2': 'first_name',
-      '7': 'dob',
-      '8': 'gender',
-      '10': 'race',
+      '7': 'date_of_birth',
+      '8': 'gender_code',
+      '10': 'race_code',
       '11': 'address',
+      '11.1': 'street_address',
+      '11.3': 'city',
+      '11.4': 'state',
+      '11.5': 'zip_code',
+      '11.9': 'county_code',
       '13': 'phone',
+      '13.4': 'email',
       '19': 'ssn',
-      '22': 'hispanic_origin',
+      '22': 'hispanic_origin_code',
       '27': 'military_status',
     },
     'PV1': {
       '2': 'patient_class',
-      '16': 'referral_source',
+      '18': 'referral_source_code',
+      '19': 'visit_number',
       '36': 'discharge_status',
       '44': 'admission_date',
       '45': 'discharge_date',
@@ -309,23 +341,118 @@ export function mapSegmentFieldToName(segment: string | null, field: string | nu
     'ZAA': {
       '1': 'type_of_residence',
       '2': 'school_attendance',
-      '3': 'education',
-      '4': 'employment',
+      '3': 'education_level',
+      '4': 'employment_status',
       '5': 'prior_episodes',
-      '6': 'primary_drug',
-      '7': 'primary_drug_method',
-      '8': 'primary_drug_frequency',
-      '9': 'primary_drug_age_first_use',
-      '10': 'secondary_drug',
-      '22': 'iv_drug_use',
-      '28': 'pregnant',
-      '33': 'gender_identity',
-      '34': 'smi_sed',
+      '6': 'drug_type_primary',
+      '7': 'method_primary',
+      '8': 'frequency_primary',
+      '9': 'age_first_use_primary',
+      '10': 'drug_type_secondary',
+      '11': 'method_secondary',
+      '12': 'frequency_secondary',
+      '13': 'age_first_use_secondary',
+      '14': 'drug_type_tertiary',
+      '15': 'method_tertiary',
+      '16': 'frequency_tertiary',
+      '17': 'age_first_use_tertiary',
+      '18': 'arrests_prior_30_days',
+      '19': 'social_connectedness',
+      '20': 'smi_sed_status',
+      '21': 'system_transaction_type',
+      '22': 'client_transaction_type',
+      '23': 'discharge_client_transaction_type',
+      '24': 'first_available_appointment',
+      '25': 'female_with_dependent_children',
+      '26': 'independent_living_status',
+      '27': 'pregnant_status',
+      '28': 'gender_identity',
+    },
+    'DG1': {
+      '1': 'diagnosis_set_id',
+      '3': 'diagnosis_code',
+      '5': 'diagnosis_date',
+      '5.1': 'diagnosis_start_date',
+      '5.2': 'diagnosis_end_date',
+      '6': 'diagnosis_type',
+    },
+    'PR1': {
+      '1': 'procedure_set_id',
+      '3': 'procedure_code',
+      '3.3': 'coding_system',
+      '5': 'service_date',
+      '6': 'service_modality',
+      '16': 'modifiers',
+      '19': 'procedure_identifier',
+      '20': 'procedure_action_code',
+      '23': 'service_location',
     },
     'IN1': {
+      '1': 'insurance_set_id',
+      '2': 'insurance_plan_id',
+      '3': 'insurance_company_id',
       '15': 'insurance_type',
+      '36': 'medicaid_number',
     },
   };
 
-  return fieldMap[segment]?.[field] || `${segment}-${field}`;
+  return fieldMap[segment]?.[field] || `${segment.toLowerCase()}_${field}`;
+}
+
+/**
+ * Get human-readable field label for UI display
+ */
+export function getFieldLabel(segment: string | null, field: string | null): string {
+  if (!segment || !field) return 'Unknown Field';
+
+  const labelMap: Record<string, Record<string, string>> = {
+    'PID': {
+      '2': 'Consumer ID',
+      '5': 'Patient Name',
+      '5.1': 'Last Name',
+      '5.2': 'First Name',
+      '7': 'Date of Birth',
+      '8': 'Gender',
+      '10': 'Race',
+      '11': 'Address',
+      '13': 'Phone/Email',
+      '19': 'SSN',
+      '22': 'Hispanic Origin',
+      '27': 'Military Status',
+    },
+    'PV1': {
+      '2': 'Patient Class',
+      '18': 'Referral Source',
+      '19': 'Visit Number',
+      '36': 'Discharge Status',
+      '44': 'Admission Date',
+      '45': 'Discharge Date',
+    },
+    'ZAA': {
+      '1': 'Type of Residence',
+      '2': 'School Attendance',
+      '3': 'Education Level',
+      '4': 'Employment Status',
+      '5': 'Prior Episodes',
+      '6': 'Primary Drug Type',
+      '7': 'Primary Drug Method',
+      '8': 'Primary Drug Frequency',
+      '9': 'Primary Drug Age First Use',
+      '10': 'Secondary Drug Type',
+      '18': 'Arrests Prior 30 Days',
+      '19': 'Social Connectedness',
+      '20': 'SMI/SED Status',
+      '21': 'System Transaction Type',
+      '22': 'Client Transaction Type',
+      '23': 'Discharge Client Trans Type',
+      '27': 'Pregnant Status',
+      '28': 'Gender Identity',
+    },
+    'IN1': {
+      '15': 'Insurance Type',
+      '36': 'Medicaid Number',
+    },
+  };
+
+  return labelMap[segment]?.[field] || `${segment}.${field}`;
 }

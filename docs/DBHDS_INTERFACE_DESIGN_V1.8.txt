@@ -1,0 +1,1185 @@
+================================================================================
+DBHDS EDW MODERNIZATION CSB EHR INTERFACE DESIGN V1.8
+Source: DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v1.8.docx
+================================================================================
+
+Department of Behavioral Health and Developmental Services (DBHDS) – The Commonwealth of Virginia
+
+Enterprise Data Warehouse Modernization (EDW)
+
+CSB EHR Interface Design
+
+Version: 1.
+
+Date:
+
+Author: EDW Integration Lead
+
+Submitted To: DBHDS Program Administration Team
+
+Revision History
+
+Modifications to the approved baseline version (1.0) of this artifact must be made in accordance with the COVA Management Standards.
+
+Introduction
+
+Purpose
+
+The purpose of this Interface Design Document is to provide detailed guidance for Community Service Boards (CSBs) on the submission of Health Level 7 (HL7) v2.8 data to the Department of Behavioral Health and Developmental Services (DBHDS). Regardless of the HL7 v2 version used by the EHR provider to generate ADT messages, the format of the messages shall conform to the interface standards described in this document. It details the available methods for transmitting data, specifies the required data segments and fields within an HL7 message, and outlines the process for acknowledging message acceptance or rejection, as well as handling submission errors in compliance with business rules.
+
+Scope
+
+This Interface Design Document maps the fields defined in Appendix 5.1 and the business rules contained in Appendix 5.2 with the corresponding HL7 message types, segments, and fields. The document covers the following areas:
+
+Methods for submitting data related to the admission, discharge and treatment of individuals,
+
+The supported HL7 message types, events, segments, fields, and data formats,
+
+Error handling processes for fatal errors and warnings,
+
+The Acknowledgment (referred to as “ACK”) process to communicate the HL7 message response outcome to the sending organization, and
+
+Methods for reporting on HL7 messages received, including the results of business validation rules and message processing outcomes.
+
+Audience
+
+This document is intended for use by CSBs and their Electronic Health Record (EHR) and/or data management vendors responsible for supporting the submission of HL7 messages to DBHDS. It serves as a guide to the vendor technical teams for developing, testing and transmitting the HL7 messages in compliance with DBHDS standards and specifications.
+
+HL7 ADT Message Overview
+
+Health Level 7 (HL7) is a set of widely recognized standards for the exchange of clinical and administrative health information between healthcare systems. It defines the structure and content of electronic health data that enables healthcare systems to transfer information more efficiently. A primary focus of the new Enterprise Data Warehouse (EDW) implementation is to receive HL7 v2.8 messages for patient admissions, discharges, and updates to replace the prior CCS3 data submission process.
+
+This interface design utilizes several message types within the HL7 Admission Discharge Transfer (ADT) message standard for tracking key events in patient care that include patient admissions, discharges, assessments, and changes to patient diagnoses and services provided. The HL7 message types supported by DBHDS are listed below in the following table. As DBHDS works to expand its use of HL7 and other industry healthcare messaging standards (e.g., FHIR) to support the receipt of CSB data, this document will be updated to reflect those changes.
+
+Supported ADT Message Types
+
+HL7 messages are made up of segments, each containing structured data relevant to different aspects of patient care and service tracking. The following segments are the minimum required segments to be included within the ADT message. CSBs may include additional standard HL7 segments within an ADT message (e.g., SFT, NK1, DB1) to provide additional context of patient information that may be available within their respective EHR platforms. Additional information contained within segments or segment fields not specifically referenced in this design document will not result in a message error. However, only the segments and fields described in this design are currently supported by DBHDS to be verified in accordance with the CSB Data Business Rules and processed within the EDW solution to fulfill reporting requirements.
+
+The sample messages contained in this design document are formatted to follow the HL7 standard for version HL7v2.8:
+
+https://hl7-definition.caristix.com/v2/HL7v2.8/TriggerEvents/ADT_A01
+
+Supported ADT Message Segments
+
+Segment Requirements by ADT Message Type
+
+The table below identifies the required segments for each HL7 ADT message type (A01, A03, A05, A08). The table indicates whether a segment is required (R) or optional (O) based on the ADT message type. Additionally, the Repeatable column shows whether a segment can appear multiple times within a single message. These standards are intended to guide CSBs in submitting complete and accurate data as they trigger and send HL7 ADT messages to DBHDS.
+
+MSH - Message Segment Fields
+
+MSH – Message Segment Sample
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A01|1817457|P|2.8||||||||||
+
+EVN - Event Segment Fields
+
+EVN - Event Segment Sample
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID – Patient Identification Segment Fields
+
+PID – Patient Identification Segment Sample
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1 – Patient Visit Segment Fields
+
+PV1 – Patient Visit Segment Sample
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1 – Diagnosis Segment Fields
+
+DG1 – Diagnosis Segment Sample
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1 – Procedures Segment Fields
+
+PR1 – Procedures Segment Sample
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32|||10001|A|||01A|||
+
+IN1 – Insurance Segment Fields
+
+IN1 – Insurance Segment Sample
+
+IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA - Custom Segment Fields
+
+ZAA – Custom Segment Sample
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+HL7 Data Submission, Integration, and Reporting Overview
+
+The diagram below illustrates the process for handling HL7 data submitted by CSBs, covering each step from submission to storage, integration, and reporting. CSBs can submit HL7-formatted data either as a data file via SFTP or through a direct data feed. The visual outlines the functional steps involved in processing the HL7 data to support planned data quality monitoring and reporting. A description of each numbered step, shown in the visual, is described below:
+
+1. Data Submission by CSBs (1A and 1B):
+
+1A – Send HL7 as a Data File via SFTP: CSBs that opt to submit their data as batch files of HL7 messages can send HL7 files via a Secure File Transfer Protocol (SFTP). Credentials will be provided for CSBs to access the directory to upload their batch files.
+
+1B – Send HL7 via Data Feed: Alternatively, CSBs may choose to send HL7 messages via a direct data feed. This method allows data to be sent and acknowledged in near real time. DBHDS will provide the network configurations for CSBs/EHR systems to send HL7 messages via a data feed.
+
+2. Secure Storage of HL7 Data: Once the HL7 messages are received, they are securely stored in a Secure Object Store. This storage serves as the initial repository for all incoming data before further processing occurs.
+
+3. Interface with Data Integration Engine:
+
+3A – Processing from SFTP: For data sent via SFTP, the stored HL7 files are processed and passed to the Data Integration Engine for evaluation and review.
+
+3B – Processing from Data Feed: Similarly for data feed submissions, the HL7 messages are immediately passed to the Data Integration Engine for evaluation and review.
+
+4. Acknowledgment Responses:
+
+4A – Uploading Acknowledgements to SFTP: If CSBs share data as a data file via SFTP, an acknowledgment response (ACK) will be loaded into the SFTP directory for CSBs to review.
+
+4B – Sending Acknowledgements Directly: If CSBs share data as a data feed, an ACK will be returned back to the CSB/EHR system through the same feed for review.
+
+5. Data Integration in Secure Environment: In the secure data integration environment, the HL7 data is loaded and organized into segment-level tables. For example, the MSH, PID, and DG1 segments are stored in their respective tables. This structure allows DBHDS to track and analyze data at the segment level for each message type and CSB more effectively.
+
+6. Data Reporting and Quality Monitoring: The integrated data is made available to CSBs for reporting and analysis. CSBs can access their respective data quality monitoring dashboards and reporting functionalities through this environment. This provides metrics into the quality of the data submitted and allows for ad hoc and standard reports to be generated as needed.
+
+Data Feed Submission Process
+
+For CSBs that choose to submit data via a data feed, DBHDS will provide the necessary connectivity details to establish communication between the EHR system and the DBHDS EDW solution. The data feed allows CSBs to send HL7 messages to DBHDS from their systems directly.
+
+CSBs have discretion to determine the most appropriate data submission frequency throughout the day that aligns with their EHR system’s capabilities and their data review processes. Upon invoking the data feed submission process, each HL7 message will be acknowledged by the EDW system through an Acknowledgment (ACK) message. This ACK message will confirm whether the HL7 message was accepted with no errors, accepted with warnings, or rejected due to fatal errors. Only after receiving the ACK for one message will the system be ready to process the next message in the batch of messages. While CSBs can batch and schedule data to send throughout the day (e.g., at daily intervals), it is important to note that messages will still be processed one at a time. The DBHDS solution will process the batch and send back the same number of acknowledgements as was received in the batch submission.
+
+DBHDS will assign each CSB credentials to send data and receive acknowledgments. This connection will allow for reliable and consistent transmission of data between the EHR system and the EDW.
+
+Approach to the Data Feed
+
+Our current approach for exchanging data between the CSBs and DBHDS utilizes a RESTful API service. The REST API allows CSBs/EHR systems to directly transmit messages and/or files to DBHDS without the need to manually access the SFTP. DBHDS will coordinate with each CSB to determine the type of API endpoint that best aligns with CSB processes and capabilities. There are two methods that DBHDS provides for sending data via an API call:
+
+DBHDS can support a message-based API call that allows the CSB/EHR system to send the HL7 messages directly to DBHDS without the need to produce a file (e.g., a .TXT file). CSBs send HL7-compliant transactions via an HTTP POST request. The request body contains the HL7 message in plain text, structured according to the HL7 message formatting and standards. This HL7 message is processed to generate an appropriate acknowledgment, which is returned in the response. DBHDS processes and evaluates the message in the order transactions were transmitted. This call does not allow batch messages to be sent at the same time.
+
+DBHDS can support a file-based API call that allows the CSB/EHR system to send a HL7-formatted file (e.g., HL7-formatted data in a .TXT file). CSBs send HL7-formatted text files via an HTTP PUT request. The file would be equivalent to posting the HL7 file within the SFTP directory.
+
+After the CSB sends the HL7 data, DBHDS processes and evaluates the messages, producing and sending back HL7 response acknowledgements for each message received. There are two options for DBHDS to share the acknowledgments back to the submitting CSB/EHR system:
+
+Direct Acknowledgment:
+
+If CSBs choose to send HL7 data via a message-based API call, DBHDS will directly send the acknowledgements back to the CSB/EHR system over the same API endpoint.
+
+If CSBs choose to send HL7 data via a file-based API call and wish to receive acknowledgements in real-time, the CSB/EHR system would have provide, monitor, and maintain an API endpoint (a specific HTTPS:// URL) that DBHDS can invoke. This API would have to be configured to enable DBHDS to transmit response acknowledgements back to the EHR system.
+
+SFTP and Notification: If the CSB/EHR system does not have an endpoint available, may not be able to maintain a specific endpoint, or does not have the capability to invoke the message-based API call, CSBs can access the SFTP directory to upload HL7 text files and retrieve the response acknowledgments.
+
+Once the CSB or EHR system is ready to send data via the API, DBHDS will share the necessary details for making the API call. This includes:
+
+The unique endpoint URL for each CSB
+
+The API token for authentication
+
+The required key parameters and headers that need to be passed with each request.
+
+CSBs and EHR systems are free to use their preferred application to invoke the API endpoint. This could range from automated scripts to third-party API management tools. As a reference, we have provided an example of a message-based API call using Postman, which shows how to format a request to send the raw HL7 data via the API endpoint. The current API call allows CSBs to send one HL7 message transaction at a time, with each transaction processed and evaluated in the order it was transmitted. To interact with the API, CSBs must include the HL7 message in the body, formatted as a pipe-separated string of segments (e.g., MSH, PID, PV1). Upon receiving the message, DBHDS processes it through fatal and warning validation rules, and an acknowledgment (ACK) is returned in response. The response will indicate either acceptance (AA) or rejection (AR/AE).
+
+We have also provided an example of a file-based API call using Windows PowerShell, which shows how to format a request to the API endpoint. The PowerShell example illustrates the key steps and parameters that need to be included, such as the API key and the file location. This example is designed to help guide CSBs/EHRs in structuring their own API calls.
+
+Frequently Asked Questions (FAQs)
+
+Q: How will CSBs know that HL7 messages sent to DBHDS were processed successfully?
+
+A: You will receive feedback on the status of each message in two ways:
+
+Acknowledgment (ACK) Messages: For every HL7 message sent, you will receive an ACK message back. This message will report the status of your message (Accepted, Warning, or Fatal Error). Messages with warnings or errors will include details about why the message was flagged.
+
+Reporting and Monitoring Dashboards: DBHDS will maintain a data quality dashboard where CSBs can view reports indicating how many messages were accepted, how many had warnings, and how many messages were rejected with fatal errors.
+
+Q: Do I need to send data in real-time, or can I batch up the data and send it daily?
+A: While you can schedule your data submissions and send a batch of HL7 messages daily (e.g., at the end of the day), each message within the feed will be processed individually, and individually acknowledged. This means that even if you send a collection of messages at once, they will be evaluated one at a time, and you will receive an acknowledgment for each message as it is processed.
+
+Q: What connectivity resources will DBHDS provide to CSBs?
+A: DBHDS will provide each CSB with credentials and other necessary connectivity details to establish a secure connection between your system and DBHDS’s EDW solution. This information will allow your system to interface with DBHDS and send HL7 messages directly.
+
+Q: What are the key data elements for sending updated patient information (A08 messages)? 
+A: Fundamental to the design of this CSB data exchange is the assumption that CSBs will communicate updates to patient information to correct or supplement previously reported data to the EDW. When sending an A08 message, key identifiers used by the EDW to locate a patient’s admission record include the Patient ID/Consumer ID (PID.2.1) and Enrollment ID/Visit Number (PV1.19). It is important these identifiers on the A08 message match those used on prior ADT messages to properly identify the patient’s admission record to be updated.
+
+Below are other key fields per message intended to be used by the EDW for evaluating updates to patient information:
+
+PID Segment: PID.2.1 Patient ID/Consumer ID
+
+PV1 Segment: PV1.19 Visit Number (also known as the Enrollment ID for the episode of care)
+
+DG1 Segment: DG1.3 Diagnosis Code; DG1.6 Diagnosis Type
+
+PR1 Segment: PR1.3.1 Procedure Code; PR1.19.1 Procedure Identifier; PR1.20 Procedure Action Code
+
+IN1 Segment: IN1.2 Insurance Plan ID; IN1.15 Insurance Plan Type
+
+ZAA Segment: Individual data elements provided are compared with prior reported values using the PID.2.1 Patient ID/Consumer ID and PV1.19 Visit Number provided with the ADT message to locate the previously reported patient admission record
+
+Data File Submission Process
+
+If CSBs choose to send data files, DBHDS will provide the necessary details to securely send HL7 data via SFTP (Secure File Transfer Protocol). A data file consists of one or more HL7-formatted messages in a text file, which will be uploaded to a designated folder for processing. If multiple HL7 messages are included in a single file, each message will be processed individually. For example, if a file contains 10 messages and 1 message encounters a fatal error, the remaining 9 messages will still be processed.
+
+After processing, an acknowledgment file will be generated for each message. This file will indicate whether the message was Accepted, Rejected, or had Warnings. The acknowledgment files will then be returned to the submitting CSB via the designated SFTP location.
+
+Frequently Asked Data Submission Questions (FAQs):
+
+Q: Can I batch multiple HL7 messages into a single file?
+A: Yes, you can create a single batch file containing multiple HL7 messages.
+
+Q: Where do I upload my data files in the SFTP directory?
+
+A: In each of the two distinct environments CSBs will drop their data files in the Inbound directory of their respective CSB folder and receive file logs on Warning Rules and Fatal in their Outbound directory.
+
+CSB Name_CSB ID/
+
+Inbound/
+
+Outbound/
+
+Q: How will CSBs know that HL7 messages sent to DBHDS were processed successfully?
+
+A: You will receive feedback on the status of each message in two ways:
+
+Acknowledgment (ACK) Messages: For every data file shared via SFTP, you will receive an ACK message that is loaded into the Outbound directory of your CSB folder. This message will report the status of your message (Accepted, Warning, or Fatal Error). Messages with warnings or errors will include details about why the message was flagged.
+
+Reporting and Monitoring Dashboards: DBHDS will maintain a data quality dashboard where CSBs can view reports indicating how many messages were accepted, how many had warnings, and how many messages were rejected with fatal errors.
+
+Q: What is the naming convention if I want to send a data file?
+
+A: Batch data files refer to consolidating multiple HL7 messages within a singular file. The single batch file containing the multiple HL7 message types will follow the subsequent naming convention:
+
+Naming Convention:  3-digit CSB ID_Date Timestamp_batch.txt
+
+Date Timestamp format:  YYYYMMddHHmmss (e.g., 20240423114235)
+
+Example:  67A_20240423114235_batch.txt
+
+Q: How can CSBs correct rejected HL7 messages after receiving a Rejected (AR) ACK message indicating one or more fatal errors?
+
+A: CSBs should resolve fatal data quality errors by sending an updated HL7 transaction for each rejected message after first correcting the data quality errors that triggered the fatal errors. Fatal errors are described within ERR segments of the AR message. Along with field element requirements described in this document, a comprehensive list of all fatal validation rules is available in the CSB Data Business Rules document. It is preferred that CSBs resend the corrected HL7 message using the same Message Control ID of the previously rejected message. Resending the original Message Control ID on the corrected HL7 message allows the EDW to recognize the HL7 message is a correction to the previously rejected message and facilitates fatal error resolution reporting using data quality dashboards.
+
+Q: How should the HL7 data in the file be formatted?
+
+A: The following tables, below, illustrate how batch files should be formatted prior to uploading the data file to SFTP directory. A batch file includes FHSs (file-header segments) and the BHS (batch-header segment), both marking the beginning of the batch file. BTSs (batch-trailer segments) and the FTS (file-trailer segment) mark the end of the data file:
+
+FHS – File Header Segment
+
+BHS – File Header Segment
+
+BTS – Batch Trailer Segment
+
+FTS – File Trailer Segment
+
+Sample Batch Data File
+
+FHS|^~\&|Credible|67A|DBHDSDX|DBHDS|20240212140822||67A_20240212140822_batch.txt|DailyHL7MessageQueue|00009972||
+BHS|^~\&|Credible|67A|DBHDSDX|DBHDS|20240212140822||67A_20240212140822_batch|DailyHL7MessageQueue|00010223|
+MSH|^~\&|CREDIBLE|67A|CSBDX|DBHDS|20240212140822||ADT^A01|1000010|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|67A|
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123 4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32|||10001|A|||01A|||
+
+IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+MSH|^~\&|CREDIBLE|67A|CSBDX|DBHDS|20240212140822||ADT^A01|1000012|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|67A|
+
+PID||57065|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123 4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105969|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32|||10001|A|||01A|||
+
+IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+BTS|2|DailyHL7MessageQueue|2
+
+FTS|1|DailyHL7MessageQueue
+
+HL7 Acknowledgements (ACK)
+
+When a CSB sends an HL7 message, an Acknowledgment (ACK) message is used to confirm that the message was received by the DBHDS system. For every HL7 message sent, the CSB will receive an ACK message in return. This message serves two purposes:
+
+It confirms that the HL7 message was successfully received, and
+
+It provides the status of the message (whether it was processed successfully, triggered a warning, or encountered a fatal error).
+
+For HL7 messages submitted via a data feed, an individual ACK message will be sent back directly for each HL7 message received. This acknowledgment is returned over the same connection through which the message was sent. In the case of data file submissions, an ACK file will be generated for each individual HL7 message within the batch and sent back to the CSB via SFTP. For example, if there are 100 messages received in a single batch file, there be 100 separate ACK messages returned to the submitting CSB.
+
+In HL7 communication, the sender assumes that the message has not been successfully received or processed until an ACK message is returned. Therefore, it is important for CSBs to monitor the ACK messages to track the status of the messages they submit. Each ACK is built using information from the original HL7 message and follows the HL7 format.
+
+ACK Message Types
+
+There are three types of acknowledgment statuses:
+
+Accepted: The message was successfully received and processed.
+
+Warning: The message was received, but there is a non-fatal issue that requires attention. Note, multiple warnings may be included within the ACK response for all data elements evaluated within the message submitted.
+
+Fatal Error: The message was not processed due to a critical error and requires correction. Note, multiple errors may be included within the ACK response for all data elements evaluated within the message submitted.
+
+Naming Convention of File-Based ACK Messages:
+
+CSB’s will receive an individual message acknowledgement (ACK) file for each individual HL7 message received.  These HL7 ACK message files will be sent to CSB’s via SFTP.
+
+The naming convention for the HL7 ACK message files:
+
+Naming Convention:  3-digit CSB ID_Message Control ID_Date Timestamp.txt
+
+Date Timestamp format:  YYYYMMddHHmmss (e.g., 20240423114235)
+
+Example:  01A_1817457_20240423114235.txt
+
+Segments of the ACK Message
+
+Fields of the ACK Message
+
+Fields of the MSA Segment
+
+Fields of the ERR Segment
+
+The ERR segment is used to report errors, Warning Rules, and informational messages that occur during the processing of an HL7 message. It provides detailed information about the nature of the problem.
+
+Acknowledgement (ACK) Scenarios
+
+The following scenarios, below, illustrate when ACKs are submitted.
+
+Scenario 1 - Acknowledged Accepted (AA) Message – Processed
+
+The CSB receives the following AA acknowledgment from DBHDS, indicating the message was processed successfully:
+
+MSH|^~\&|CSBDX|DBHDS|CREDIBLE|01A|20090402091523||ACK^A01|00009972|P|2.8
+
+MSA|AA|00009972|This message was accepted and processed.
+
+MSA-1: AA – The message was accepted and processed.
+
+MSA-2: 00009972 – This refers to the original message control ID sent by the CSB.
+
+MSA-3: This message was accepted and processed - Text message provides additional information about the acknowledgement.
+
+Scenario 2 - Warning Message – Non-Fatal Error
+
+The CSB sends a message where some data is missing, but the error is non-fatal (e.g. Invalid data in the ZAA.18 - Arrests Prior 30 Days)
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A01|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|88A|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Issue: The Arrests Prior 30 Days value is “88A” which is an invalid value for this field. This triggers a Warning (Acknowledged Error - AE), but the message will still be processed. The CSB receives the following AE acknowledgment from DBHDS, with details in the ERR segment:
+
+MSH|^~\&|CSBDX|DBHDS|CREDIBLE|01A|20240212140822||ACK^A01|1817457|P|2.8
+
+MSA|AE|1817457|This message was accepted and processed with one or more non-fatal errors.
+
+ERR|ZAA^1^18^1^1^||103|W|Invalid Number of Arrests|||ZAA 1801 Number of Arrests value must be between 00 and 31 inclusive or 97A, 98A|1131
+
+MSA-1: AE – The message was received, but there was a non-fatal error.
+
+MSA-2: 1817457 – This refers to the original message control ID sent by the CSB.
+
+MSA-3: This message was accepted and processed with one or more non-fatal errors - Text message provides additional information about the acknowledgement.
+
+ERR-1: ZAA^1^18^1^1 – The error was found in the ZAA.18 segment.
+
+ERR-3: 103 – Table Value Not Found.
+
+ERR-4: W – Severity is "W" (Warning).
+
+ERR-5: Invalid Number of Arrests - Short explanation for correction.
+
+ERR-8: ZAA 1801 Number of Arrests value must be between 00 and 31 inclusive or 97A, 98A – Detailed explanation for correction.
+
+ERR-9: Inform Person Indicator Staff ID/Operator ID that needs to correct the error.
+
+Scenario 3 - Rejected Message – Missing Required Data
+
+The CSB sends an HL7 message that does not include the required data fields per the defined specifications.
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A01|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID|||||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Issue: The required patient ID in the PID-2 segment is missing. As a result, the message will be rejected, and the system will send an Acknowledged Rejected (AR) message back to the CSB. The message will not be processed, and it will appear on the error report. The CSB receives the following AR acknowledgment from DBHDS, with details in the ERR segment:
+
+MSH|^~\&|CSBDX|DBHDS|CREDIBLE|01A|20240212140822||ACK^A01|1817457|P|2.8
+
+MSA|AR|1817457|This message was rejected with one or more fatal errors.
+
+ERR|PID^1^2^1^1^||101|F|ConsumerID/Patient ID is missing|||PID 0201 - ConsumerID/Patient ID is required for all messages|1131
+
+ERR|PID^1^2^1^1^||103|F|Invalid Consumer ID|||PID 0202 Must be 10 or less alphanumeric characters|1131
+
+MSA-1: AR – The message was received but rejected.
+
+MSA-2: 1817457– This refers to the original message control ID sent by the CSB.
+
+MSA-3: This message was rejected with one or more fatal errors - Text message provides additional information about the acknowledgement.
+
+ERR-1: PID^1^2^1^1 – The error was found in the PID segment.
+
+ERR-3: 101 – HL7 error code for invalid data.
+
+ERR-4: F - Severity is "F" (Fatal).
+
+ERR-5: ConsumerID/Patient ID is missing - Short explanation for correction.
+
+ERR-8: PID 0201 - ConsumerID/Patient ID is required for all messages – Descriptive error message for user reference.
+
+ERR-9: Inform Person Indicator - Staff ID/Operator ID that needs to correct the error.
+
+Scenario 4 - Rejected Message – Missing multiple Required data
+
+The CSB sends an HL7 message that does not include multiple required data elements.
+
+The sample message below is missing the Consumer ID in PID.2.1 AND the Patient Name Last in PID 5.1:
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A03|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID|||||^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32|||10001|A|||01A|||IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Issue:  The required Consumer ID and Patient name last are missing.  The system will reject the message and will send an Acknowledged Rejected (AR) message back to the CSB. The message will not be processed, and it will appear on the error report. The CSB receives the following AR acknowledgment from DBHDS, with details of both required fields that were missing in separate and distinct ERR segments:
+
+MSH|^~\&|CSBDX|DBHDS|CREDIBLE|01A|20240212140822||ACK^A03|1817457|P|2.8
+
+MSA|AR|1817457|This message was rejected with one or more fatal errors.
+
+ERR|PID^1^2^1^1^||101|F|ConsumerID/Patient ID is missing|||PID 0201 - ConsumerID/Patient ID is required for all messages|1131
+
+ERR|PID^1^2^1^1^||103|F|Invalid Consumer ID|||PID 0202 Must be 10 or less alphanumeric characters|1131
+
+ERR|PID^1^5^1^1^||101|F|Patient Last Name is missing|||PID 0501 - Patient Last Name is required for all messages|1131
+
+When messages are submitted, the system will evaluate them according to the defined data quality rules.
+
+Appendix
+
+CCS3 Sunset Business Requirements
+
+The business requirements that define what data needs to be sent and the format the data needs to be sent in is defined in detail in the CCS3 Sunset Business Requirements documentation.  This document can be found here:
+
+CCS3 Sunset Business Requirements.docx
+
+CSB Data Business Rules
+
+Documentation of the data validation and business rules parameters can be found in the CSB Data Business Rules documentation located here:
+
+CSB Data Business Rules.xlsx
+
+Procedure Code Aggregation Table
+
+The Procedure Code Aggregation Table documentation can be found here:
+
+Procedure Code Aggregation Table_Sept 2023 Final Version.xlsx
+
+CSB Non-Standard Code
+
+The CSB Non-Standard Code Analysis documentation can be found here:
+
+This documentation will be provided by October 4, 2024.
+
+EHR to CSB Mapping
+
+ADT Message Examples
+
+Sample ADT^A01 message with required segments only:
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A01|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Sample ADT^A03 message
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A03|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32||||||||||
+
+IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Sample ADT^A05 message
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A05|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32||||||||||
+
+IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Sample ADT^A08 with required and optional segments and repeating PR1 segments):
+
+MSH|^~\&|CREDIBLE|01A|CSBDX|DBHDS|20240212140822||ADT^A08|1817457|P|2.8||||||||||
+
+EVN||20221103080001|||1131^Smith^Mary|20221103080001|01A|
+
+PID||57063|||DOE^JOHN||19820103|01A||02A|254 MYSTREET AVE^^RICHMOND ^VA^44123^^^^009||(216)123-4567^^^patient@email.com||||||987654321|||03A|||||01B||||||||||||
+
+PV1||O||||||||||||||||01B|105967|||||||||||||||||03A||||||||20221101|20221102||||||||
+
+DG1|1||F1029||20221103^20221203|A||||||||||||||
+
+PR1|1||99408^^CPT-4||20221103140833|||||||||||32|||10001|A|||01A|||
+
+PR1|2||90837^^CPT-4||20221103140833|||||||||||32|||10002|A|||01A|||
+
+PR1|3||90791^^CPT-4||20221103140833|||||||||||32|||10003|A|||01A|||
+
+IN1|1|124705454|00123||||||||||||02A|||||||||||||||||||||112233445566||||||||||||||
+
+ZAA|01B|96A|00C|03A|00A|02A|02A|02A|21|02A|01A|03A|23|02A|03A|01A|25|02|01B|04A|C|DAP|E|20240212|02A|01A|96A|01A|20240212|03|20240212|250.0|20240212|01|20240212|25|20240212|01|20240212|00A|20240212|02|20240212|01|20240212|02|20240212|1.0|20240212|01A|20240212|01|
+
+Message Templates
+
+Single ADT Message Template
+
+MSH|MSH.2.1|MSH.3.1|MSH.4.1|MSH.5.1|MSH.6.1|MSH.7.1||MSH.9.1^MSH.9.2|MSH.10.1| MSH.11.1|MSH.12.1||||||||||
+
+EVN||EVN.2.1|||EVN.5.1^EVN.5.2^EVN.5.3|EVN.6.1|EVN.7.1|
+
+PID||PID.2.1|||PID.5.1^PID.5.2||PID.7.1|PID.8.1||PID.10.1|PID.11.1^^PID.11.3^PID.11.4^PID.11.5^^^^PID.11.9||PID.13.1^^^PID.13.4||||||PID.19.1|||PID.22.1|||||PID.27.1||||||||||||
+
+PV1||PV1.2.1||||||||||||||||PV1.18.1|PV1.19.1|||||||||||||||||PV1.36.1||||||||PV1.44.1|PV1.45.1||||||||
+
+DG1|DG1.1.1||DG1.3.1||DG1.5.1^DG1.5.2|DG1.6.1||||||||||||||
+
+PR1|PR1.1.1||PR1.3.1^^PR1.3.3||PR1.5.1|||||||||||PR1.16.1|||PR1.19.1|PR1.20.1|||PR1.23.1|||
+
+IN1|IN1.1|IN1.2.1|IN1.3.1||||||||||||IN1.15.1|||||||||||||||||||||IN1.36.1||||||||||||||
+
+ZAA|ZAA.1|ZAA.2|ZAA.3|ZAA.4|ZAA.5|ZAA.6|ZAA.7|ZAA.8|ZAA.9|ZAA.10|ZAA.11|ZAA.12|ZAA.13|ZAA.14|ZAA.15|ZAA.16|ZAA.17|ZAA.18|ZAA.19|ZAA.20|ZAA.21|ZAA.22|ZAA.23|ZAA.24|ZAA.25|ZAA.26|ZAA.27|ZAA.28|ZAA.29|ZAA.30|ZAA.31|ZAA.32|ZAA.33|ZAA.34|ZAA.35|ZAA.36|ZAA.37|ZAA.38|ZAA.39|ZAA.40|ZAA.41|ZAA.42|ZAA.43|ZAA.44|ZAA.45|ZAA.46|ZAA.47|ZAA.48|ZAA.49|ZAA.50|ZAA.51|ZAA.52|
+
+Batch Message Template
+
+FHS|FHS.2.1| FHS.3.1|FHS.4.1|FHS.5.1|FHS.6.1|FHS.7.1||FHS.9.1|FHS.10.1|FHS.11.1|FHS.12.1|
+
+BHS|BHS.2.1|BHS.3.1|BHS.4.1|BHS.5.1|BHS.6.1|BHS.7.1||BHS.9.1|BHS.10.1|BHS.11.1|
+
+MSH|MSH.2.1|MSH.3.1|MSH.4.1|MSH.5.1|MSH.6.1|MSH.7.1||MSH.9.1^MSH.9.2|MSH.10.1| MSH.11.1|MSH.12.1||||||||||
+
+EVN||EVN.2.1|||EVN.5.1^EVN.5.2^EVN.5.3|EVN.6.1|EVN.7.1|
+
+PID||PID.2.1|||PID.5.1^PID.5.2||PID.7.1|PID.8.1||PID.10.1|PID.11.1^^PID.11.3^PID.11.4^PID.11.5^^^^PID.11.9||PID.13.1^^^PID.13.4||||||PID.19.1|||PID.22.1|||||PID.27.1||||||||||||
+
+PV1||PV1.2.1||||||||||||||||PV1.18.1|PV1.19.1|||||||||||||||||PV1.36.1||||||||PV1.44.1|PV1.45.1||||||||
+
+DG1|DG1.1.1||DG1.3.1||DG1.5.1^DG1.5.2|DG1.6.1||||||||||||||
+
+PR1|PR1.1.1||PR1.3.1^^PR1.3.3||PR1.5.1|||||||||||PR1.16.1|||PR1.19.1|PR1.20.1|||PR1.23.1|||
+
+IN1|IN1.1|IN1.2.1|IN1.3.1||||||||||||IN1.15.1|||||||||||||||||||||IN1.36.1||||||||||||||
+
+ZAA|ZAA.1|ZAA.2|ZAA.3|ZAA.4|ZAA.5|ZAA.6|ZAA.7|ZAA.8|ZAA.9|ZAA.10|ZAA.11|ZAA.12|ZAA.13|ZAA.14|ZAA.15|ZAA.16|ZAA.17|ZAA.18|ZAA.19|ZAA.20|ZAA.21|ZAA.22|ZAA.23|ZAA.24|ZAA.25|ZAA.26|ZAA.27|ZAA.28|ZAA.29|ZAA.30|ZAA.31|ZAA.32|ZAA.33|ZAA.34|ZAA.35|ZAA.36|ZAA.37|ZAA.38|ZAA.39|ZAA.40|ZAA.41|ZAA.42|ZAA.43|ZAA.44|ZAA.45|ZAA.46|ZAA.47|ZAA.48|ZAA.49|ZAA.50|ZAA.51|ZAA.52|
+
+MSH|MSH.2.1|MSH.3.1|MSH.4.1|MSH.5.1|MSH.6.1|MSH.7.1||MSH.9.1^MSH.9.2|MSH.10.1| MSH.11.1|MSH.12.1||||||||||
+
+EVN||EVN.2.1|||EVN.5.1^EVN.5.2^EVN.5.3|EVN.6.1|EVN.7.1|
+
+PID||PID.2.1|||PID.5.1^PID.5.2||PID.7.1|PID.8.1||PID.10.1|PID.11.1^^PID.11.3^PID.11.4^PID.11.5^^^^PID.11.9||PID.13.1^^^PID.13.4||||||PID.19.1|||PID.22.1|||||PID.27.1||||||||||||
+
+PV1||PV1.2.1||||||||||||||||PV1.18.1|PV1.19.1|||||||||||||||||PV1.36.1||||||||PV1.44.1|PV1.45.1||||||||
+
+DG1|DG1.1.1||DG1.3.1||DG1.5.1^DG1.5.2|DG1.6.1||||||||||||||
+
+PR1|PR1.1.1||PR1.3.1^^PR1.3.3||PR1.5.1|||||||||||PR1.16.1|||PR1.19.1|PR1.20.1|||PR1.23.1|||
+
+IN1|IN1.1|IN1.2.1|IN1.3.1||||||||||||IN1.15.1|||||||||||||||||||||IN1.36.1||||||||||||||
+
+ZAA|ZAA.1|ZAA.2|ZAA.3|ZAA.4|ZAA.5|ZAA.6|ZAA.7|ZAA.8|ZAA.9|ZAA.10|ZAA.11|ZAA.12|ZAA.13|ZAA.14|ZAA.15|ZAA.16|ZAA.17|ZAA.18|ZAA.19|ZAA.20|ZAA.21|ZAA.22|ZAA.23|ZAA.24|ZAA.25|ZAA.26|ZAA.27|ZAA.28|ZAA.29|ZAA.30|ZAA.31|ZAA.32|ZAA.33|ZAA.34|ZAA.35|ZAA.36|ZAA.37|ZAA.38|ZAA.39|ZAA.40|ZAA.41|ZAA.42|ZAA.43|ZAA.44|ZAA.45|ZAA.46|ZAA.47|ZAA.48|ZAA.49|ZAA.50|ZAA.51|ZAA.52|
+
+BTS|BTS.1|BTS.2.1|BTS.3.1
+
+FTS|FTS.1|FTS.2.1
+
+
+================================================================================
+TABLES FROM DOCUMENT
+================================================================================
+
+TABLE 1:
+Date | Version | Description | Author
+08/19/2024 | 0.1 | CSB/EHR Interface Design | Mark Stancil
+09/04/2024 | 0.2 | CSB/EHR Interface Design V2 | Mark Stancil
+09/11/2024 | 0.3 | Restructured document to incorporate feedback from DBHDS team review on 9/10/24. | Rahul Chander
+09/12/2024 | 0.4 | Revisions made to Section 4 Acknowledges and the data submissions processes in Section 3. | Rahul Chander
+09/13/2024 | 0.5 | Revisions to data field mappings including message requirements, segments, and fields following cross-team and document review. | Bryant Jenkins
+09/17/2024 | 0.6 | Corrections to the HL7 sample messages and incorporation of action items following cross-team document reviews on 9/13/24 to 9/17/24. | Mark Stancil
+10/17/2024 | 0.7 | Revised sample HL7 data so they do not trigger any fatal or warning errors.  Revised PR1.16 repeating field indicator to be a tilde (~). | Mark Stancil
+10/19/2024 | 0.8 | Reviewed and incorporated feedback from DBHDS deliverable reviewers. | Bryant Jenkins
+10/21/2024 | 0.9 | Incorporated feedback from deliverable reviews. | Bryant Jenkins
+10/30/2024 | 0.95 | Revised acknowledgement (ACK) scenarios and sample ACK messages. | Mark Stancil
+11/1/2024 | 1.0 | Removed comments and marked the version as approved by DBHDS. | Bryant Jenkins
+11/11/2024 | 1.1 | Added rejected message resolution to FAQ section | Nate Stephenson
+11/18/2024 | 1.2 | Corrected the definition of the Visit Number in the PV1 segment to be the unique number assigned to each patient visit. This is also known as the Enrollment ID for the episode of care. This is consistent with the other data elements provided on the PV1 segment that are in regard to the patient’s care from admission to discharge.
+Also added Preadmit as a valid option for the PV1.2.1 Patient Class field for use for use when sending ADT A05 Pre-Admit messages. | Bryant Jenkins
+11/26/24 | 1.3 | Incorporated the following changes from CSB design review and feedback:
+Added PR1.19.1 as an optional field to PR1 segment to capture the unique identifier for each service record in the EHR system.
+Moved the Service Location field from the PV1 segment to the PR1 segment to reflect this value is an attribute of the procedure record and may change throughout a patient’s enrollment.
+Clarified the purpose of the System Transaction Type field (ZAA.21) regarding when to send Add, Change, and Delete values.
+Added a new value for Discharge Status (PV1.36) to support correcting records entered in error.
+Added Procedure Action Code (PR1.20) to the PR1 segment to support correcting records entered in error.
+Added a new value for Insurance Plan Type (IN1.15) to support correcting records entered in error.
+Add a new value for Diagnosis Type (DG1.6) to support correcting records entered in error. | Bryant Jenkins
+12/12/2024 | 1.4 | Updated all sample segments and messages to reflect changes from 11/26/24 including relocation of PV1.3.1 to PR1.23.1, and addition of PR1.19.1 and PR1.20.1 fields. 
+Added Section 5.7 with message templates in response to CSB feedback.
+Corrected typo in field labels in sections 3.2.3 and 3.2.5. | Nate Stephenson
+12/20/2024 | 1.5 | Created section 3.1.2 to more easily call out the FAQ section for the data submission process.
+Added response to FAQ to clarify the key data elements used per message segment when processing A08 messages. | Bryant Jenkins
+02/25/2025 | 1.6 | Updated procedure segment to include PR1.6.1 for Service Modality | Kaitlyn Bryan
+03/21/2025 | 1.7 | Updated IN1.36 Medicaid Number to accept alphanumeric values | Kaitlyn Bryan
+ |  |  | 
+
+TABLE 2:
+ADT Message Type | How is it used? | When is it triggered?
+Admit/Visit Notification 
+ADT^A01 | An HL7 Admit message is used to communicate information related to a patient’s admission into a healthcare facility or treatment program.  An A01 event is intended to be used for “Admitted” patients only. | Admission is when an individual is admitted to treatment.  An A01 event is sent because of a patient undergoing the admission process. It signals the beginning of a patient’s stay in a healthcare facility or admission for treatment.
+Discharge/End Visit 
+ADT^A03 | An HL7 Discharge message signals the end of a patient’s treatment, stay in a healthcare facility, and/or a patient has been discharged from a special population program as defined in the CCS3 Sunset Business Requirements. | It signals that the patient’s status has changed to “discharged” and that a discharge date has been recorded. The patient is no longer in the facility or receiving treatment for the episode that commenced with the patient’s admission record.
+Pre-Admit a Patient
+ADT^A05 | An HL7 Pre-Admit message is sent when a patient undergoes the pre-admission process. During this process, episode-related data is collected in preparation for a patient's visit or stay in a healthcare facility. For example, a pre-admit may be performed prior to scheduled intake assessment for services to be rendered by the CSB. | This message is triggered to represent a pre-admit (or pre-registration) event, typically used when a patient’s admission or encounter details are registered in the system before the actual visit or service takes place. This event can also be used to pre-register a non-admitted patient.
+When using this message type, CSBs should provide all available patient information across all message segments upon first use of the patient’s pre-admission entry.
+Update Patient Information
+ADT^A08 | An HL7 Update is used to update data that is not updated by any other message type.  For example, an A08 message can be used to notify receiving systems of a change in a patient's address or name after the initial Admit/Visit Notification message has been received. This message type can be used to provide updates for patient information during the course of the patient’s treatment prior the patient’s discharge. Examples of patient information that may change throughout a patient’s treatment include patient demographics, diagnoses, and treatment procedures. | An HL7 Update message is triggered when there are updates to patient information during the course of the patient’s treatment between the admission and discharge events. 
+This message type allows more flexibility for CSBs to report updates to patient information that has changed after the patient’s admission record without resupplying the patient’s full information provided at the time of admission. Segments and fields within this message are designed to be optional for CSBs to support the exchange of new or updated information on a patient’s record to supplement or correct previous information provided on the A01 Admit/Visit Notification.
+
+TABLE 3:
+Segment | Segment Name | How is it used?
+MSH | Message | The MSH segment contains details about the message itself, such as the sender (CSB) and receiver (DBHDS), message type, and the date and time it was sent. This segment is used for identifying and tracking the communication of data between CSBs and DBHDS.
+EVN | Event | This segment provides context about the event that triggered the message including the time, the facility, and the operator. This helps categorize the type of service interaction (e.g., starting or ending services).
+PID | Patient Identification | The PID segment captures key demographic data about the individual receiving services, such as name, patient ID, and address.
+PV1 | Patient Visit | This segment provides details about the patient’s interaction with the service provider, including service location, attending provider, and service type. This is where information about service delivery is reported, such that each patient visit is tracked and linked to the correct service.
+DG1 | Diagnosis | This segment records diagnostic codes associated with the patient, such as those for mental health or substance use disorders.
+PR1 | Procedures | The PR1 segment contains information relative to various types of procedures that can be performed on a patient. The PR1 segment can be used to send procedure information, for example: Psychotherapy, Health and Behavior Assessment, Health and Behavior Intervention etc. The PR1 segment is used to send multiple procedures, for example, for medical records encoding or for billing systems.
+IN1 | Insurance | The IN1 segment provides details about the patient’s insurance coverage, which can impact billing and service access. CSBs use this segment to report insurance information in cases where services are billed through insurance providers.
+ZAA | Custom | In cases where CSBs need to transmit custom data that does not fit into the predefined HL7 segments and fields, a custom Z-segment is utilized. This allows for flexibility in sending unique data elements to DBHDS.
+
+TABLE 4:
+Segment | Name | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Repeatable
+Segment | Name | A01 | A03 | A05 | A08 | Repeatable
+MSH | Message | R | R | R | R | No
+EVN | Event | R | R | R | R | No
+PID | Patient Identification | R | R | R | R | No
+PV1 | Patient Visit | R | R | R | R | No
+DG1 | Diagnosis | O | O | O | O | Yes
+PR1 | Procedures | O | O | O | O | Yes
+IN1 | Insurance | O | O | O | O | Yes
+ZAA | Custom | R | R | O | O | No
+
+TABLE 5:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+ | MSH.1 | Field Separator | A designated character used to separate values between field in the segment. This is a reserved character that cannot be present in the values of the message content. | VarChar | R | R | R | R | |
+ | MSH.2.1 | Encoding Character | These characters are used to define how data is separated in an HL7 message. | VarChar | R | R | R | R | ^~\&
+EHR Name | MSH.3.1 | Sending Application | The name of the EHR provider that generated the HL7 message. | VarChar | R | R | R | R | Applicable values are:
+Cerner
+Harris
+Netsmart
+Credible
+Welligent
+Streamline
+Agency Code (Provider) | MSH.4.1 | Sending Facility/Agency Code | The identifier of the CSB sending the HL7 message to DBHDS. | CCS3 Sunset Business Requirements: 
+lkpAgency | R | R | R | R | 01A
+CSBDX | MSH.5.1 | Receiving Application | A static identifier of the DBHDS HL7 data exchange. | VarChar | R | R | R | R | CSBDX
+DBHDS | MSH.6.1 | Receiving Facility | A static identifier for DBHDS. | VarChar | R | R | R | R | DBHDS
+ | MSH.7.1 | Message Date Time (yyyymmddhhmmss) | The timestamp capturing the date and time the file was created. | DateTime
+YYYYMMDDhhmmss | R | R | R | R | 20240212140822
+ | MSH.9.1 – 9.2 | Message Type | This segment contains the message type, trigger event, and message structure ID. | VarChar | R | R | R | R | Examples for supported messages are below: 
+ADT^A01
+ADT^A03
+ADT^A05
+ADT^A08
+ | MSH.10.1 | Message Control Id | A unique identifier for the HL7 message generated by the preparer CSB or EHR. | VarChar | R | R | R | R | 1817457
+ | MSH.11.1 | Processing ID | Specifies whether the message is for debugging (D), production (P), or training (T). The default value is P. | VarChar | R | R | R | R | P
+ | MSH.12.1 | Version ID | This segment is used to specify the version of HL7 used in the message. | VarChar | R | R | R | R | 2.8
+
+TABLE 6:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+ | EVN.2.1 | Recorded Data/Time | The date/time when the transaction was entered. | DateTime
+YYYYMMDDhhmmss | R | R | R | R | 20221103080001
+Staff ID | EVN.5.1 | Operator ID | The CSB local staff identification number responsible for triggering the event. This is the identifier of the CSB staff that would be contacted to resolve message failures. | VarChar | R | R | R | R | Example Employee ID from an CSB platform: 
+1131
+Staff Name Last | EVN.5.2 | Family Name | This is the CSB local staff last name. | VarChar | O | O | O | O | Smith
+Staff Name First | EVN.5.3 | Given Name | This is the CSB local staff first name. | VarChar | O | O | O | O | Mary
+ | EVN.6.1 | Event Occurred | The date/time that the event occurred. | DateTime
+YYYYMMDDhhmmss | R | R | R | R | 20221103080001
+CSB ID | EVN.7.1 | Event Facility | The identifier of the CSB sending the HL7 message to DBHDS.
+Refer to the EHR to CSB mappings in the Appendix 5.5. | VarChar | R | R | R | R | 01A
+
+TABLE 7:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+Consumer ID | PID.2.1 | Patient ID/Consumer ID (External ID), which is the patient identifier used by outside institutions | Identifier assigned by the CSB to an individual who is or will be receiving services. | VarChar | R | R | R | R | 57063
+Last Name | PID.5.1 | Patient Name Last | The last name of the individual receiving services. | VarChar | R | R | R | R | DOE
+First Name | PID.5.2 | Patient Name First | The first name of the individual receiving services. | VarChar | R | R | R | R | JOHN
+Date of Birth | PID.7.1 | DOB | The date of birth of the individual receiving services. | DATE
+yyyymmdd | O | O | O | O | 19820103
+Gender Code | PID.8.1 | Gender | The gender of the individual receiving services as identified on their birth certificate. | CCS3 Sunset Business Requirements: 
+lkpGenderCode | R | R | O | O | (01A, 02A, 03A)
+Race Code | PID.10.1 | Race | The race of the individual receiving services as identified by the individual. | CCS3 Sunset Business Requirements: 
+lkpRace | R | R | O | O | (01A, 02A, 13A)
+Address | PID.11.1 | Street Address | This is the Street Address where the individual receiving services lives. | VarChar | O | O | O | O | 254 MYSTREET AVE
+City | PID.11.3 | City | This is the City where the individual receiving services lives. | VarChar | O | O | O | O | RICHMOND
+State | PID.11.4 | State | This is the State where the individual receiving services lives. | CCS3 Sunset Business Requirements: 
+lkpState | O | O | O | O | VA
+ZIP Code | PID.11.5 | ZIP Code | This is the ZIP Code where the individual receiving services lives. | VarChar | O | O | O | O | 44123
+FIPS | PID.11.9 | County/Parish Code | This is the County/Parish Code where the individual receiving services lives. | CCS3 Sunset Business Requirements: 
+lkpFIPS | O | O | O | O | Must be a three-digit FIP code for Virginia:
+009 - Amherst County
+Phone Number | PID.13.1 | Phone Number / Home | This is the phone number of the individual receiving services. | VarChar | O | O | O | O | (216)123-4567
+Email Address | PID.13.4 | Email Address | This is the Email Address of the individual receiving services. | VarChar | O | O | O | O | patient@email.com
+Social Security Number | PID.19.1 | SSN# | This is the Social Security Number of the individual receiving services. | Integer | O | O | O | O | 987654321
+Hispanic Origin Code | PID.22.1 | Ethnicity Group/Code (Hispanic) | This is the Code indicating the individual’s Hispanic origin. | CCS3 Sunset Business Requirements:
+lkpHispanic | R | R | O | O | (01A, 02A, 03A)
+Military Status | PID.27.1 | Military/Veteran Status | Code indicating the current status of an individual who is serving or has served in a U.S. military branch or who is a dependent family member. | CCS3 Sunset Business Requirements:
+lkpMilitaryStatus | R | R | O | O | (01A, 01B, 02A)
+
+TABLE 8:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+ | PV1.2.1 | Patient Class | This field is used by systems to categorize patients by site. This field is required by HL7 standards. | VarChar | R | R | R | R | Applicable values:
+E - Emergency
+O – Outpatient
+I – Inpatient
+P – Preadmit
+N – Not Applicable
+Referral Source Code | PV1.18 | Patient Type Field | A code indicating person, agency, or organization that referred individual. | CCS3 Sunset Business Requirements:
+lkpReferral | R | R | R | R | (01A, 01B, 02A)
+ | PV1.19 | Visit Number | This field contains the unique number assigned to each patient visit. This is also known as the Enrollment ID for the episode of care. | VarChar | R | R | R | R | 105967
+Discharge Status | PV1.36 | Discharge Disposition | Code indicating treatment status of an individual at the end of the type of care, that is at discharge from a program area.
+Use Discharge Status value of 99A to indicate the patient’s admission record was entered in error. | CCS3 Sunset Business Requirements:
+lkpDischargeStatus | O | R | O | O | (01A, 02A, 03A)
+Admission Date | PV1.44 | Admit Date | The Date that the person receiving services was admitted. | Date
+YYYYMMDD | R | R | R | R | 20221103
+Discharge Date | PV1.45 | Discharge Date | This field contains the discharge date. | Date
+YYYYMMDD | O | R | O | O | 20221104
+
+TABLE 9:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+ | DG1.1 | Set ID (Value) | This field contains the number that identifies this transaction. | VarChar | R | R | R | R | 1
+Reported Diagnosis Code | DG1.3 | Diagnosis Code | This is the current ICD-10 diagnosis of the individual.
+https://www.cms.gov/medicare/coordination-benefits-recovery/overview/icd-code-lists | VarChar | R | R | R | R | F1029
+DX Date Start | DG1.5.1 | Diagnosis Start Date | This field contains the date that the diagnosis started. | Date
+YYYYMMDD | R | R | R | R | Example of a date:
+20221103
+DX Date End | DG1.5.2 | Diagnosis Date End | This field contains the date that the diagnosis ended. | Date
+YYYYMMDD | O | O | O | O | Example of a date:
+20221203
+ | DG1.6 | Diagnosis Type | This field contains a code that identifies the type of diagnosis being sent. Default to Admitting (A) if not otherwise known.
+Use D in this field to indicate a patient diagnosis code previously received for the specified date range was entered in error. | VarChar | R | R | R | R | Valid single-digit values are the following:
+A – Admitting
+F – Final
+W – Working
+D – Diagnosis Entered in Error
+
+TABLE 10:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+ | PR1.1 | Set ID (Value) | This field contains the number that identifies this transaction. | VarChar | R | R | R | R | 1
+Service Codes | PR1.3.1 | Procedure Code | Identifies local inpatient, outpatient, case management, day support, employment, or residential core service categories or subcategories.
+Should be an industry standard - CPT or HCPCS code where applicable. | VarChar | R | R | R | R | 99408
+ | PR1.3.3 | Name Of Coding System | This field will be used to indicate the code base used in the value with PR1.3 as either a CPT code, HCPCS, or a non-standard based on the table of non-standard codes referenced in Appendix 5.4. | VarChar | R | R | R | R | Expected values for this field are:
+CPT-4
+HCPCS
+NSC – Non Standard Codes
+Service Date | PR1.5 | Procedure Date/Time | This field contains the date/time that the procedure was performed. | DateTime
+YYYYMMDDhhmmss | R | R | R | R | 20221103140833
+Service Modality | PR1.6.1 | Service Modality | This field contains the method that the service was provided. | CCS3 Sunset Business Requirements:
+lkpServiceMod | O | O | O | O | Expected values for this field are:
+F2
+NF
+GT
+Modifiers | PR1.16 | Procedure Code Modifier | This field contains the procedure code modifier to the procedure code reported in field PR1.3.1, when applicable. Procedure code modifiers are defined by regulatory agencies such as CMS and the AMA. Multiple modifiers may be reported.
+This field may also be used for the service modality if unable to provide in PR1.6.1.
+This is a repeatable field. Up to three distinct modifiers may be provided in this field. | CCS3 Sunset Business Requirements:
+lkpModifiers | O | O | O | O | Example: 32
+Example of multiple modifiers provided:
+HQ~HH~GT
+ | PR1.19.1 | Procedure Identifier | Unique identifier of the procedure record captured in field PR1.3.1. | VarChar | O | O | O | O | 10001
+ | PR1.20 | Procedure Action Code | This field defines the action to be taken for reporting on this procedure in the EDW. By default, the EDW assumes the procedure reported on the ADT message should be added to the patient’s record. Use the Delete (D) value to indicate a procedure previously recorded for the patient was entered in error. | VarChar | O | O | O | O | A – Add/Insert
+D – Delete
+U – Update
+X – No Change
+Service Location | PR1.23.1 | Point of Care | The location at which the service was received by or provided to an individual. | CCS3 Sunset Business Requirements:
+lkpServiceLocation | O | O | O | O | 01A
+
+TABLE 11:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+ | IN1.1 | Set ID (Value) | Assign a unique sequence number to each instance of the IN1 segment within the message. | VarChar | R | R | R | R | 1
+ | IN1.2 | Insurance Plan ID | The identifier for the insurance plan under which the patient is covered. | VarChar | R | R | R | R | 124705454
+ | IN1.3 | Insurance Company ID | The unique identifier assigned to the insurance company providing coverage for the patient. | VarChar | R | R | R | R | 00123
+Insurance Type | IN1.15 | Insurance Plan Type | A coded value representing the type of insurance plan covering the patient.
+Use InsuranceType value of 99A to indicate the patient’s insurance record previously reported was entered in error. | CCS3 Sunset Business Requirements:
+lkpInsuranceType | O | O | O | O | (01A, 02A, 03A)
+Medicaid Number | IN1.36 | Policy Number | The unique identifier assigned to the insurance policy covering the patient. | VarChar | O | O | O | O | 112233445566
+
+TABLE 12:
+CSB Field | Field # | Field Name | Description | Format | Required (R/O) | Required (R/O) | Required (R/O) | Required (R/O) | Sample Value
+CSB Field | Field # | Field Name | Description | Format | A01 | A03 | A05 | A08 | Sample Value
+Type of Residence | ZAA.1 | Type of Residence | A coded value indicating the type of residence or living arrangement of the patient. | CCS3 Sunset Business Requirements:
+lkpTypeOfResidence | R | R | O | O | (01A, 01B, 02A)
+School Attendance Status | ZAA.2 | School Attendance Status | A coded value indicating the current school attendance status of the patient. | CCS3 Sunset Business Requirements:
+lkpSchoolAttendance | R | R | O | O | (01A, 02A, 96A)
+Education Level Code | ZAA.3 | Education Level | A coded value indicating the highest level of education attained by the patient. | CCS3 Sunset Business Requirements:
+lkpEducation | R | R | O | O | (00A, 00B, 00C)
+Employment Status Code | ZAA.4 | Employment Status | A coded value indicating the employment status of the patient. | CCS3 Sunset Business Requirements:
+lkpEmployment | R | R | O | O | (01A, 02A, 03A)
+Number of Prior Episodes | ZAA.5 | Number of Prior Episodes | Represent a value indicating the number of previous episodes or instances of a particular condition or treatment that the patient has experienced. | CCS3 Sunset Business Requirements:
+lkpPriorEpisodes | R | R | O | O | (00A, 01A, 02A)
+Type of Drug Code: Primary | ZAA.6 | Type of Drug: Primary | A coded value indicating the specific type of primary substance or drug that the patient uses. | CCS3 Sunset Business Requirements:
+lkpTypeOfDrug | R | R | O | O | (01A, 02A, 03A)
+Method of use code/usual route of admin: Primary | ZAA.7 | Method of use/ usual route of admin: Primary | A coded value indicating the usual method or route by which the patient administers or uses their primary substance. | CCS3 Sunset Business Requirements:
+lkpMethodOfUse | R | R | O | O | (01A, 02A, 03A)
+Frequency of Use Code: Primary | ZAA.8 | Frequency of Use: Primary | A coded value indicating the frequency with which the patient uses their primary substance. | CCS3 Sunset Business Requirements:
+lkpFrequencyOfUse | R | R | O | O | (01A, 02A, 03A)
+Age at First Use Code: Primary | ZAA.9 | Age at First Use: Primary | A coded value indicating the age at which the patient first used their primary substance. | Value must be between 0 through 98.
+Use 96A for Not Applicable
+
+Use 98A for Not Collected (not asked) | R | R | O | O | 21
+Type of Drug Code: Secondary | ZAA.10 | Type of Drug: Secondary | A coded value indicating the specific type of secondary substance or drug that the patient uses. | CCS3 Sunset Business Requirements:
+lkpTypeOfDrug | R | R | O | O | (01A, 02A, 03A)
+Method of use code/usual route of admin: Secondary | ZAA.11 | Method of use/ usual route of admin: Secondary | A coded value indicating the usual method or route by which the patient administers or uses a secondary substance. | CCS3 Sunset Business Requirements:
+lkpMethodOfUse | R | R | O | O | (01A, 02A, 03A)
+Frequency of Use Code: Secondary | ZAA.12 | Frequency of Use: Secondary | A coded value indicating how often the patient uses a secondary substance or engages in a secondary behavior. | CCS3 Sunset Business Requirements:
+lkpFrequencyOfUse | R | R | O | O | (01A, 02A, 03A)
+Age at First Use Code: Secondary | ZAA.13 | Age at First Use: Secondary | A coded value indicating the age at which a patient used a secondary substance or engage in a secondary behavior. | Value must be between 00 through 98.
+Use 96A for Not Applicable
+
+Use 98A for Not Collected (not asked) | R | R | O | O | 23
+Type of Drug Code: Tertiary | ZAA.14 | Type of Drug: Tertiary | A coded value indicating the specific type of tertiary substance or drug that the patient uses. | CCS3 Sunset Business Requirements:
+lkpTypeOfDrug | R | R | O | O | (01A, 02A, 03A)
+Method of use code/usual route of admin: Tertiary | ZAA.15 | Method of use/ usual route of admin: Tertiary | A coded value representing the usual method or route by which a patient administers or uses a tertiary substance. | CCS3 Sunset Business Requirements:
+lkpMethodOfUse | R | R | O | O | (01A, 02A, 03A)
+Frequency of Use Code: Tertiary | ZAA.16 | Frequency of Use: Tertiary | A coded value indicating how often the patient uses a tertiary substance or engages in a tertiary behavior. | CCS3 Sunset Business Requirements:
+lkpFrequencyOfUse | R | R | O | O | (01A, 02A, 03A)
+Age at First Use Code: Tertiary | ZAA.17 | Age at First Use: Tertiary | A coded value indicating the age at which the patient first used a tertiary substance or engaged in a tertiary behavior. | Varchar
+Value must be between 00 through 98.
+Use 96A for Not Applicable
+
+Use 98A for Not Collected (not asked) | R | R | O | O | 25
+Arrests Prior 30 Days | ZAA.18 | Arrests Prior 30 Days | The number of arrests a patient had in the 30 days before their admission. | VarChar
+Value must be between 00 through 31.
+Use 97A for Unknown (Asked but not answered)
+Use 98A for Not Collected (not asked) | R | R | O | O | 02
+Social Connectedness in the Past 30 Days | ZAA.19 | Social Connectedness in the Past 30 Days | An indicator or measure of the client's social interactions and engagement over the past 30 days. | CCS3 Sunset Business Requirements:
+lkpSocialConnectedness | R | R | O | O | (01A, 01B, 02A)
+SMI SED At Risk | ZAA.20 | SMI SED At Risk | An indicator or code that identifies whether a patient is considered at risk for Serious Mental Illness (SMI) or Severe Emotional Disturbance (SED). | CCS3 Sunset Business Requirements:
+lkpSMISED | R | R | O | O | (01A, 02A, 03A)
+System Transaction Type | ZAA.21 | System Transaction Type | The specific type of transaction or operation being performed by the system.
+The 3 valid values for this field are:
+A- Add
+C- Change
+D- Delete
+Use Add (A) for normal Pre-Admit (A05) and Admit (A01) transactions; use Change (C) for normal Update (A08) and Discharge (A03) transactions, and use Delete (D) to indicate a prior transaction reported to the EDW was entered in error. Usage of a Delete (D) code in this field should conform to the PV1.36 Discharge Status value of “Admission Entered in Error”. | VarChar | R | R | O | O | (A, C, D)
+Client Transaction Type | ZAA.22 | Client Transaction Type | The specific type of transaction or interaction being recorded for the client. | CCS3 Sunset Business Requirements:
+lkpClientTranType | R | R | O | O | (MOT, DAP, MHI)
+Discharge Update Client Transaction Type | ZAA.23 | Discharge Update Client Transaction Type | The specific type of transaction or update being made related to the patient's discharge. | CCS3 Sunset Business Requirements:
+lkpDischargeClientTranType | O | R | O | O | (D, E, U)
+First Available Appointment | ZAA.24 | First Available Appointment | This is the first date an appointment is available for a patient’s admission into the program. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Female with Dependent Children Status | ZAA.25 | Female with Dependents | A field used to indicate the female is living with dependents. This field would be reported as Not Applicable if the patient is not of female gender. Applicable values are defined by the CCS3 Sunset Business Requirements. | CCS3 Sunset Business Requirements:
+lkpYESNO | R | R | O | O | Applicable values include:
+01A – Yes
+02A - No
+Independent Living Status | ZAA.26 | Independent Living Status | A field used to indicate the patient’s independent living status. Applicable values are defined by the CCS3 Sunset Business Requirements. | CCS3 Sunset Business Requirements:
+lkpYESNO | R | R | O | O | Applicable values include:
+01A – Yes
+02A - No
+Pregnant Status | ZAA.27 | Pregnant Status | Code indicating if the individual is a female who is pregnant. | CCS3 Business Requirements:
+lkpYESNO | R | R | O | O | Applicable values include:
+01A – Yes
+02A - No
+Gender Identity | ZAA.28 | Gender Identity | This is the identification of consumer gender identity. | CCS3 Business Requirements:
+lkpGenderIdentity | R | R | O | O | Applicable values include:
+01A – Female
+Columbia Suicide Severity Rating Scale Assessment Date | ZAA.29 | Columbia Suicide Severity Rating Scale Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Columbia Suicide Severity Rating Scale Assessment Value | ZAA.30 | Columbia Suicide Severity Rating Scale Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+03 Low
+04 Medium
+05 High
+Body Mass Index (BMI) Assessment Date | ZAA.31 | Body Mass Index (BMI) Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Body Mass Index (BMI) Assessment Value | ZAA.32 | Body Mass Index (BMI) Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+000.0-252.0 – BMI Assessment Score - the five - character numeric BMI score including the decimal point
+BMI Follow Up Documented Assessment Date | ZAA.33 | BMI Follow Up Documented Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+BMI Follow Up Documented Assessment Value | ZAA.34 | BMI Follow Up Documented Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+01   Yes
+02    No
+Patient Health Questionnaire – 9 (PHQ-9) - optional Assessment Date | ZAA.35 | Patient Health Questionnaire – 9 (PHQ-9) - optional Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Patient Health Questionnaire – 9 (PHQ-9) - optional Assessment Value | ZAA.36 | Patient Health Questionnaire – 9 (PHQ-9) - optional Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+00 – 27 PHQ-9 Score - the two-character numeric PHQ-9 score - optional
+Same Day Access (SDA) Assessment Date | ZAA.37 | Same Day Access (SDA) Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Same Day Access (SDA) Assessment Value | ZAA.38 | Same Day Access (SDA) Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+01 Yes, Assessment determined the individual needed services
+02 No, Assessment determined the individual does not need service
+First Available Appointment Offered Assessment Date | ZAA.39 | First Available Appointment Offered Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+First Available Appointment Offered Assessment Value | ZAA.40 | First Available Appointment Offered Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+If Assessment Action First Available Appointment Offered, Assessment Value must be one of the below:
+Reference CCS3 Sunset Business Requirements
+Primary Care Screening Assessment Date | ZAA.41 | Primary Care Screening Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Primary Care Screening Assessment Value | ZAA.42 | Primary Care Screening Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+02 No
+03 Yes, screening values not within normal
+04 Yes, screening values within normal
+05 No, legal guardian or individual refused
+Anti-psychotic medications prescribed by CSB practitioner (for age 3 and up) Assessment Date | ZAA.43 | Anti-psychotic medications prescribed by CSB practitioner (for age 3 and up) Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Anti-psychotic medications prescribed by CSB practitioner (for age 3 and up) Assessment Value | ZAA.44 | Anti-psychotic medications prescribed by CSB practitioner (for age 3 and up) Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+01 Yes
+02 No
+Metabolic Syndrome Screening – Annual– Glucose,- hemoglobin- lipid profiles Assessment Date | ZAA.45 | Metabolic Syndrome Screening – Annual– Glucose,- hemoglobin- lipid profiles Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Metabolic Syndrome Screening – Annual– Glucose,- hemoglobin- lipid profiles Assessment Value | ZAA.46 | Metabolic Syndrome Screening – Annual– Glucose,- hemoglobin- lipid profiles Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+02 No
+03 Yes, screening values not within normal ranges
+04 Yes, screening values within normal ranges.
+05 No, individual/legal guardian refused
+06 Yes, referred for screening, results pending
+DLA -20 New Composite Score Assessment Date | ZAA.47 | DLA -20 New Composite Score Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+DLA -20 New Composite Score Assessment Value | ZAA.48 | DLA -20 New Composite Score Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+1.0-7.0
+Referral Destination Assessment Date | ZAA.49 | Referral Destination Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Referral Destination Assessment Value | ZAA.50 | Referral Destination Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Use value from Data Element lkpReferralDestination (see Specifications) | O | O | O | O | Applicable values include:
+01A, 02A, 03A
+Tuberculosis (300 program area only) Assessment Date | ZAA.51 | Tuberculosis (300 program area only) Assessment Date | Represent the date on which the assessment was performed. | Date
+YYYYMMDD | O | O | O | O | 20240212
+Tuberculosis (300 program area only) Assessment Value | ZAA.52 | Tuberculosis (300 program area only) Assessment Value | Result or score form a specific assessment conducted on a patient. The applicable values for each type of assessment are described in the Business Rules for Assessment Action section of the CCS3 Sunset Business Requirements document. | CCS3 Sunset Business Requirements:
+Assessment Value List | O | O | O | O | Applicable values include:
+01 Screening completed/referred to public
+health dept. (use
+lkpReferralDestination; Mark Referral Destination 13 as 22)
+02 Screening completed/not referred
+
+TABLE 13:
+FHS Field | Field Name | Description | Required | Sample Value
+FHS.1 | File Field Separator | A designated character used to separate values between field in the segment. This is a reserved character that cannot be present in the values of the message content. | Required | |
+This character is known as “pipe”.
+FHS.2.1 | File Encoding Character | These characters are used to define how data is separated in an HL7 message. | Required | ^~\&
+FHS.3.1 | File Sending Application | The name of the EHR provider that generated the HL7 message. | Required | Applicable values are:
+Cerner
+Harris
+Netsmart
+Credible
+Welligent
+Streamline
+FHS.4.1 | File Sending Facility/Agency Code (CSB) | The identifier of the CSB sending the HL7 message to DBHDS. | Required | 67A
+Refer to Appendix 5.5 EHR to CSB Mapping
+FHS.5.1 | File Receiving Application | A static identifier of the DBHDS HL7 data exchange. | Required | DBHDSDX
+FHS.6.1 | File Receiving Facility (DBHDS) | A static identifier for DBHDS. | Required | DBHDS
+FHS.7.1 | File Creation Date Time (yyyymmddhhmmss) | The timestamp capturing the date and time the file was created. | Required | 20090402091523
+FSH.9.1 | File Name/ID | The naming convention used to title batch HL7 files sent to DBHDS for processing. | Required | 67A_20240423114235_batch.txt
+Refer to Section BATCH HL7 FILENAME CONVENTION.
+FSH.10.1 | File Header Comment | An optional comments field used to describe content of the batch file. This field may be used at the discretion of each CSB. | Optional | DailyHL7MessageQueue
+FSH.11.1 | File Control ID | A unique identifier for the file generated by the preparer CSB or EHR. | Required | 00009972
+FSH.12.1 | Reference File Control ID | An optional identifier used to indicate the submitted file is in reference to a previously submitted file by the CSB or EHR preparer. | Optional | 00009971
+
+TABLE 14:
+BHS Field | Field Name | Description | Required | Sample Value
+BHS.1 | Batch Field Separator | A designated character used to separate values between field in the segment. This is a reserved character that cannot be present in the values of the message content. | Required | |
+BHS.2.1 | Batch Encoding Character | These characters are used to define how data is separated in an HL7 message. | Required | ^~\&
+BHS.3.1 | Batch Sending Application (vendor) | The name of the EHR provider that generated the HL7 message. | Required | Applicable values are:
+Cerner
+Harris
+Netsmart
+Credible
+Welligent
+Streamline
+BHS.4.1 | Batch Sending Facility/Agency Code (CSB) | The identifier of the CSB sending the HL7 message to DBHDS. | Required | 67A
+Refer to Appendix 5.5 EHR to CSB Mapping
+BHS.5.1 | Batch Receiving Application (VITA) | A static identifier of the DBHDS HL7 data exchange. | Required | DBHDSDX
+BHS.6.1 | Batch Receiving Facility (DBHDS) | A static identifier for DBHDS. | Required | DBHDS
+BHS.7.1 | Batch Creation Date Time (yyyymmddhhmmss) | The timestamp capturing the date and time the file was created. | Required | 20090402091523
+BHS.9.1 | Batch Name/ID/Type | The naming convention used to title batch HL7 files sent to DBHDS for processing. | Required | 67A_20240423114235_batch
+BHS.10.1 | Batch Comment | An optional comments field used to describe content of the batch file. This field may be used at the discretion of each CSB. | Optional | DailyHL7MessageQueue
+BHS.11.1 | Batch Control ID | A unique identifier for the batch generated by the preparer CSB or EHR. | Required | 00004456
+
+TABLE 15:
+BTS Field | Field Name | Description | Required | Sample Value
+BTS.1 | Batch Message Count | The number of individual HL7 messages contained within the batch. | Required | 3
+BTS.2.1 | Batch Comment | An optional comments field used to describe content of the batch. This field may be used at the discretion of each CSB. | Optional | DailyHL7MessageQueue
+BTS.3.1 | Batch Totals | The number of individual HL7 messages contained within all batches within the file. Multiple batches of HL7 messages can be delivered within a single file. | Optional | 3
+
+TABLE 16:
+FTS Field | Field Name | Description | Required | Sample Value
+FTS.1 | File Batch Count | The number of batches contained with the file. Multiple batches of HL7 messages can be delivered within a single file. | Required | 1
+FTS.2.1 | File Trailer Comment | An optional comments field used to describe content of the file. This field may be used at the discretion of each CSB. | Optional | DailyHL7MessageQueue
+
+TABLE 17:
+Message Type | Description | Contains Errors
+Acknowledged Accepted (AA) | A message that contains the required data in the required format will receive an “AA” – Acknowledged and Accepted HL7 acknowledgement from the receiving system.  The message has been processed. All AA ACK’s contain an MSH and an MSA segment. | Never
+Acknowledged Error (AE) | If a message is sent that has non-fatal data issues an “AE” – Acknowledged Errors will be returned to the sending CSB/EHR system. This means that the message was received and processed by the receiving system but there were non-fatal errors in the data. | Contains Warnings Only
+Acknowledged Reject (AR) | If a message is sent that has missing or malformed/invalid data an “AR” – Acknowledged Rejected ACK will be returned to the sending CSB/EHR system. This means that the message was received by the receiving system, but the message has not been processed due to errors. The data associated with the HL7 message that received the AR ACK will need to be corrected and resent. | Contains Fatal Errors and May Also Contain Warnings
+
+TABLE 18:
+Segment | Name | Description | Required | Repeats
+MSH | Message Header | Contains information about the message such as the sender, receiver, date/time of the message, and message type. | Required | No
+MSA | Message Acknowledgement | Segment that confirms the receipt of a message and processing status. | Required | No
+ERR | Error | Segment used to specify errors identified in the structure or content within a message. | Conditional | Yes
+
+TABLE 19:
+MSH Field | Field Name | Description | Sample Value
+MSH.1 | Field Separator | A designated character used to separate values between field in the segment. This is a reserved character that cannot be present in the values of the message content. | |
+MSH.2.1 | Encoding Character | These characters are used to define how data is separated in an HL7 message. | ^~\&
+MSH.3.1 | Sending Application | A static identifier of the DBHDS HL7 data exchange. | CSBDX
+MSH.4.1 | Sending Facility/Agency Code | A static identifier for DBHDS. | DBHDS
+MSH.5.1 | Receiving Application | The name of the EHR provider that generated the HL7 message.  The EHR that DBHDS is sending the HL7 ACK message back to. | Applicable values are:
+Cerner
+Harris
+Netsmart
+Credible
+Welligent
+Streamline
+MSH.6.1 | Receiving Facility | The identifier of the CSB that DBHDS is sending the HL7 ACK message to. | 01A
+MSH.7.1 | Message Date Time (yyyymmddhhmmss) | The timestamp capturing the date and time the file was created. | 20090402091523
+MSH.9.1 – 9.2 | Message Type | This segment contains the message type, trigger event, and message structure ID. | ACK^A01
+MSH.10.1 | Message Control ID | A unique identifier for the HL7 message generated by the preparer CSB or EHR. | 00009972
+MSH.11.1 | Processing ID | Specifies whether the message is for debugging (D), production (P), or training (T). The default value is P. | P
+MSH.12.1 | Version ID | This segment and is used to specify the version of HL7 used in the message | 2.8
+
+TABLE 20:
+MSA Field | Field Name | Description | Sample Value
+MSA.1.1 | Acknowledgment Code | This field contains one of 3 acknowledgment codes:  AR-Acknowledged Rejected, AE-Acknowledged Error, or AA-Acknowledged Accepted | AR, AE, or AA
+MSA.2.1 | Message Control ID | References the unique control ID of the original message being sent by the CSB EHR. | 00009972
+MSA.3.1 | Text Message | A textual message that provides additional information about the acknowledgment. | Provides additional information about the acknowledgment status.
+
+TABLE 21:
+ERR Field | Field Name | Description | Sample Value
+ERR.1.1 | Segment ID | The segment in which the error was found. | PID
+ERR.1.2 | Segment Sequence | The sequence of the segment within the message. | 1
+ERR.1.3 | Field Position | The field position within the segment. | 8
+ERR.1.4 | Field Repetition | The field position within the segment. | 1
+ERR.1.5 | Component Number | The component number within the field. | 1
+ERR.1.6 | Sub-Component Number | The sub-component number within the component. | 
+ERR.3.1 | HL7 Error Code | A coded value representing the type of error.  
+HL7 v2.8 - 0357 - Message Error Condition Codes | Example error code:
+101 (Stands for Required field missing)
+ERR.4.1 | Severity | Indicates the severity of the error. Information (I) is part of the HL7 standard reserved for future use.
+F: Fatal Error 
+W: Warning Rule 
+I: Information (not used)
+E: Error (not used) | Severity codes:
+F or W
+ERR.5.1 | Application Error Code | Application-specific error code | Missing patient GENDER
+ERR.8.1 | User Message | A message intended for the end-user explaining the error. | PID 8: GENDER is a required field
+ERR.9.1 | Inform Person Indicator | Indicates if the person who should be informed or notified about an error. This is the Staff ID provided in EVN.5.1 also known as the Operator ID in the HL7 standard of the Event segment. | Example Employee ID from an CSB platform: 
+1131
+
+TABLE 22:
+EHR | CSB | CSB ID
+Cerner | Blue Ridge Behavioral Healthcare | 67A
+Cerner | Colonial | 13A
+Cerner | Cumberland Mountain CSB | 17A
+Cerner | Virginia Beach | 75A
+Harris/Pro-Filer | Danville-Pittsylvania CSB - Pinnacle | 19A
+Harris/Pro-Filer | Norfolk CSB – 314e | 45A
+Harris/Pro-Filer | District 19 - Pinnacle | 53A
+Netsmart | Chesterfield | 11A
+Netsmart | Hampton-Newport News CSB | 27A
+Netsmart | Rappahannock Area CSB | 59A
+Netsmart | Richmond Behavioral Health Authority | 65A
+Qualifacts/Credible | Alexandria CSB | 01A
+Qualifacts/Credible | Alleghany Highlands CSB | 03A
+Qualifacts/Credible | Chesapeake Integrated Behavioral Healthcare | 09A
+Qualifacts/Credible | Crossroads CSB | 15A
+Qualifacts/Credible | Dickenson County Behavioral Health Services | 20A
+Qualifacts/Credible | Eastern Shore CSB | 21A
+Qualifacts/Credible | Fairfax-Falls Church CSB | 23A
+Qualifacts/Credible | Goochland-Powhatan CSB | 25A
+Qualifacts/Credible | Hanover County CSB | 29A
+Qualifacts/Credible | Harrisonburg-Rockingham CSB | 31A
+Qualifacts/Credible | Henrico Area Mental Health and Developmental Services | 33A
+Qualifacts/Credible | Highlands CSB | 35A
+Qualifacts/Credible | Horizon Behavioral Health | 07A
+Qualifacts/Credible | Middle Peninsula-Northern Neck CSB | 39A
+Qualifacts/Credible | Mount Rogers CSB | 41A
+Qualifacts/Credible | New River Valley CSB | 43A
+Qualifacts/Credible | Northwestern CSB | 47A
+Qualifacts/Credible | Piedmont CSB | 49A
+Qualifacts/Credible | Portsmouth Behavioral Healthcare Services | 55A
+Qualifacts/Credible | Prince William County CSB | 57A
+Qualifacts/Credible | Encompass Community Supports CSB | 61A
+Qualifacts/Credible | Region Ten CSB | 63A
+Qualifacts/Credible | Rockbridge | 69A
+Qualifacts/Credible | Southside Behavioral Health | 71A
+Qualifacts/Credible | Valley CSB | 73A
+Qualifacts/Credible | Western Tidewater CSB | 77A
+Streamline / SmartCare | Planning District One Behavioral Health Services | 51A
+Welligent | Arlington County CSB | 05A
+Welligent | Loudoun County Department of Mental Health, Substance Abuse and Developmental Services | 37A
+

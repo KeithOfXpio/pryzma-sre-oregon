@@ -1,0 +1,874 @@
+================================================================================
+DBHDS CSB DATA BUSINESS RULES V1.7
+Source: CSB Data Business Rules V1.7.xlsx
+================================================================================
+
+SECTION: DATA VALIDATIONS & BUSINESS RULES
+--------------------------------------------------------------------------------
+
+RULE #1: Agency Code (Provider)
+  HL7 Segment: MSH.4
+  Definition: CSB Code
+  Logic:
+    Agency code must match a value in lookup table lkpAgency.
+  Error Type: Fatal
+  Error Message: MSH 0401 Agency code must match a value in lookup table lkpAgency.
+------------------------------------------------------------
+
+RULE #2: First Name
+  HL7 Segment: PID.5.2
+  Definition: The first name of the individual, used to generate a unique consumer ID; the full name is not transmitted to the Department
+  Logic:
+    1) ConsumerFirstName cannot be blank or null.
+    2) ConsumerFirstName should contain only alphabetic characters and common symbols. ConsumerFirstName should contain only alphabetic characters, common symbols  and the following special characters: ‘ ’ ` Ï ñ é â 
+    ConsumerFirstName should contain only alphabetic characters, common symbols  and the following special characters: ‘ ’ `  ï Ï ñ Ñ é É â Â
+    
+    3) ConsumerFirstName must be between 1 and 50 characters.
+  Error Type: 1) Fatal
+2) Fatal
+3) Fatal
+  Error Message: PID 0501 Consumer First Name is missing or contains invalid characters or length is not between 1 and 50 characters
+------------------------------------------------------------
+
+RULE #3: Last Name
+  HL7 Segment: PID.5.1
+  Definition: The last name of the individual, used to generate a unique consumer ID
+  Logic:
+    1) ConsumerLastName cannot be blank or null.
+    2) ConsumerLastName should contain only alphabetic characters and common symbols.ConsumerLastName should contain only alphabetic characters, common symbols  and the following special characters: ‘ ’ ` Ï ñ é â
+    ConsumerLastName should contain only alphabetic characters, common symbols  and the following special characters: ‘ ’ `  ï Ï ñ Ñ é É â Â
+    3) ConsumerLastName must be between 1 and 50 characters.
+  Error Type: 1) Fatal
+2) Fatal
+3) Fatal
+  Error Message: PID 0502 Consumer Last Name is missing or contains invalid characters or length is not between 1 and 50 characters
+------------------------------------------------------------
+
+RULE #4: Social Security Number
+  HL7 Segment: PID.19
+  Definition: The social security number of the individual receiving services from the CSB. CCS hashes the SSN for HIPAA privacy purposes before transmission to the Department.
+  Logic:
+    1) If SSN is not blank, it must contain exactly 9 digits
+    2) SSN must be within the structure of a valid Social Security Number.
+    3) SSN cannot start with '000', '666', or '900'-'999'.
+    4) SSN cannot have 00's in the 4th and 5th position or in the last 4 positions (i.e. 'xxx00xxxx' or 'xxxxx0000')
+    5) SSN cannot be '000000000', '999999999', or '123456789'.
+  Error Type: 1) Fatal
+2) Fatal
+3) Fatal
+4) Fatal
+5) Fatal
+  Error Message: 1) PID 1901 SSN must contain exactly 9 digits
+2) PID 1902 SSN must be within structure of a valid social security number
+3) PID 1903 SSN cannot start with 000, 666 or 900-999
+4) PID 1904 SSN cannot have 00's in 4th and 5th position or in the last 4 positions
+5) PID 1905 SSN cannot be '00000000', '999999999' or '123456789'
+------------------------------------------------------------
+
+RULE #5: Date of Birth
+  HL7 Segment: PID.7
+  Definition: NA
+  Logic:
+    1) Valid date MMDDYYYY.
+    2) DateOfBirth must be less than submission date.
+  Error Type: 1) Fatal
+2) Fatal
+  Error Message: 1) PID 0701 Date of Birth must be a valid date.
+2) PID 0702 Date of Birth must be less than submission date.
+------------------------------------------------------------
+
+RULE #6: Medicaid Number
+  HL7 Segment: IN1.36
+  Definition: NA
+  Logic:
+    Optional
+    1) Optional. Numeric only.
+    2) If provided, Medicaid number must be length of 12
+  Error Type: 1) Fatal
+2) Fatal
+  Error Message: 1) IN1 3601 Medicaid Number value must contain numbers only.
+2) IN1 3602 Medicaid number must be length of 12
+------------------------------------------------------------
+
+RULE #7: Phone Number
+  HL7 Segment: PID.13
+  Definition: NA
+  Logic:
+    1) Phone number cannot be 0's  
+    2) Phone number cannot be 9's 
+    3) Phone number cannot be 123456789
+    1) Phone number cannot be all 0's, 9's, or 1234567890
+    2) All the phone numbers (US or International) should be valid 10 digit number - no prefix / international code needed 
+  Error Type: 1) Warning
+2) Warning
+3) Warning
+1) Warning
+2) Warning
+  Error Message: 1) PID 1301 Phone number cannot be 0's
+2) PID 1302 Phone number cannot be 9's
+3) PID 1303 Phone number cannot be 123456789
+1) PID 1301 Phone number cannot be all 0's, 9's, or 1234567890
+2) PID 1304 All the phone numbers (US or International) should be valid 10 digit number - no prefix / international code needed 
+------------------------------------------------------------
+
+RULE #8: Email Address
+  HL7 Segment: PID.13.4
+  Definition: NA
+  Logic:
+    If Email is not null, require a single "@" symbol separating the local-part and domain
+  Error Type: Warning
+  Error Message: PID 1305 Require a single @ symbol to separate local and domain part
+------------------------------------------------------------
+
+RULE #9: Address
+  HL7 Segment: PID.11
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #10: City
+  HL7 Segment: PID.11.3
+  Definition: City County ResidenceCode: Federal (FIPS) code indicating the city or county in which the individual lives
+  Logic:
+    If City field is not blank then it should be a Text field
+  Error Type: Warning
+  Error Message: PID 1101 City field needs to be text and can be blank
+------------------------------------------------------------
+
+RULE #11: State
+  HL7 Segment: PID.11.4
+  Definition: NA
+  Logic:
+    State can be null or must include any one of the 59 state values from drop down or Non-US
+  Error Type: Warning
+  Error Message: PID 1102 State can be null or must include any one of the 59 state values from drop down or Non-US
+------------------------------------------------------------
+
+RULE #12: ZIP Code
+  HL7 Segment: PID.11.5
+  Definition: NA
+  Logic:
+    Zip is optional field, if entered should be 5 digits
+  Error Type: Warning
+  Error Message: PID 1103 ZIP is optional field, if entered should be 5 digits
+------------------------------------------------------------
+
+RULE #13: Gender Code
+  HL7 Segment: PID.8
+  Definition: Code indicating the gender at birth of the individual receiving services
+  Logic:
+    Gender Code must match one of the value from the lookup table lkpGender
+  Error Type: Fatal
+  Error Message: PID 0801 Gender Code must match one of the value from lookup table
+------------------------------------------------------------
+
+RULE #14: Gender Identity
+  HL7 Segment: ZAA.28
+  Definition: Code indicating how an individual identifies their gender
+  Logic:
+    If Gender Identity is not blank then it should match the value from the lookup table
+  Error Type: Fatal
+  Error Message: ZAA 2801 If Gender Identity is not blank then it should match the value from the lookup table
+------------------------------------------------------------
+
+RULE #15: Race Code
+  HL7 Segment: PID.10
+  Definition: Code indicating the self-identified race of the individual receiving services
+  Logic:
+    Race Code must be a value from the lookup table lkpRace
+  Error Type: Fatal
+  Error Message: PID 1001 Race Code must be a value from lookup table
+------------------------------------------------------------
+
+RULE #16: Hispanic Origin Code
+  HL7 Segment: PID.22
+  Definition: Code indicating the individual’s Hispanic Origin
+  Logic:
+    Hispanic Origin Code must be a value from the lookup table lkpHispanic
+  Error Type: Fatal
+  Error Message: PID 2201 Hispanic Origin code must be a value from the lookup table
+------------------------------------------------------------
+
+RULE #17: Consumer ID
+  HL7 Segment: PID.2
+  Definition: Identifier assigned by the CSB to an individual who is or will be receiving services the local consumer Id, not the statewide Id (hashed SSN)
+  Logic:
+    1) Unique client ID per provider, Required
+    2) Must be 10 or less alphanumeric characters.
+  Error Type: 1) Fatal
+2) Fatal
+  Error Message: 1) PID 0201 Unique clientID per provider and required field
+2) PID 0202 Must be 10 or less alphanumeric characters
+------------------------------------------------------------
+
+RULE #18: Pregnant Status
+  HL7 Segment: ZAA.27
+  Definition: Code indicating if the individual is a female with a substance use disorder who is pregnant.
+  Logic:
+    1) Must match a value in lkpYESNO
+    2) Gender code must ='02A'  if PregnantStatus = '01A'
+    3) if Gender code is male then the valid value is 96A Not Applicable
+  Error Type: 1) Fatal
+2) Fatal
+3) Fatal
+  Error Message: 1) ZAA 2701 Must match a value in lkpYESNO
+2) ZAA 2702 Gender code must = '02A'  if pregnantStatus = '01A'
+3) ZAA 2703 If gender code is male then the valid value is 96A Not Applicable
+------------------------------------------------------------
+
+RULE #19: Military Status
+  HL7 Segment: PID.27
+  Definition: Code indicating the current status of an individual who is serving or has served in a U.S. military branch or who is a dependent family member
+  Logic:
+    Must match a value in lookup table lkpMilitaryStatus
+  Error Type: Fatal
+  Error Message: PID 2701 Must match a value in lookup table 
+------------------------------------------------------------
+
+RULE #20: Type of Residence
+  HL7 Segment: ZAA.1
+  Definition: NA
+  Logic:
+    Must match a value in lookup table lkpTypeOfResidence
+  Error Type: Fatal
+  Error Message: ZAA 0101 Must match a value in lookup table 
+------------------------------------------------------------
+
+RULE #21: Insurance Type
+  HL7 Segment: IN1.15
+  Definition: Code indicating the individual’s current type of insurance coverage
+  Logic:
+    Must match a value in lookup table lkpInsuranceType
+  Error Type: Fatal
+  Error Message: IN1 1501 Must match a value in lookup table 
+------------------------------------------------------------
+
+RULE #22: Referral Source Code
+  HL7 Segment: PV1.18
+  Definition: The person, agency, or organization that referred the individual to the CSB for evaluation, treatment and/or other services
+  Logic:
+    Must match a value in lookup table lkpReferral
+  Error Type: Fatal
+  Error Message: PV1 1801 Must match a value in lookup table 
+------------------------------------------------------------
+
+RULE #23: Education Level Code
+  HL7 Segment: ZAA.3
+  Definition: Code indicating the individual’s education level
+  Logic:
+    1) Must match a value in lookup table lkpEducation
+    2) If Education has a value of ‘12D through 19A,’ then the calculated age at admission must be 17 years or older.
+    3) Education must have a valid value when School Attendance is either 01A or 02A for school age children receiving  MH services (3–17  years old and young adults 18–21 under IDEA)
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+  Error Message: 1) ZAA 0301 Must match a value in lookup table 
+2) ZAA 0302 If Education has a value of ‘12D through 19A,’ then the calculated age at admission must be 17 years or older
+3) ZAA 0303 Education must have a valid value when School Attendance is either 01A or 02A for school age children receiving  MH services (3–17  years old and young adults 18–21 under IDEA)
+------------------------------------------------------------
+
+RULE #24: School Attendance Status
+  HL7 Segment: ZAA.2
+  Definition: Identifies attendance (including home schooling) by all children (3-17 years old) of at least one day during the past three months; CSBs must collect and report this at admission to and discharge from...
+  Logic:
+    Must match a value in lookup table lkpSchoolAttendance
+  Error Type: Fatal
+  Error Message: ZAA 0201 Must match a value in lookup table
+------------------------------------------------------------
+
+RULE #25: Employment Status Code
+  HL7 Segment: ZAA.4
+  Definition: Code indicating the individual’s employment status
+  Logic:
+    Must match a value in lookup table lkpEmployment
+  Error Type: Fatal
+  Error Message: ZAA 0401 Must match a value in lookup table
+------------------------------------------------------------
+
+RULE #26: Number of Prior Episodes
+  HL7 Segment: ZAA.5
+  Definition: Code indicating the number of previous episodes of care in any drug or alcohol program for the individual
+  Logic:
+    Must match a value in lookup table lkpPriorEpisodes
+  Error Type: Fatal
+  Error Message: ZAA 0501 Must match a value in lookup table
+------------------------------------------------------------
+
+RULE #27: Type of Drug Code: primary
+  HL7 Segment: ZAA.6
+  Definition: NA
+  Logic:
+    Must match a value in lookup table lkpTypeOfDrug
+  Error Type: Fatal
+  Error Message: ZAA 0601 Must match a value in lookup table
+------------------------------------------------------------
+
+RULE #28: Method of use code/usual route of admin: primary
+  HL7 Segment: ZAA.7
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpMethodOfUse
+    2)If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Drug Method of Use code must = '96A', '97A' or '98A'.
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 0701 Must match a value in lookup table
+2) ZAA 0702 If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Drug Method of Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #29: Frequency of Use Code: primary
+  HL7 Segment: ZAA.8
+  Definition: d
+  Logic:
+    1) Must match a value in lookup table lkpFrequencyOfUse
+    2) If SAPDType = '01A', '97A' or '98A' then SAPDFreqUse  must = '96A', '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 0801 Must match a value in lookup table
+2) ZAA 0802 If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Drug Frequency of Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #30: Age at First Use Code: primary
+  HL7 Segment: ZAA.9
+  Definition: NA
+  Logic:
+    1) SA Primary Drug Age of First Use must be within 00-98 inclusive and other values are 96A, 97A and 98A.
+    2) SA Primary Drug Age of First Use must be less than or equal to consumer's age.
+    3) If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Age at First Use code must = '96A', '97A' or '98A'.
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+  Error Message: 1) ZAA 0901 SA Primary Drug Age of First Use must be within 00-98 inclusive and other values are 96A, 97A and 98A.
+2) ZAA 0902 SA Primary Drug Age of First Use must be less than or equal to consumer's age
+3) ZAA 0903 If SA Primary Drug Type code = '01A', '97A' or '98A', SA Primary Age at First Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #31: Type of Drug Code: secondary
+  HL7 Segment: ZAA.10
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpTypeOfDrug
+    2) Primary cannot be 01A, 97A, 98A
+    3) If SAPDType = '01A', '97A' or '98A' then SASDType  must = '01A',  '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+  Error Message: 1) ZAA 1001 Must match a value in lookup table
+2) ZAA 1002 Primary cannot be 01A, 97A, 98A
+3) ZAA 1003 If SA Primary Drug Type code = '01A', '97A' or '98A', SA Secondary Drug Type code must = '01A', '97A' or '98A' .
+------------------------------------------------------------
+
+RULE #32: Method of use code/usual route of admin: secondary
+  HL7 Segment: ZAA.11
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpMethodOfUse
+    2) If SASDType = '01A', '97A' or '98A' then SASDMethUse  must = '96A', '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 1101 Must match a value in lookup table
+2) ZAA 1102 If SA Secondary Drug Type code = '01A', '97A' or '98A, SA Secondary Drug Method of Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #33: Frequency of Use Code: secondary
+  HL7 Segment: ZAA.12
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpFrequencyOfUse
+    2) If SAPDType = '01A', '97A' or '98A' then SAPDFreqUse  must = '96A', '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 1201 Must match a value in lookup table
+2) ZAA 1202 If SA Secondary Drug Type code = '01A' , '97A' or '98A, SA Secondary Drug Frequency of Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #34: Age at First Use Code: secondary
+  HL7 Segment: ZAA.13
+  Definition: NA
+  Logic:
+    1) SA Secondary Drug Age of First Use must be within 00-98 inclusive and other values are 96A, 97A and 98A.
+    2) SA Secondary Drug Age of First Use must be less than or equal to consumer's age.
+    3) If SA Secondary Drug Type code = '01A', or '97A' or '98A', SA Secondary Age at First Use code must = '96A', ‘97A’, or '98A'.
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+  Error Message: 1) ZAA 1301 SA Secondary Drug Age of First Use must be within 00-98 inclusive and other values are 96A, 97A and 98A.
+2) ZAA 1302 SA Secondary Drug Age of First Use must be less than or equal to consumer's age.
+3) ZAA 1303 If SA Secondary Drug Type code = '01A', or '97A' or '98A', SA Secondary Age at First Use code must = '96A', ‘97A’, or '98A'.
+------------------------------------------------------------
+
+RULE #35: Type of Drug Code: tertiary
+  HL7 Segment: ZAA.14
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpTypeOfDrug
+    2) Primary and Secondary cannot be 01A, 97A, 98A
+    3)If SASDType = '01A', '97A' or '98A' then SATDType  must = '01A', '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+  Error Message: 1) ZAA 1401 Must match a value in lookup table
+2) BR 1402 Primary and Secondary cannot be 01A, 97A, 98A
+3) BR 1403 If SA Secondary Drug Type code = '01A', '97A' or '98A', SA Tertiary Drug Type code must = '01A', '97A' or '98A' .
+------------------------------------------------------------
+
+RULE #36: Method of use code/usual route of admin: tertiary
+  HL7 Segment: ZAA.15
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpMethodOfUse
+    2) If SATDType = '01A', '97A' or '98A' then SATDMethUse  must = '96A', '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 1501 Must match a value in lookup table
+2) ZAA 1502 If SA Tertiary Drug Type code = '01A', '97A' or '98A, SA Tertiary Drug Method of Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #37: Frequency of Use Code: tertiary
+  HL7 Segment: ZAA.16
+  Definition: NA
+  Logic:
+    1) Must match a value in lookup table lkpFrequencyOfUse
+    2) If SATDType = '01A', '97A' or '98A' then SATDFreqUse  must = '96A', '97A' or '98A' .
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 1601 Must match a value in lookup table
+2) ZAA 1602 If SA Tertiary Drug Type code = '01A', '97A' or '98A, SA Tertiary Drug Frequency of Use code must = '96A', '97A' or '98A'.
+------------------------------------------------------------
+
+RULE #38: Age at First Use Code: tertiary
+  HL7 Segment: ZAA.17
+  Definition: NA
+  Logic:
+    1) SA Tertiary Drug Age of First Use must be within 00-98 inclusive and other values are 96A, 97A and 98A.
+    2) SA Tertiary Drug Age of First Use must be less than or equal to consumer's age.
+    3) If SA Tertiary Drug Type code = '01A', or '97A' or '98A', SA Tertiary Age at First Use code must = '96A', ‘97A’, or '98A'.
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+  Error Message:  1) ZAA 1701 SA Tertiary Drug Age of First Use must be within 00-98 inclusive and other values are 96A, 97A and 98A.
+2) ZAA 1702 SA Tertiary Drug Age of First Use must be less than or equal to consumer's age.
+3) ZAA 1703 If SA Tertiary Drug Type code = '01A', or '97A' or '98A', SA Tertiary Age at First Use code must = '96A', ‘97A’, or '98A'.
+------------------------------------------------------------
+
+RULE #39: Arrests Prior 30 Days
+  HL7 Segment: ZAA.18
+  Definition: NA
+  Logic:
+    Number of Arrests value must be between 00 and 31 inclusive or 97A, 98A
+  Error Type: Warning
+  Error Message: ZAA 1801 Number of Arrests value must be between 00 and 31 inclusive or 97A, 98A
+------------------------------------------------------------
+
+RULE #40: Social Connectedness in the Past 30 Days
+  HL7 Segment: ZAA.19
+  Definition: Code indicating the frequency of the individual’s participation in social contacts
+  Logic:
+     Must match a value in lookup table lkpSocialConnectedness
+  Error Type: Fatal
+  Error Message: ZAA 1901 Must match a value in lookup table
+------------------------------------------------------------
+
+RULE #41: SMI SED At Risk
+  HL7 Segment: ZAA.20
+  Definition: Code indicating if the individual has serious mental illness (SMI), serious emotional disturbance (SED), or is at-risk of SED, as defined in the current  services taxonomy. 
+  Logic:
+    1) Must match a value in lookup table lkpSMISED.
+    2) If SMISEDAtRisk code is 02A or 03A, consumer must be less than 18 years old at some point during the fiscal year.
+    3) If SMISEDAtRisk code is 01A, consumer must be 18 years old or older when this code is submitted during the fiscal year
+    4) If SMISEDAtRisk code is 03A, the consumer must be less than 8 years old at some point during the fiscal year.
+  Error Type: 1) Fatal
+2) Warning
+3) Warning
+4) Warning
+  Error Message: 1) ZAA 2001 Must match a value in lookup table lkpSMISED.
+2) ZAA 2002 If SMISEDAtRisk code is 02A or 03A, consumer must be less than 18 years old at some point during the fiscal year.
+3) ZAA 2003 If SMISEDAtRisk code is 01A, consumer must be 18 years old or older when this code is submitted during the fiscal year
+4) ZAA 2004 If SMISEDAtRisk code is 03A, the consumer must be less than 8 years old at some point during the fiscal year.
+------------------------------------------------------------
+
+RULE #42: System Transaction Type
+  HL7 Segment: ZAA.21
+  Definition: NA
+  Logic:
+    Must match a value A or C or D
+  Error Type: Fatal
+  Error Message: ZAA 2101 Must match a value A or C or D
+------------------------------------------------------------
+
+RULE #43: Client Transaction Type
+  HL7 Segment: ZAA.22
+  Definition: NA
+  Logic:
+    1)This can be an optional but if there is a value it must match a value in lookup table lkpClientTranType                                                   
+     
+    2)If ClientTranType = 'MHI' consumer's age must be less than 19 as of the first day of the current fiscal year (July 1).                                                 
+  Error Type: 1)Fatal
+2)Warning
+  Error Message: 1) ZAA 2201 This can be an optional but if there is a value it must match a value in lookup table lkpClientTranType                                                   
+       
+2)ZAA 2202 If ClientTranType = 'MHI' consumer's age must be less than 19 as of the first day of the current fiscal year (July 1).                                                 
+------------------------------------------------------------
+
+RULE #44: Discharge Update Client Transaction Type
+  HL7 Segment: ZAA.23
+  Definition: NA
+  Logic:
+    This can be an optional but if there is a value it must match a value in lookup table lkpDischargeClientTranType
+  Error Type: Fatal
+  Error Message: ZAA 2301 This can be an optional but if there is a value it must match a value in lookup table lkpDischargeClientTranType
+------------------------------------------------------------
+
+RULE #45: First Available Appointment
+  HL7 Segment: ZAA.24
+  Definition: NA
+  Logic:
+    Date should be equal or greater than Assessment date
+  Error Type: Fatal
+  Error Message: ZAA 2401 Date should be equal or greater than Assessment date
+------------------------------------------------------------
+
+RULE #46: Admission Date
+  HL7 Segment: PV1.44
+  Definition: NA
+  Logic:
+    1) Admission Date must be <= recorded date as defined in EVN.2.1 (It cannot be a future date)
+    2) Required value when it is an Admission record. Must be a valid date
+    3) Must be greater than or equal to DateOfBirth
+  Error Type: 1) Fatal
+2) Fatal
+3) Fatal
+  Error Message: 1) PV1 4401 Admission Date must be <= recorded date as defined in EVN.2.1 (It cannot be a future date)
+2) PV1 4402 Required value when it is an Admission record. Must be a valid date
+3) PV1 4403 Must be greater than or equal to DateOfBirth
+------------------------------------------------------------
+
+RULE #47: Discharge Date
+  HL7 Segment: PV1.45
+  Definition: NA
+  Logic:
+    1) Discharge Date must be <= recorded date as defined in EVN.2.1 (It cannot be a future date)
+    2) Required when it is a Discharge record. Must be a valid date
+    3) Must be >= Admission date
+  Error Type: 1) Fatal
+2) Fatal
+3) Fatal
+  Error Message: 1) PV1 4501 Discharge Date must be <= recorded date as defined in EVN.2.1 (It cannot be a future date)
+2) PV1 4502 Required when it is a Discharge record. Must be a valid date
+3) PV1 4503 Must be >= Admission date
+------------------------------------------------------------
+
+RULE #48: Discharge Status
+  HL7 Segment: PV1.36
+  Definition: NA
+  Logic:
+    Must match a value in lookup table lkpDischargeStatus
+  Error Type: Fatal
+  Error Message: PV1 3601 Must match a value in lookup table lkpDischargeStatus
+------------------------------------------------------------
+
+RULE #49: Service Codes
+  HL7 Segment: PR1.3
+  Definition: 
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #50: Service Date
+  HL7 Segment: PR1.5
+  Definition: NA
+  Logic:
+    When Service Code provided:
+    1) Must be a valid date 
+    2) Must be <= today's date
+    3) If DOB is provided, Service Date must be >=  to the DateOfBirth.
+  Error Type: 1) Fatal
+2)Fatal
+3) Fatal
+  Error Message: 1) PR1 0501 Must be a valid date 
+2) PR1 0502  Must be <= today's date
+3) PR1 0503 If DOB is provided, Service  Date must be >=  to the DateOfBirth.
+------------------------------------------------------------
+
+RULE #51: Reported Diagnosis Code
+  HL7 Segment: DG1.3
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #52: DX Start Date
+  HL7 Segment: DG1.5.1
+  Definition: NA
+  Logic:
+    If Dx Code is provided,
+    1) Must be a valid date.
+    2) DX Start Date must be <= todays date.
+    3) If DOB is provided, DX Start Date must be >=  to the DateOfBirth.
+  Error Type: 1) Fatal
+2)Fatal
+3) Fatal
+  Error Message: 1) DG1 0501 Must be a valid date.
+2) DG1 0502 DX Start Date must be <= todays date
+3) DG1 0503 If DOB is provided, DX Start Date must be >=  to the DateOfBirth.
+------------------------------------------------------------
+
+RULE #53: DX End Date
+  HL7 Segment: DG1.5.2
+  Definition: NA
+  Logic:
+    1) If provided, date must be a valid date.
+    2) Must be NULL if not provided.
+    3) If provided, DX End Date must <= todays date.
+    4) If provided, must be >= DX Start Date.
+    5) If provided, and if DOB is provided, DX End Date must >= DateOfBirth.
+  Error Type: 1) Fatal
+2)Fatal
+3) Fatal
+4) Fatal
+5) Fatal
+  Error Message: 1) DG1 0504 If provided, date must be a valid date.
+2) DG1 0505  Must be NULL if not provided.
+3)  DG1 0506 If provided, DX End Date must be less than or equal to the current date.
+4)  DG1 0507 If provided, must be greater than or equal to DX Start Date.
+5) DG1 0508  If provided, and if DOB is provided, DX End Date must be greater than or equal to the DateOfBirth.
+------------------------------------------------------------
+
+RULE #54: Modifiers
+  HL7 Segment: PR1.16
+  Definition: NA
+  Logic:
+    Must match a value in the lookup table lkpModifiers
+  Error Type: Warning
+  Error Message: PR1 1601 Must match a value in the lookup table lkpModifiers
+------------------------------------------------------------
+
+RULE #55: Service Modality
+  HL7 Segment: PR1.6.1
+  Definition: NA
+  Logic:
+    This can be an optional but if there is a value it must match a value in the lookup table lkpServiceMod
+  Error Type: Warning
+  Error Message: PR1 6101 Must match a value in the lookup table lkpServiceMod
+------------------------------------------------------------
+
+RULE #56: Assessment Date
+  HL7 Segment: ZAA.29
+ZAA.31
+ZAA.33
+ZAA.35
+ZAA.37
+ZAA.39
+ZAA.41
+ZAA.43
+ZAA.45
+ZAA.47
+ZAA.49
+ZAA.51
+  Definition: NA
+  Logic:
+    If provided,
+    1) Must be a valid date.
+    2) Assessment Date  must be <=  to current date
+  Error Type: 1) Fatal
+2) Warning
+  Error Message: 1) ZAA 2901 Must be a valid date.
+2) ZAA 2902 Assessment Date  must be <=  to current date
+------------------------------------------------------------
+
+RULE #57: Assessment Action
+  HL7 Segment: NA
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #58: Assessment Value
+  HL7 Segment: ZAA.30
+ZAA.32
+ZAA.34
+ZAA.36
+ZAA.38
+ZAA.40
+ZAA.42
+ZAA.44
+ZAA.46
+ZAA.48
+ZAA.50
+ZAA.52
+  Definition: NA
+  Logic:
+    1)If Assessment Action Provided, Assessment Value is required.
+    2) Assessment Value cannot be 00096, or 00097, or 00098.
+    3) Assessment Value must be a 5 character numeric score including the decimal if applicable.
+    4) If the Assessment Action code is 01A, the Assessment Value must be 03,04,05.
+    5) If the Assessment Action code is 02A, the Assessment Value must be Greater than or Equal to  000.0 and Less than or Equal to  252.0.
+    6) If the Assessment Action code is 03A, the Assessment Value must be 01 or 02.
+    7) If the Assessment Action code is 04A, the Assessment Value must be Greater than or Equal to 00000 and Less than or Equal to 00027.
+    8) If the Assessment Action  is 07A then the Assessment Value mut be 02,03,04,05
+    9) If the Assessment Action  is 08A then the Assessment Value must be 01 or 02
+    10) If the Assessment Action  is 09A then the Assessment Value must be 02,03,04,05,06
+    11) If the Assessment Action  is 12A then the Assessment Value must be greater than or equal to 1.0 and less than or equal to 7.0
+    12) If the Assessment Action  is 13A then the Assessment Value must match a value in lkpReferralDestination
+    13) If the Assessment Action  is 14A then the Assessment Value must be 01 or 02
+  Error Type: 1)Warning
+2)Warning
+3)Warning
+4)Warning
+5)Warning
+6)Warning
+7)Warning
+8)Fatal
+9)Fatal
+10)Fatal
+11)Fatal
+12)Fatal
+13)Fatal
+  Error Message: 1) ZAA 2904 If Assessment Action Provided, Assessment Value is required.
+2) ZAA 2905 Assessment Value cannot be 00096, or 00097, or 00098.
+3) ZAA 2906 Assessment Value must be a 5 character numeric score including the decimal if applicable.
+4) ZAA 2907 If the Assessment Action code is 01A, the Assessment Value must be 03,04,05.
+5) ZAA 2908 If the Assessment Action code is 02A, the Assessment Value must be Greater than or Equal to  000.0 and Less than or Equal to  252.0.
+6) ZAA 2909 If the Assessment Action code is 03A, the Assessment Value must be 01 or 02.
+7) ZAA 2910 If the Assessment Action code is 04A, the Assessment Value must be Greater than or Equal to 00000 and Less than or Equal to 00027.
+8) ZAA 2911 If the Assessment Action  is 07A then the Assessment Value mut be 02,03,04,05
+9) ZAA 2912 If the Assessment Action  is 08A then the Assessment Value must be 01 or 02
+10) ZAA 2913 If the Assessment Action  is 09A then the Assessment Value must be 02,03,04,05,06
+11) ZAA 2914 If the Assessment Action  is 12A then the Assessment Value must be greater than or equal to 1.0 and less than or equal to 7.0
+12) ZAA 2915 If the Assessment Action  is 13A then the Assessment Value must match a value in lkpReferralDestination
+13) ZAA 2916 If the Assessment Action  is 14A then the Assessment Value must be 01 or 02
+------------------------------------------------------------
+
+RULE #59: Special Population
+  HL7 Segment: NA
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #60: Special Population Start Date
+  HL7 Segment: NA
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #61: Special Population End Date
+  HL7 Segment: NA
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #62: Co-Occurring
+  HL7 Segment: NA
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #63: Days Waiting to Enter Treatment
+  HL7 Segment: NA
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #64: StaffID
+  HL7 Segment: EVN.5.1
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #65: Staff Name
+  HL7 Segment: EVN.5.2 Family Name
+EVN.5.3 Given Name
+  Definition: NA
+  Logic:
+    NA
+  Error Type: NA
+  Error Message: NA
+------------------------------------------------------------
+
+RULE #66: FIPS
+  HL7 Segment: PID.11.9
+  Definition: NA
+  Logic:
+    Must match a value in lookup table lkpFIPS
+  Error Type: Fatal
+  Error Message: PID 1104 FIPS value must be from the lookup table
+------------------------------------------------------------
+
+RULE #67: FemaleWithDependentChildrenStatus
+  HL7 Segment: ZAA.25
+  Definition: Code Indicating if a Female Client has dependent childern
+  Logic:
+    1) If FemaleWithDependentChildrenStatus = '01A' Gender code must = '02A', 
+    2) Must match a value in lookup table lkpYESNO
+  Error Type: 1) Fatal
+2) Fatal
+  Error Message: 1) ZAA 2501  if FemaleWithDependentChildrenStatus = 'Yes',Gender code must = '02A',
+2) ZAA 2502 Must match a value in lookup table lkpYESNO
+------------------------------------------------------------
+
+RULE #68: Independent Living Status
+  HL7 Segment: ZAA.26
+  Definition: Identifies an adult who lives independently in a private  residence and is capable of self-care, who lives independently.
+  Logic:
+    1) Required only for Client Transaction Type MH
+    2)Must match a value in lookup table lkpYESNO
+  Error Type: 1)Fatal
+2)Fatal
+  Error Message: 1) ZAA 2601 Value must be provided for MH Client Tran type
+2) ZAA 2602 Must match a value in lookup table lkpYESNO
+------------------------------------------------------------
+
+RULE #69: Service Location
+  HL7 Segment: PR1.23.1
+  Definition: Denotes the location where service was provided 
+  Logic:
+    Must match a value in lookup table lkpServiceLocation
+  Error Type: Fatal
+  Error Message: PR1 2301 Must match a value in lkpServiceLocation
+------------------------------------------------------------
+
+RULE #70: Patient Class
+  HL7 Segment: PV1.2.1
+  Definition: This field is used by systems to categorize patients by site. This field is required by HL7 standards.
+  Logic:
+    Must match a value E, O, I, P or N
+  Error Type: Warning
+  Error Message: PV1 2101 Must match a value E, O, I, P or N
+------------------------------------------------------------
+
+RULE #71: Diagnosis Type
+  HL7 Segment: DG1.6
+  Definition: This field contains a code that identifies the type of diagnosis being sent. Default to Admitting (A) if not otherwise known.
+Use D in this field to indicate a patient diagnosis code previously receiv...
+  Logic:
+    Must match a value A, F, W or D
+  Error Type: Fatal
+  Error Message: DG1 0601 Must match a value A, F, W or D
+------------------------------------------------------------
+

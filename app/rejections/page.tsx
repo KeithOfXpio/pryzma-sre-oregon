@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -16,6 +17,9 @@ import {
   AlertCircle,
   Code,
   Calendar,
+  X,
+  Send,
+  RotateCcw,
 } from 'lucide-react';
 
 interface ValidValue {
@@ -74,11 +78,15 @@ const STATUS_FILTERS = [
   { value: '', label: 'All Pending' },
   { value: 'pending', label: 'Pending' },
   { value: 'in_progress', label: 'In Progress' },
-  { value: 'fixed', label: 'Fixed' },
+  { value: 'fixed', label: 'Fixed (Ready to Resubmit)' },
+  { value: 'resubmitted', label: 'Resubmitted' },
   { value: 'dismissed', label: 'Dismissed' },
 ];
 
 export default function RejectionsPage() {
+  const searchParams = useSearchParams();
+  const batchIdFromUrl = searchParams.get('batch');
+
   const [rejections, setRejections] = useState<Rejection[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [categories, setCategories] = useState<CategoryBreakdown[]>([]);
@@ -86,17 +94,24 @@ export default function RejectionsPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [batchFilter, setBatchFilter] = useState<string | null>(batchIdFromUrl);
   const [searchTerm, setSearchTerm] = useState('');
   const [updating, setUpdating] = useState<number | null>(null);
+  const [resubmitting, setResubmitting] = useState(false);
+
+  useEffect(() => {
+    // Update batch filter when URL changes
+    setBatchFilter(batchIdFromUrl);
+  }, [batchIdFromUrl]);
 
   useEffect(() => {
     fetchData();
-  }, [statusFilter, categoryFilter]);
+  }, [statusFilter, categoryFilter, batchFilter]);
 
   async function fetchData() {
     setLoading(true);
     try {
-      // Fetch summary stats
+      // Fetch summary stats (not filtered by batch)
       const summaryRes = await fetch('/api/rejections?summary=true');
       if (summaryRes.ok) {
         const summaryData = await summaryRes.json();
@@ -108,6 +123,7 @@ export default function RejectionsPage() {
       let url = '/api/rejections?';
       if (statusFilter) url += `status=${statusFilter}&`;
       if (categoryFilter) url += `category=${categoryFilter}&`;
+      if (batchFilter) url += `batch=${batchFilter}&`;
 
       const rejectionsRes = await fetch(url);
       if (rejectionsRes.ok) {
@@ -169,6 +185,55 @@ export default function RejectionsPage() {
     }
   }
 
+  async function resubmitRejection(id: number) {
+    setUpdating(id);
+    try {
+      const response = await fetch('/api/rejections/resubmit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rejection_ids: [id] }),
+      });
+
+      if (response.ok) {
+        fetchData();
+      }
+    } catch (error) {
+      console.error('Failed to resubmit:', error);
+    } finally {
+      setUpdating(null);
+    }
+  }
+
+  async function resubmitAllFixed() {
+    const fixedIds = rejections.filter(r => r.status === 'fixed').map(r => r.id);
+    if (fixedIds.length === 0) {
+      alert('No fixed rejections to resubmit');
+      return;
+    }
+
+    setResubmitting(true);
+    try {
+      const response = await fetch('/api/rejections/resubmit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rejection_ids: fixedIds }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        alert(`${result.data.submitted} rejection(s) queued for resubmission`);
+        fetchData();
+      }
+    } catch (error) {
+      console.error('Failed to resubmit all:', error);
+    } finally {
+      setResubmitting(false);
+    }
+  }
+
+  // Count fixed rejections for the resubmit button
+  const fixedCount = rejections.filter(r => r.status === 'fixed').length;
+
   const filteredRejections = rejections.filter(r => {
     if (!searchTerm) return true;
     const search = searchTerm.toLowerCase();
@@ -209,13 +274,29 @@ export default function RejectionsPage() {
               </p>
             </div>
           </div>
-          <button
-            onClick={fetchData}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-3">
+            {fixedCount > 0 && (
+              <button
+                onClick={resubmitAllFixed}
+                disabled={resubmitting}
+                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50"
+              >
+                {resubmitting ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                Resubmit All Fixed ({fixedCount})
+              </button>
+            )}
+            <button
+              onClick={fetchData}
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {/* Summary Stats */}
@@ -244,6 +325,25 @@ export default function RejectionsPage() {
           </div>
         )}
       </div>
+
+      {/* Batch Filter Banner */}
+      {batchFilter && (
+        <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4 mb-6 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <FileText className="w-5 h-5 text-blue-600" />
+            <span className="text-blue-900 font-medium">
+              Showing rejections from <span className="font-bold">Batch #{batchFilter}</span>
+            </span>
+          </div>
+          <Link
+            href="/rejections"
+            className="flex items-center gap-1 px-3 py-1 bg-blue-100 text-blue-700 font-bold rounded-lg hover:bg-blue-200"
+          >
+            <X className="w-4 h-4" />
+            Clear Filter
+          </Link>
+        </div>
+      )}
 
       {/* Category Breakdown */}
       {categories.length > 0 && (
@@ -382,8 +482,36 @@ export default function RejectionsPage() {
                         </span>
                       )}
                       {rejection.status === 'fixed' && (
-                        <span className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-bold">
-                          Fixed
+                        <>
+                          <span className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-bold">
+                            Fixed
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              resubmitRejection(rejection.id);
+                            }}
+                            disabled={updating === rejection.id}
+                            className="flex items-center gap-1 px-3 py-1 bg-green-600 text-white rounded-lg text-sm font-bold hover:bg-green-700 disabled:opacity-50"
+                          >
+                            {updating === rejection.id ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Send className="w-3 h-3" />
+                            )}
+                            Resubmit
+                          </button>
+                        </>
+                      )}
+                      {rejection.status === 'resubmitted' && (
+                        <span className="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm font-bold flex items-center gap-1">
+                          <RotateCcw className="w-3 h-3" />
+                          Resubmitted
+                        </span>
+                      )}
+                      {rejection.status === 'dismissed' && (
+                        <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-sm font-bold">
+                          Dismissed
                         </span>
                       )}
                       {expandedId === rejection.id ? (

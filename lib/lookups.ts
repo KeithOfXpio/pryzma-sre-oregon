@@ -330,15 +330,69 @@ export const genderIdentityOptions: LookupOption[] = [
 ];
 
 // ============================================
-// SMI/SED Status (ZAA-34)
+// SMI/SED Status (ZAA-20)
 // ============================================
 export const smiSedOptions: LookupOption[] = [
-  { code: '01A', description: 'SMI - Serious Mental Illness' },
-  { code: '02A', description: 'SED - Serious Emotional Disturbance' },
-  { code: '03A', description: 'Neither SMI nor SED' },
+  { code: '01A', description: 'SMI - Serious Mental Illness (18+ years)' },
+  { code: '02A', description: 'SED - Serious Emotional Disturbance (<18 years)' },
+  { code: '03A', description: 'At Risk for SED (<8 years)' },
   { code: '96A', description: 'Not Applicable' },
   { code: '97A', description: 'Unknown' },
   { code: '98A', description: 'Not Collected' },
+];
+
+// ============================================
+// Social Connectedness (ZAA-19)
+// ============================================
+export const socialConnectednessOptions: LookupOption[] = [
+  { code: '01A', description: 'Adequate Social Support' },
+  { code: '02A', description: 'Some Social Support' },
+  { code: '03A', description: 'Limited Social Support' },
+  { code: '04A', description: 'No Social Support' },
+  { code: '96A', description: 'Not Applicable' },
+  { code: '97A', description: 'Unknown' },
+  { code: '98A', description: 'Not Collected' },
+];
+
+// ============================================
+// Client Transaction Type (ZAA-22)
+// Per DBHDS: Mental Health and Substance Abuse program codes
+// ============================================
+export const clientTransactionTypeOptions: LookupOption[] = [
+  { code: 'M', description: 'Mental Health - Adult' },
+  { code: 'MOT', description: 'Mental Health - Outpatient Treatment' },
+  { code: 'DAP', description: 'Day Activity Program' },
+  { code: 'MHI', description: 'Mental Health - Infant (under 19)' },
+  { code: 'JDC', description: 'Juvenile Drug Court' },
+  { code: 'ACT', description: 'Assertive Community Treatment' },
+  { code: 'ATH', description: 'Adult Therapeutic Home' },
+  { code: 'PSH', description: 'Permanent Supportive Housing' },
+  { code: 'I', description: 'ID/DD - Intellectual/Developmental Disability' },
+  { code: 'ECM', description: 'Early Childhood Mental Health' },
+  { code: 'WAV', description: 'Waiver Services' },
+  { code: 'A', description: 'Substance Abuse - Adult' },
+  { code: 'MAT', description: 'Medication Assisted Treatment' },
+  { code: 'RSS', description: 'Recovery Support Services' },
+];
+
+// ============================================
+// Discharge Client Transaction Type (ZAA-23)
+// ============================================
+export const dischargeClientTransactionTypeOptions: LookupOption[] = [
+  { code: 'M', description: 'Mental Health - Adult' },
+  { code: 'MOT', description: 'Mental Health - Outpatient Treatment' },
+  { code: 'DAP', description: 'Day Activity Program' },
+  { code: 'MHI', description: 'Mental Health - Infant (under 19)' },
+  { code: 'JDC', description: 'Juvenile Drug Court' },
+  { code: 'ACT', description: 'Assertive Community Treatment' },
+  { code: 'ATH', description: 'Adult Therapeutic Home' },
+  { code: 'PSH', description: 'Permanent Supportive Housing' },
+  { code: 'I', description: 'ID/DD - Intellectual/Developmental Disability' },
+  { code: 'ECM', description: 'Early Childhood Mental Health' },
+  { code: 'WAV', description: 'Waiver Services' },
+  { code: 'A', description: 'Substance Abuse - Adult' },
+  { code: 'MAT', description: 'Medication Assisted Treatment' },
+  { code: 'RSS', description: 'Recovery Support Services' },
 ];
 
 // ============================================
@@ -516,6 +570,9 @@ export const allLookups = {
   yes_no: yesNoOptions,
   gender_identity: genderIdentityOptions,
   smi_sed: smiSedOptions,
+  social_connectedness: socialConnectednessOptions,
+  client_transaction_type: clientTransactionTypeOptions,
+  discharge_client_transaction_type: dischargeClientTransactionTypeOptions,
   insurance_type: insuranceTypeOptions,
   diagnosis_type: diagnosisTypeOptions,
   message_type: messageTypeOptions,

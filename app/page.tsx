@@ -96,11 +96,11 @@ export default function Dashboard() {
       link: '/pipeline',
     },
     {
-      title: 'Recent Errors',
+      title: 'Pending Rejections',
       value: stats?.recentErrors || 0,
       icon: AlertTriangle,
       color: stats?.recentErrors ? 'bg-red-500' : 'bg-gray-400',
-      link: '/batches',
+      link: '/rejections',
     },
   ];
 
@@ -319,6 +319,24 @@ export default function Dashboard() {
               </div>
               <ArrowRight className="w-5 h-5 text-purple-600" />
             </Link>
+
+            <Link
+              href="/rejections"
+              className="flex items-center justify-between p-4 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <AlertTriangle className="w-6 h-6 text-red-600" />
+                <div>
+                  <div className="font-semibold text-red-900">
+                    Manage Rejections
+                  </div>
+                  <div className="text-sm text-red-700">
+                    Fix and resubmit rejected records
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-red-600" />
+            </Link>
           </div>
 
           {/* Scheduler Status */}
@@ -335,13 +353,19 @@ export default function Dashboard() {
               </span>
             </div>
             <div className="mt-2 text-sm text-black font-medium">
-              Runs every 2 hours | Processes new/changed records only
+              5x Daily (7am, 10am, 1pm, 4pm, 7pm) | Processes new/changed records
             </div>
             {stats?.nextBatchTime && (
               <div className="mt-1 text-sm text-gray-700 font-medium">
                 Next run: {stats.nextBatchTime}
               </div>
             )}
+            <Link
+              href="/scheduler"
+              className="mt-2 text-blue-600 hover:text-blue-800 text-sm font-medium inline-flex items-center gap-1"
+            >
+              Manage Schedule <ArrowRight className="w-3 h-3" />
+            </Link>
           </div>
         </div>
       </div>
