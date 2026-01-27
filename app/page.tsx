@@ -205,7 +205,7 @@ export default function Dashboard() {
             href="/pipeline"
             className="text-blue-600 hover:text-blue-800 font-medium inline-flex items-center gap-1"
           >
-            View Animated Pipeline <ArrowRight className="w-4 h-4" />
+            View Production Pipeline <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </div>

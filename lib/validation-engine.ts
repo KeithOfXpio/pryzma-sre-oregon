@@ -30,6 +30,9 @@ import {
   transactionTypeOptions,
   stateOptions,
   agencyOptions,
+  serviceModalityOptions,
+  modifierOptions,
+  assessmentActionOptions,
   LookupOption,
 } from './lookups';
 
@@ -107,6 +110,56 @@ export interface RecordToValidate {
   gender_identity?: string;
   insurance_type?: string;
   medicaid_number?: string;
+  // Procedure fields (PR1)
+  service_date?: string;
+  service_modality?: string;
+  modifiers?: string;
+  // Diagnosis fields (DG1)
+  diagnosis_code?: string;
+  diagnosis_start_date?: string;
+  diagnosis_end_date?: string;
+  // Assessment fields (ZAA.24+)
+  first_available_appointment?: string;
+  assessment_date?: string;
+  // Assessment dates (12 fields per spec)
+  assessment_date_1?: string;
+  assessment_date_2?: string;
+  assessment_date_3?: string;
+  assessment_date_4?: string;
+  assessment_date_5?: string;
+  assessment_date_6?: string;
+  assessment_date_7?: string;
+  assessment_date_8?: string;
+  assessment_date_9?: string;
+  assessment_date_10?: string;
+  assessment_date_11?: string;
+  assessment_date_12?: string;
+  // Assessment values (12 fields)
+  assessment_value_1?: string;
+  assessment_value_2?: string;
+  assessment_value_3?: string;
+  assessment_value_4?: string;
+  assessment_value_5?: string;
+  assessment_value_6?: string;
+  assessment_value_7?: string;
+  assessment_value_8?: string;
+  assessment_value_9?: string;
+  assessment_value_10?: string;
+  assessment_value_11?: string;
+  assessment_value_12?: string;
+  // Assessment actions (12 fields)
+  assessment_action_1?: string;
+  assessment_action_2?: string;
+  assessment_action_3?: string;
+  assessment_action_4?: string;
+  assessment_action_5?: string;
+  assessment_action_6?: string;
+  assessment_action_7?: string;
+  assessment_action_8?: string;
+  assessment_action_9?: string;
+  assessment_action_10?: string;
+  assessment_action_11?: string;
+  assessment_action_12?: string;
   [key: string]: string | undefined;
 }
 
@@ -146,6 +199,9 @@ const CODE_TABLES: Record<string, { options: LookupOption[]; segment: string; fi
   gender_identity: { options: genderIdentityOptions, segment: 'ZAA', fieldNum: '28', ruleNum: 14 },
   insurance_type: { options: insuranceTypeOptions, segment: 'IN1', fieldNum: '15', ruleNum: 21 },
   state: { options: stateOptions, segment: 'PID', fieldNum: '11.4', ruleNum: 11 },
+  // PR1 segment code tables (Rules #54, #55)
+  service_modality: { options: serviceModalityOptions, segment: 'PR1', fieldNum: '6', ruleNum: 55 },
+  modifiers: { options: modifierOptions, segment: 'PR1', fieldNum: '16', ruleNum: 54 },
 };
 
 // Required fields by message type
@@ -212,6 +268,15 @@ export function validateRecord(record: RecordToValidate): ValidationResult {
 
   // 7. Date validations (Rules #46, #47)
   validateDates(record, messageType, errors, warnings);
+
+  // 8. Education age rules (Rule #23)
+  validateEducationAgeRules(record, errors, warnings);
+
+  // 9. Procedure/Diagnosis date validations (Rules #50, #52, #53)
+  validateProcedureDiagnosisDates(record, errors, warnings);
+
+  // 10. Assessment validations (Rules #45, #56, #58)
+  validateAssessmentRules(record, errors, warnings);
 
   const fatalCount = errors.filter(e => e.severity === 'FATAL').length;
   const warningCount = warnings.length;
@@ -1061,6 +1126,300 @@ function validateCrossFieldRules(
           currentValue: record.client_transaction_type,
           ruleNumber: 43,
         });
+      }
+    }
+  }
+}
+
+/**
+ * Rule #23: Education age validation
+ * If education code is 12D-19A (high school diploma through doctorate), consumer must be >= 17
+ */
+function validateEducationAgeRules(
+  record: RecordToValidate,
+  errors: ValidationError[],
+  warnings: ValidationError[]
+): void {
+  if (!record.education || !record.dob) return;
+
+  const dob = parseDate(record.dob);
+  if (!dob) return;
+
+  const age = calculateAge(dob);
+
+  // Higher education codes that require age >= 17
+  const higherEdCodes = ['12D', '13A', '14A', '15A', '16A', '17A', '18A', '19A'];
+
+  if (higherEdCodes.includes(record.education) && age < 17) {
+    warnings.push({
+      field: 'education',
+      segment: 'ZAA',
+      code: 'ZAA 0302',
+      message: `Education Level ${record.education} requires consumer to be at least 17 years old`,
+      severity: 'WARNING',
+      currentValue: record.education,
+      ruleNumber: 23,
+    });
+  }
+}
+
+/**
+ * Rules #50, #52, #53: Procedure and Diagnosis date validations
+ */
+function validateProcedureDiagnosisDates(
+  record: RecordToValidate,
+  errors: ValidationError[],
+  warnings: ValidationError[]
+): void {
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
+  const dob = record.dob ? parseDate(record.dob) : null;
+
+  // Rule #50: Service Date (PR1.5)
+  if (record.service_date && record.service_date.trim() !== '') {
+    const serviceDate = parseDate(record.service_date);
+
+    if (!serviceDate) {
+      errors.push({
+        field: 'service_date',
+        segment: 'PR1',
+        code: 'PR1 0501',
+        message: 'Service Date must be a valid date in YYYYMMDD format',
+        severity: 'FATAL',
+        currentValue: record.service_date,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260115)',
+        ruleNumber: 50,
+      });
+    } else {
+      // Must be <= today
+      if (serviceDate > today) {
+        errors.push({
+          field: 'service_date',
+          segment: 'PR1',
+          code: 'PR1 0502',
+          message: 'Service Date cannot be a future date',
+          severity: 'FATAL',
+          currentValue: record.service_date,
+          ruleNumber: 50,
+        });
+      }
+      // Must be >= DOB
+      if (dob && serviceDate < dob) {
+        errors.push({
+          field: 'service_date',
+          segment: 'PR1',
+          code: 'PR1 0503',
+          message: 'Service Date must be >= Date of Birth',
+          severity: 'FATAL',
+          currentValue: record.service_date,
+          ruleNumber: 50,
+        });
+      }
+    }
+  }
+
+  // Rule #52: Diagnosis Start Date (DG1.5.1)
+  if (record.diagnosis_start_date && record.diagnosis_start_date.trim() !== '') {
+    const dxStartDate = parseDate(record.diagnosis_start_date);
+
+    if (!dxStartDate) {
+      errors.push({
+        field: 'diagnosis_start_date',
+        segment: 'DG1',
+        code: 'DG1 0501',
+        message: 'Diagnosis Start Date must be a valid date in YYYYMMDD format',
+        severity: 'FATAL',
+        currentValue: record.diagnosis_start_date,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260115)',
+        ruleNumber: 52,
+      });
+    } else {
+      // Must be <= today
+      if (dxStartDate > today) {
+        errors.push({
+          field: 'diagnosis_start_date',
+          segment: 'DG1',
+          code: 'DG1 0502',
+          message: 'Diagnosis Start Date cannot be a future date',
+          severity: 'FATAL',
+          currentValue: record.diagnosis_start_date,
+          ruleNumber: 52,
+        });
+      }
+      // Must be >= DOB
+      if (dob && dxStartDate < dob) {
+        errors.push({
+          field: 'diagnosis_start_date',
+          segment: 'DG1',
+          code: 'DG1 0503',
+          message: 'Diagnosis Start Date must be >= Date of Birth',
+          severity: 'FATAL',
+          currentValue: record.diagnosis_start_date,
+          ruleNumber: 52,
+        });
+      }
+    }
+  }
+
+  // Rule #53: Diagnosis End Date (DG1.5.2)
+  if (record.diagnosis_end_date && record.diagnosis_end_date.trim() !== '') {
+    const dxEndDate = parseDate(record.diagnosis_end_date);
+    const dxStartDate = record.diagnosis_start_date ? parseDate(record.diagnosis_start_date) : null;
+
+    if (!dxEndDate) {
+      errors.push({
+        field: 'diagnosis_end_date',
+        segment: 'DG1',
+        code: 'DG1 0504',
+        message: 'Diagnosis End Date must be a valid date in YYYYMMDD format',
+        severity: 'FATAL',
+        currentValue: record.diagnosis_end_date,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260115)',
+        ruleNumber: 53,
+      });
+    } else {
+      // Must be <= today
+      if (dxEndDate > today) {
+        errors.push({
+          field: 'diagnosis_end_date',
+          segment: 'DG1',
+          code: 'DG1 0505',
+          message: 'Diagnosis End Date cannot be a future date',
+          severity: 'FATAL',
+          currentValue: record.diagnosis_end_date,
+          ruleNumber: 53,
+        });
+      }
+      // Must be >= Start Date
+      if (dxStartDate && dxEndDate < dxStartDate) {
+        errors.push({
+          field: 'diagnosis_end_date',
+          segment: 'DG1',
+          code: 'DG1 0506',
+          message: 'Diagnosis End Date must be >= Diagnosis Start Date',
+          severity: 'FATAL',
+          currentValue: record.diagnosis_end_date,
+          ruleNumber: 53,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Rules #45, #56, #58: Assessment validations
+ */
+function validateAssessmentRules(
+  record: RecordToValidate,
+  errors: ValidationError[],
+  warnings: ValidationError[]
+): void {
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
+
+  // Rule #45: First Available Appointment must be >= Assessment Date
+  if (record.first_available_appointment && record.assessment_date) {
+    const firstAppt = parseDate(record.first_available_appointment);
+    const assessmentDate = parseDate(record.assessment_date);
+
+    if (firstAppt && assessmentDate && firstAppt < assessmentDate) {
+      errors.push({
+        field: 'first_available_appointment',
+        segment: 'ZAA',
+        code: 'ZAA 2401',
+        message: 'First Available Appointment Date must be >= Assessment Date',
+        severity: 'FATAL',
+        currentValue: record.first_available_appointment,
+        ruleNumber: 45,
+      });
+    }
+  }
+
+  // Rule #56: Assessment Date validation (12 fields)
+  // Assessment dates must be valid dates, <= today
+  for (let i = 1; i <= 12; i++) {
+    const dateField = `assessment_date_${i}`;
+    const actionField = `assessment_action_${i}`;
+    const valueField = `assessment_value_${i}`;
+
+    const dateKey = dateField as keyof RecordToValidate;
+    const actionKey = actionField as keyof RecordToValidate;
+    const valueKey = valueField as keyof RecordToValidate;
+
+    const dateValue = record[dateKey];
+    const actionValue = record[actionKey];
+    const assessmentValue = record[valueKey];
+
+    if (dateValue && dateValue.trim() !== '') {
+      const assessDate = parseDate(dateValue);
+
+      if (!assessDate) {
+        errors.push({
+          field: dateField,
+          segment: 'ZAA',
+          code: `ZAA ${28 + i}01`,
+          message: `Assessment Date ${i} must be a valid date in YYYYMMDD format`,
+          severity: 'FATAL',
+          currentValue: dateValue,
+          suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260115)',
+          ruleNumber: 56,
+        });
+      } else if (assessDate > today) {
+        errors.push({
+          field: dateField,
+          segment: 'ZAA',
+          code: `ZAA ${28 + i}02`,
+          message: `Assessment Date ${i} cannot be a future date`,
+          severity: 'FATAL',
+          currentValue: dateValue,
+          ruleNumber: 56,
+        });
+      }
+    }
+
+    // Rule #58: Assessment Value validation
+    // When action is A (Add) or C (Change), value is required
+    // When action is D (Delete), value should be empty
+    if (actionValue && actionValue.trim() !== '') {
+      const validActions = ['A', 'C', 'D'];
+
+      if (!validActions.includes(actionValue)) {
+        errors.push({
+          field: actionField,
+          segment: 'ZAA',
+          code: `ZAA ${28 + i}03`,
+          message: `Assessment Action ${i} must be A (Add), C (Change), or D (Delete)`,
+          severity: 'FATAL',
+          currentValue: actionValue,
+          validValues: validActions,
+          ruleNumber: 58,
+        });
+      } else {
+        // If action is A or C, value is required
+        if ((actionValue === 'A' || actionValue === 'C') && (!assessmentValue || assessmentValue.trim() === '')) {
+          warnings.push({
+            field: valueField,
+            segment: 'ZAA',
+            code: `ZAA ${28 + i}04`,
+            message: `Assessment Value ${i} is required when Assessment Action is Add or Change`,
+            severity: 'WARNING',
+            currentValue: assessmentValue || null,
+            ruleNumber: 58,
+          });
+        }
+
+        // If action is D, value should be empty (warning only)
+        if (actionValue === 'D' && assessmentValue && assessmentValue.trim() !== '') {
+          warnings.push({
+            field: valueField,
+            segment: 'ZAA',
+            code: `ZAA ${28 + i}05`,
+            message: `Assessment Value ${i} should be empty when Assessment Action is Delete`,
+            severity: 'WARNING',
+            currentValue: assessmentValue,
+            ruleNumber: 58,
+          });
+        }
       }
     }
   }

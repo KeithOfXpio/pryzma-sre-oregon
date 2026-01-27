@@ -503,6 +503,59 @@ export const stateOptions: LookupOption[] = [
 ];
 
 // ============================================
+// Service Modality (PR1-6.1) - Rule #55
+// ============================================
+export const serviceModalityOptions: LookupOption[] = [
+  { code: '01A', description: 'Individual' },
+  { code: '02A', description: 'Group' },
+  { code: '03A', description: 'Family' },
+  { code: '04A', description: 'Collateral' },
+  { code: '05A', description: 'Crisis' },
+  { code: '06A', description: 'Medication' },
+  { code: '07A', description: 'Peer Support' },
+  { code: '08A', description: 'Residential' },
+  { code: '09A', description: 'Inpatient' },
+  { code: '10A', description: 'Other' },
+  { code: '96A', description: 'Not Applicable' },
+  { code: '97A', description: 'Unknown' },
+  { code: '98A', description: 'Not Collected' },
+];
+
+// ============================================
+// Procedure Modifiers (PR1-16) - Rule #54
+// ============================================
+export const modifierOptions: LookupOption[] = [
+  { code: 'GT', description: 'Telehealth - Interactive Audio/Video' },
+  { code: 'HO', description: 'Masters Level Clinician' },
+  { code: 'HP', description: 'Doctoral Level Clinician' },
+  { code: 'HQ', description: 'Group Setting' },
+  { code: 'HR', description: 'Family/Couple without client present' },
+  { code: 'HS', description: 'Family/Couple with client present' },
+  { code: 'TG', description: 'Complex/High Tech Level of Care' },
+  { code: 'TL', description: 'Early Intervention/Birth to 3' },
+  { code: 'U1', description: 'Modifier U1 - Special circumstance' },
+  { code: 'U2', description: 'Modifier U2 - Special circumstance' },
+  { code: 'U3', description: 'Modifier U3 - Special circumstance' },
+  { code: 'U4', description: 'Modifier U4 - Special circumstance' },
+  { code: 'U5', description: 'Modifier U5 - Special circumstance' },
+  { code: 'UA', description: 'Modifier UA' },
+  { code: 'UC', description: 'Modifier UC' },
+  { code: '95', description: 'Synchronous Telemedicine' },
+  { code: '96A', description: 'Not Applicable' },
+  { code: '97A', description: 'Unknown' },
+  { code: '98A', description: 'Not Collected' },
+];
+
+// ============================================
+// Assessment Action Codes - Rule #56, #58
+// ============================================
+export const assessmentActionOptions: LookupOption[] = [
+  { code: 'A', description: 'Add - New assessment' },
+  { code: 'C', description: 'Change - Update existing' },
+  { code: 'D', description: 'Delete - Remove assessment' },
+];
+
+// ============================================
 // Virginia Agency Codes
 // ============================================
 export const agencyOptions: LookupOption[] = [
@@ -579,6 +632,9 @@ export const allLookups = {
   transaction_type: transactionTypeOptions,
   state: stateOptions,
   agency: agencyOptions,
+  service_modality: serviceModalityOptions,
+  modifier: modifierOptions,
+  assessment_action: assessmentActionOptions,
 };
 
 // Helper function to get description by code
