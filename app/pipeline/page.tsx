@@ -116,6 +116,15 @@ interface PipelineResult {
   validRecords: number;
   rejectedRecords: number;
   hl7FilePath: string | null;
+  submissionMode?: string;
+  submissionConfig?: {
+    mode: 'mirth' | 'direct' | 'file';
+    directEnabled: boolean;
+    description: string;
+  };
+  environmentMode?: 'demo' | 'test' | 'production';
+  environmentModeLabel?: string;
+  isDemoMode?: boolean;
 }
 
 // Mirth Dashboard Types
@@ -168,7 +177,12 @@ export default function PipelinePage() {
   const [mirthActionLoading, setMirthActionLoading] = useState<string | null>(null);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [currentSubStep, setCurrentSubStep] = useState<string>('');
+  const [environmentMode, setEnvironmentMode] = useState<'demo' | 'test' | 'production'>('demo');
+  const [environmentModeLabel, setEnvironmentModeLabel] = useState<string>('Demo Mode');
+  const [showModeDropdown, setShowModeDropdown] = useState(false);
+  const [modeChanging, setModeChanging] = useState(false);
   const activityLogRef = useRef<HTMLDivElement>(null);
+  const modeDropdownRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll activity log to bottom when new entries are added
   useEffect(() => {
@@ -176,6 +190,77 @@ export default function PipelinePage() {
       activityLogRef.current.scrollTop = activityLogRef.current.scrollHeight;
     }
   }, [activityLog]);
+
+  // Fetch initial environment mode on mount
+  useEffect(() => {
+    const fetchEnvironmentMode = async () => {
+      try {
+        const response = await fetch('/api/settings');
+        const data = await response.json();
+        if (data.settings?.environmentMode) {
+          setEnvironmentMode(data.settings.environmentMode);
+          setEnvironmentModeLabel(data.settings.environmentModeLabel || 'Unknown Mode');
+        }
+      } catch (error) {
+        console.error('Failed to fetch environment mode:', error);
+      }
+    };
+    fetchEnvironmentMode();
+  }, []);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (modeDropdownRef.current && !modeDropdownRef.current.contains(event.target as Node)) {
+        setShowModeDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Change environment mode
+  const changeEnvironmentMode = async (newMode: 'demo' | 'test' | 'production') => {
+    if (newMode === environmentMode) {
+      setShowModeDropdown(false);
+      return;
+    }
+
+    // Confirm production mode
+    if (newMode === 'production') {
+      const confirmed = window.confirm(
+        '⚠️ PRODUCTION MODE WARNING\n\n' +
+        'Setting production mode will submit REAL data to DBHDS.\n\n' +
+        'Are you sure you want to switch to production mode?'
+      );
+      if (!confirmed) return;
+    }
+
+    setModeChanging(true);
+    try {
+      const response = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          environmentMode: newMode,
+          confirmProduction: newMode === 'production',
+        }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        setEnvironmentMode(data.settings.environmentMode);
+        setEnvironmentModeLabel(data.settings.environmentModeLabel);
+      } else {
+        alert(`Failed to change mode: ${data.error}`);
+      }
+    } catch (error) {
+      console.error('Failed to change environment mode:', error);
+      alert('Failed to change environment mode');
+    } finally {
+      setModeChanging(false);
+      setShowModeDropdown(false);
+    }
+  };
 
   const toggleRecord = (id: number) => {
     const newExpanded = new Set(expandedRecords);
@@ -207,116 +292,135 @@ export default function PipelinePage() {
     setActivityLog([]);
     setCurrentSubStep('');
 
+    // Check if we're in demo mode (simulated progress) or real mode
+    const isDemo = environmentMode === 'demo';
+
     try {
       // ========== EXTRACT PHASE ==========
       setCurrentStep('extract');
 
-      addActivity('extract', 'Connecting to NextGen database...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('extract', 'Connection established', 'success', 'PostgreSQL @ localhost:5432');
+      if (isDemo) {
+        // Demo mode: Show simulated progress for training/demos
+        addActivity('extract', 'Connecting to NextGen database...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('extract', 'Connection established', 'success', 'PostgreSQL @ localhost:5432');
 
-      addActivity('extract', 'Scanning patients table for changes...', 'processing');
-      await new Promise(r => setTimeout(r, 500));
-      addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
+        addActivity('extract', 'Scanning patients table for changes...', 'processing');
+        await new Promise(r => setTimeout(r, 500));
+        addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
 
-      addActivity('extract', 'Calculating delta since last batch...', 'processing');
-      await new Promise(r => setTimeout(r, 500));
-      addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
+        addActivity('extract', 'Calculating delta since last batch...', 'processing');
+        await new Promise(r => setTimeout(r, 500));
+        addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
 
-      addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Identifying discharges (A03)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Identifying updates (A08)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Identifying discharges (A03)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Identifying updates (A08)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('extract', 'Joining visit data (PV1)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
-      addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('extract', 'Joining visit data (PV1)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+        addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
+        addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
+      } else {
+        // Test/Production mode: Show real progress only
+        addActivity('extract', 'Extracting records from database...', 'processing');
+      }
 
       // ========== VALIDATE PHASE ==========
       setCurrentStep('validate');
 
-      addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
+      if (isDemo) {
+        addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
 
-      addActivity('validate', 'Checking required fields per message type...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
+        addActivity('validate', 'Checking required fields per message type...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
 
-      addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Checking discharge status codes...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Checking discharge status codes...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
 
-      addActivity('validate', 'Running cross-field logic rules...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('validate', 'Running cross-field logic rules...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
+        addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
+      } else {
+        addActivity('validate', 'Validating records against DBHDS rules...', 'processing');
+      }
 
       // ========== TRANSFORM PHASE ==========
       setCurrentStep('transform');
 
-      addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+      if (isDemo) {
+        addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
+        addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
 
-      addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
+        addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
 
-      addActivity('transform', 'Mapping visit data to PV1...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
+        addActivity('transform', 'Mapping visit data to PV1...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
 
-      addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
+        addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
 
-      addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('transform', 'Applying code translations...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
+        addActivity('transform', 'Applying code translations...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
+      } else {
+        addActivity('transform', 'Transforming records to HL7 v2.8 format...', 'processing');
+      }
 
       // ========== LOAD PHASE ==========
       setCurrentStep('load');
 
-      addActivity('load', 'Generating batch ID...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+      if (isDemo) {
+        addActivity('load', 'Generating batch ID...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+      }
 
       addActivity('load', 'Calling pipeline API...', 'processing');
       const response = await fetch('/api/pipeline/transparent', {
@@ -329,19 +433,34 @@ export default function PipelinePage() {
 
       const data = await response.json();
 
+      // Update environment mode from API response
+      if (data.environmentMode) {
+        setEnvironmentMode(data.environmentMode);
+        setEnvironmentModeLabel(data.environmentModeLabel || 'Unknown Mode');
+      }
+
       addActivity('load', `Processed ${data.totalRecords} records`, 'info');
       addActivity('load', `Valid records: ${data.validRecords}`, 'success');
       if (data.rejectedRecords > 0) {
         addActivity('load', `Rejected records: ${data.rejectedRecords}`, 'warning');
       }
 
-      addActivity('load', 'Assembling HL7 batch file...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+      if (isDemo) {
+        addActivity('load', 'Assembling HL7 batch file...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+      }
 
       if (data.hl7FilePath) {
-        addActivity('load', 'Writing HL7 file to output directory...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
+        if (isDemo) {
+          addActivity('load', 'Writing HL7 file to output directory...', 'processing');
+          await new Promise(r => setTimeout(r, 400));
+        }
         addActivity('load', `File saved: ${data.hl7FilePath}`, 'success');
+      }
+
+      // Show submission mode in real modes
+      if (!isDemo && data.submissionMode) {
+        addActivity('load', `Submission mode: ${data.submissionMode}`, 'info');
       }
 
       addActivity('load', 'Pipeline complete!', 'success', `Batch ${data.batchId} ready for transmission`);
@@ -425,12 +544,83 @@ export default function PipelinePage() {
       <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-black">
-              Transparent State Reporting Pipeline
-            </h1>
-            <p className="text-gray-700 mt-1 font-medium">
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="text-2xl font-bold text-black">
+                Transparent State Reporting Pipeline
+              </h1>
+              {/* Environment Mode Selector */}
+              <div className="relative" ref={modeDropdownRef}>
+                <button
+                  onClick={() => setShowModeDropdown(!showModeDropdown)}
+                  disabled={running || modeChanging}
+                  className={`px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity disabled:cursor-not-allowed ${
+                    environmentMode === 'demo' ? 'bg-orange-100 text-orange-800 border-2 border-orange-300' :
+                    environmentMode === 'test' ? 'bg-blue-100 text-blue-800 border-2 border-blue-300' :
+                    'bg-green-100 text-green-800 border-2 border-green-300'
+                  }`}
+                >
+                  {modeChanging ? (
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <>
+                      {environmentMode === 'demo' && '🎭 '}
+                      {environmentMode === 'test' && '🧪 '}
+                      {environmentMode === 'production' && '🚀 '}
+                    </>
+                  )}
+                  {environmentModeLabel}
+                  <ChevronDown className="w-3 h-3 ml-1" />
+                </button>
+                {showModeDropdown && (
+                  <div className="absolute top-full left-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-200 z-50 min-w-[280px]">
+                    <div className="p-2 border-b border-gray-100">
+                      <span className="text-xs font-bold text-gray-500 uppercase">Select Mode</span>
+                    </div>
+                    <button
+                      onClick={() => changeEnvironmentMode('demo')}
+                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 ${environmentMode === 'demo' ? 'bg-orange-50' : ''}`}
+                    >
+                      <span className="text-xl">🎭</span>
+                      <div className="text-left">
+                        <div className="font-bold text-gray-900">Demo Mode</div>
+                        <div className="text-xs text-gray-500">Simulated progress, no real submission</div>
+                      </div>
+                      {environmentMode === 'demo' && <CheckCircle2 className="w-5 h-5 text-orange-600 ml-auto" />}
+                    </button>
+                    <button
+                      onClick={() => changeEnvironmentMode('test')}
+                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 border-t border-gray-100 ${environmentMode === 'test' ? 'bg-blue-50' : ''}`}
+                    >
+                      <span className="text-xl">🧪</span>
+                      <div className="text-left">
+                        <div className="font-bold text-gray-900">Test Mode</div>
+                        <div className="text-xs text-gray-500">Real submission to DBHDS test endpoint</div>
+                      </div>
+                      {environmentMode === 'test' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
+                    </button>
+                    <button
+                      onClick={() => changeEnvironmentMode('production')}
+                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 border-t border-gray-100 ${environmentMode === 'production' ? 'bg-green-50' : ''}`}
+                    >
+                      <span className="text-xl">🚀</span>
+                      <div className="text-left">
+                        <div className="font-bold text-gray-900">Production</div>
+                        <div className="text-xs text-red-600 font-medium">Real submission to DBHDS LIVE</div>
+                      </div>
+                      {environmentMode === 'production' && <CheckCircle2 className="w-5 h-5 text-green-600 ml-auto" />}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+            <p className="text-gray-700 font-medium">
               Full visibility into Extract → Validate → Transform → Load
             </p>
+            {environmentMode !== 'demo' && (
+              <p className="text-sm text-gray-500 mt-1">
+                Real submissions - simulated progress messages disabled
+              </p>
+            )}
           </div>
           <button
             onClick={runPipeline}
