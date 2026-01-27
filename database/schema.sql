@@ -1409,3 +1409,33 @@ SELECT
   'Add date comparison validation to pre-validation engine.',
   'low', 'detected'
 WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'PV1-44/45 (Dates)');
+
+-- ============================================
+-- Pipeline Logs Table
+-- Stores all pipeline execution events for analysis
+-- ============================================
+CREATE TABLE IF NOT EXISTS pipeline_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT,
+    run_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,  -- 'start', 'phase', 'error', 'warning', 'info', 'complete'
+    phase TEXT,                -- 'extract', 'validate', 'transform', 'load', 'submit'
+    level TEXT DEFAULT 'info', -- 'debug', 'info', 'warning', 'error', 'fatal'
+    message TEXT NOT NULL,
+    details TEXT,              -- JSON with additional context
+    error_code TEXT,
+    error_stack TEXT,
+    environment_mode TEXT,     -- 'demo', 'test', 'production'
+    records_processed INTEGER,
+    records_valid INTEGER,
+    records_rejected INTEGER,
+    duration_ms INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Index for fast log queries
+CREATE INDEX IF NOT EXISTS idx_pipeline_logs_run_id ON pipeline_logs(run_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_logs_batch_id ON pipeline_logs(batch_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_logs_level ON pipeline_logs(level);
+CREATE INDEX IF NOT EXISTS idx_pipeline_logs_created_at ON pipeline_logs(created_at);
+CREATE INDEX IF NOT EXISTS idx_pipeline_logs_event_type ON pipeline_logs(event_type);

@@ -2,6 +2,8 @@
 
 Virginia DBHDS State Reporting Engine - Web UI for HL7 v2.8 ADT message generation.
 
+**THIS IS THE ACTIVE PROJECT.** Ignore `../pryzma-sre-poc/` — that's a deprecated Python prototype.
+
 ---
 
 ## 🚀 COLD START INSTRUCTIONS
@@ -24,6 +26,7 @@ Virginia DBHDS State Reporting Engine - Web UI for HL7 v2.8 ADT message generati
 - `lib/validation-engine.ts` (1200+ lines)
 - `lib/lookups.ts` (600+ lines)
 - Multiple files "to understand the project"
+- Anything in `../pryzma-sre-poc/` (deprecated)
 
 **DO this instead:**
 - Read ONE file when you're about to edit it
@@ -43,6 +46,16 @@ You lost context. Don't panic. Don't reload everything.
 
 ---
 
+## Source of Truth Documents
+
+Virginia DBHDS official specs (in parent directory):
+- `../CSB Data Business Rules V1.7.xlsx` — All validation rules
+- `../DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v1.8.docx` — HL7 message spec
+
+**DO NOT load these on startup.** Only reference when debugging a specific rule.
+
+---
+
 ## Project Structure
 
 ```
@@ -58,8 +71,8 @@ pryzma-sre-demo/
 │   ├── types.ts              # TypeScript types
 │   └── db.ts                 # Database connection
 ├── docs/
-│   ├── DBHDS_BUSINESS_RULES_V1.7.txt    # Reference ONLY
-│   ├── DBHDS_INTERFACE_DESIGN_V1.8.txt  # Reference ONLY
+│   ├── DBHDS_BUSINESS_RULES_V1.7.txt    # Text extract of Excel rules
+│   ├── DBHDS_INTERFACE_DESIGN_V1.8.txt  # Text extract of Word spec
 │   └── SPEC_COMPLIANCE.md               # Compliance tracking
 ├── database/            # Prisma schema
 └── scripts/             # Utility scripts
@@ -81,14 +94,6 @@ npm run dev
 ```bash
 npx tsc --noEmit
 ```
-
-## Source Documents (REFERENCE ONLY — DON'T LOAD ON STARTUP)
-
-| Document | When to Load |
-|----------|--------------|
-| `docs/DBHDS_BUSINESS_RULES_V1.7.txt` | Debugging specific rule ID |
-| `docs/DBHDS_INTERFACE_DESIGN_V1.8.txt` | Checking field positions |
-| `docs/SPEC_COMPLIANCE.md` | Tracking what's implemented |
 
 ## Key Files (Load ONE at a time)
 

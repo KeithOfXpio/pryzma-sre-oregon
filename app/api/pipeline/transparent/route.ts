@@ -3,6 +3,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import fs from 'fs';
 import path from 'path';
+import {
+  isDBHDSDirectEnabled,
+  getSubmissionMode,
+  getSubmissionModeLabel,
+  getEnvironmentMode,
+  getEnvironmentModeLabel,
+  isDemoMode,
+} from '@/lib/dbhds-client';
+import { createPipelineLogger } from '@/lib/pipeline-logger';
 
 const AGENCY_CODE = '27A';
 const MIRTH_OUTPUT_DIR = path.join(process.cwd(), 'output');
@@ -409,8 +418,12 @@ function buildHL7Message(record: ExtractedRecord, diagnoses: DiagnosisRecord[], 
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function POST(_request: NextRequest) {
+  const logger = createPipelineLogger();
+  logger.start('Pipeline execution initiated');
+
   try {
     // EXTRACT: Pull all records from database
+    logger.phaseStart('extract', 'Starting data extraction from database');
     const extractQuery = `
       SELECT
         p.id as patient_id,
@@ -467,8 +480,10 @@ export async function POST(_request: NextRequest) {
     `;
 
     const extractedRecords = db.prepare(extractQuery).all() as ExtractedRecord[];
+    logger.info(`Extracted ${extractedRecords.length} records from database`);
 
     // Process each record
+    logger.phaseStart('validate', 'Starting validation phase');
     const processedRecords = [];
     const validMessages: string[] = [];
     let validCount = 0;
@@ -510,32 +525,70 @@ export async function POST(_request: NextRequest) {
       });
     }
 
+    logger.info(`Validation complete: ${validCount} valid, ${rejectedCount} rejected`);
+
     // LOAD: Write HL7 file
+    logger.phaseStart('load', 'Starting HL7 file generation');
     let hl7FilePath: string | null = null;
     if (validMessages.length > 0) {
       const fileName = `DBHDS_ADT_${formatHL7DateTime()}.hl7`;
       hl7FilePath = path.join(MIRTH_OUTPUT_DIR, fileName);
       fs.writeFileSync(hl7FilePath, validMessages.join('\r\n'));
+      logger.info(`HL7 file written: ${fileName}`, { path: hl7FilePath, messageCount: validMessages.length });
+    } else {
+      logger.warn('No valid messages to write - HL7 file not created');
     }
 
     // Generate batch ID
     const now = new Date();
     const batchId = `BATCH-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${now.getTime().toString().slice(-6)}`;
+    logger.setBatchId(batchId);
+
+    // Get submission mode info
+    const submissionMode = getSubmissionMode();
+    const directEnabled = isDBHDSDirectEnabled();
+    const envMode = getEnvironmentMode();
+
+    // Log completion
+    logger.complete('Pipeline execution completed successfully', {
+      processed: extractedRecords.length,
+      valid: validCount,
+      rejected: rejectedCount,
+    });
 
     return NextResponse.json({
       success: true,
       batchId,
+      runId: logger.getRunId(),
       extractedRecords,
       processedRecords,
       totalRecords: extractedRecords.length,
       validRecords: validCount,
       rejectedRecords: rejectedCount,
       hl7FilePath,
+      submissionMode: getSubmissionModeLabel(submissionMode),
+      submissionConfig: {
+        mode: submissionMode,
+        directEnabled,
+        description: directEnabled
+          ? 'Messages will be sent directly to DBHDS API'
+          : 'Messages will be written for Mirth Connect pickup',
+      },
+      environmentMode: envMode,
+      environmentModeLabel: getEnvironmentModeLabel(),
+      isDemoMode: isDemoMode(),
     });
   } catch (error) {
+    // Log the error
+    logger.fatal('Pipeline execution failed', error, 'PIPELINE_ERROR');
+
     console.error('Transparent pipeline error:', error);
     return NextResponse.json(
-      { error: 'Pipeline failed', details: String(error) },
+      {
+        error: 'Pipeline failed',
+        details: String(error),
+        runId: logger.getRunId(),
+      },
       { status: 500 }
     );
   }

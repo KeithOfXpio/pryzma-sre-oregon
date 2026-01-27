@@ -14,6 +14,15 @@ import {
   RecordToValidate,
   ValidationResult as EngineValidationResult,
 } from '@/lib/validation-engine';
+import {
+  isDBHDSDirectEnabled,
+  submitBatch,
+  getSubmissionMode,
+  getSubmissionModeLabel,
+  getEnvironmentMode,
+  getEnvironmentModeLabel,
+  isDemoMode,
+} from '@/lib/dbhds-client';
 import fs from 'fs';
 import path from 'path';
 
@@ -581,13 +590,48 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Write HL7 file
+    // Determine submission mode and submit messages
+    const submissionMode = getSubmissionMode();
     let hl7FilePath: string | null = null;
+    let directSubmissionResults: Map<string, { success: boolean; ackCode: string | null; errors: Array<{ code: string; message: string; severity: string }> }> | null = null;
+
     if (validMessages.length > 0) {
-      const fileName = `DBHDS_ADT_${formatHL7DateTime()}.hl7`;
-      hl7FilePath = path.join(MIRTH_OUTPUT_DIR, fileName);
-      // Join messages with CRLF separator
-      fs.writeFileSync(hl7FilePath, validMessages.map(m => m.hl7Content).join('\r\n'));
+      if (isDBHDSDirectEnabled()) {
+        // Direct DBHDS API submission (no Mirth required)
+        console.log(`Submitting ${validMessages.length} messages via ${getSubmissionModeLabel(submissionMode)}`);
+
+        const batchResult = await submitBatch(
+          validMessages.map(m => m.hl7Content),
+          batchId,
+          (completed, total) => {
+            console.log(`Submitted ${completed}/${total} messages to DBHDS`);
+          }
+        );
+
+        // Map results by message control ID for later processing
+        directSubmissionResults = new Map();
+        batchResult.results.forEach((result, index) => {
+          const msg = validMessages[index];
+          directSubmissionResults!.set(msg.messageControlId, {
+            success: result.success,
+            ackCode: result.ackCode,
+            errors: result.errors.map(e => ({
+              code: e.code,
+              message: e.message,
+              severity: e.severity,
+            })),
+          });
+        });
+
+        console.log(`DBHDS submission complete: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings`);
+      } else {
+        // Legacy Mirth file-based submission
+        const fileName = `DBHDS_ADT_${formatHL7DateTime()}.hl7`;
+        hl7FilePath = path.join(MIRTH_OUTPUT_DIR, fileName);
+        // Join messages with CRLF separator
+        fs.writeFileSync(hl7FilePath, validMessages.map(m => m.hl7Content).join('\r\n'));
+        console.log(`Wrote ${validMessages.length} messages to ${hl7FilePath} for Mirth pickup`);
+      }
     }
 
     // Save batch record and track individual messages
@@ -615,19 +659,51 @@ export async function POST(request: NextRequest) {
         completed_at: new Date().toISOString(),
       });
 
-      // Track individual HL7 messages for ACK matching
+      // Track individual HL7 messages - include ACK status if using direct submission
       for (const msg of validMessages) {
-        hl7MessageQueries.insert.run({
+        const directResult = directSubmissionResults?.get(msg.messageControlId);
+        const messageStatus = directResult
+          ? (directResult.success ? 'accepted' : 'rejected')
+          : 'pending'; // Pending if using Mirth (waiting for ACK file)
+
+        const hl7MsgResult = hl7MessageQueries.insert.run({
           batch_id: batchDbId,
           patient_id: msg.record.patient_id,
           visit_id: msg.record.visit_id,
           message_control_id: msg.messageControlId,
           message_type: msg.record.message_type,
           hl7_content: msg.hl7Content,
-          status: 'pending',
+          status: messageStatus,
           validation_status: 'passed',
-          validation_errors_json: null,
+          validation_errors_json: directResult?.errors?.length
+            ? JSON.stringify(directResult.errors)
+            : null,
         });
+
+        // If direct submission failed, create rejection queue entry
+        if (directResult && !directResult.success && directResult.errors.length > 0) {
+          const msgDbId = Number(hl7MsgResult.lastInsertRowid);
+          for (const err of directResult.errors) {
+            rejectionQueueQueries.insert.run({
+              message_id: msgDbId,
+              batch_id: batchDbId,
+              patient_id: msg.record.patient_id,
+              visit_id: msg.record.visit_id,
+              error_source: 'dbhds_ack',
+              error_category: 'dbhds_rejection',
+              error_code: err.code,
+              error_field: null,
+              error_segment: null,
+              error_description: err.message,
+              current_value: null,
+              valid_values_json: null,
+              suggested_fix: null,
+              fix_type: null,
+              status: 'pending',
+              priority: err.severity === 'fatal' ? 1 : 2,
+            });
+          }
+        }
       }
 
       // Insert validation errors and create rejection queue entries for failed records
@@ -678,13 +754,26 @@ export async function POST(request: NextRequest) {
       return { batchDbId };
     });
 
+    // Count direct submission results
+    let dbhdsAccepted = 0;
+    let dbhdsRejected = 0;
+    if (directSubmissionResults) {
+      directSubmissionResults.forEach(r => {
+        if (r.success) dbhdsAccepted++;
+        else dbhdsRejected++;
+      });
+    }
+
     return NextResponse.json({
       success: true,
       batchId,
       totalRecords: records.length,
       validRecords: validCount,
       rejectedRecords: rejectedCount,
-      hl7FilePath,
+      submissionMode: getSubmissionModeLabel(submissionMode),
+      submissionDetails: isDBHDSDirectEnabled()
+        ? { method: 'direct', accepted: dbhdsAccepted, rejected: dbhdsRejected }
+        : { method: 'mirth', hl7FilePath },
       errors: allErrors.flatMap(e => e.errors),
     });
   } catch (error) {
@@ -709,9 +798,21 @@ export async function GET() {
       'SELECT * FROM batches ORDER BY created_at DESC LIMIT 1'
     ).get();
 
+    // Get current submission mode
+    const submissionMode = getSubmissionMode();
+    const envMode = getEnvironmentMode();
+
     return NextResponse.json({
       pendingRecords: pendingChanges.count,
       lastBatch,
+      submissionMode: getSubmissionModeLabel(submissionMode),
+      submissionConfig: {
+        mode: submissionMode,
+        directEnabled: isDBHDSDirectEnabled(),
+      },
+      environmentMode: envMode,
+      environmentModeLabel: getEnvironmentModeLabel(),
+      isDemoMode: isDemoMode(),
     });
   } catch (error) {
     console.error('Error getting pipeline status:', error);

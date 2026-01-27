@@ -398,7 +398,7 @@ export default function ArchitecturePage() {
           <ul className="space-y-2 text-sm">
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
-              <span><strong>Railway</strong> - Hosting</span>
+              <span><strong>Railway</strong> - Hosting (Demo)</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
@@ -413,6 +413,35 @@ export default function ArchitecturePage() {
               <span><strong>TCP/IP</strong> - State Transmission</span>
             </li>
           </ul>
+        </div>
+
+        <div className="bg-gradient-to-r from-green-50 to-blue-50 rounded-xl shadow-lg p-6 border border-green-200">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Production Deployment</h3>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-600" />
+              <span><strong>AWS RDS PostgreSQL</strong> - Production Database</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-600" />
+              <span><strong>Multi-Factor Authentication</strong> - Required for all users</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-600" />
+              <span><strong>AWS IAM</strong> - Role-based access control</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-600" />
+              <span><strong>TLS 1.3</strong> - Encrypted transmission</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-green-600" />
+              <span><strong>HIPAA Compliant</strong> - PHI data protection</span>
+            </li>
+          </ul>
+          <p className="text-xs text-gray-500 mt-3">
+            Note: Demo uses SQLite for portability. Production will migrate to AWS PostgreSQL with full MFA enforcement.
+          </p>
         </div>
       </div>
 

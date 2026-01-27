@@ -831,3 +831,80 @@ export const batchScheduleQueries = {
     LIMIT 1
   `),
 };
+
+// ============================================
+// Pipeline Log Operations
+// ============================================
+
+export const pipelineLogQueries = {
+  getAll: db.prepare(`
+    SELECT * FROM pipeline_logs ORDER BY created_at DESC LIMIT 500
+  `),
+
+  getByRunId: db.prepare(`
+    SELECT * FROM pipeline_logs WHERE run_id = ? ORDER BY created_at
+  `),
+
+  getByBatchId: db.prepare(`
+    SELECT * FROM pipeline_logs WHERE batch_id = ? ORDER BY created_at
+  `),
+
+  getByLevel: db.prepare(`
+    SELECT * FROM pipeline_logs WHERE level = ? ORDER BY created_at DESC LIMIT 100
+  `),
+
+  getErrors: db.prepare(`
+    SELECT * FROM pipeline_logs WHERE level IN ('error', 'fatal') ORDER BY created_at DESC LIMIT 100
+  `),
+
+  getRecent: db.prepare(`
+    SELECT * FROM pipeline_logs
+    WHERE created_at > datetime('now', '-24 hours')
+    ORDER BY created_at DESC
+  `),
+
+  getRecentErrors: db.prepare(`
+    SELECT * FROM pipeline_logs
+    WHERE level IN ('error', 'fatal') AND created_at > datetime('now', '-24 hours')
+    ORDER BY created_at DESC
+  `),
+
+  insert: db.prepare(`
+    INSERT INTO pipeline_logs (
+      batch_id, run_id, event_type, phase, level, message, details,
+      error_code, error_stack, environment_mode,
+      records_processed, records_valid, records_rejected, duration_ms
+    ) VALUES (
+      @batch_id, @run_id, @event_type, @phase, @level, @message, @details,
+      @error_code, @error_stack, @environment_mode,
+      @records_processed, @records_valid, @records_rejected, @duration_ms
+    )
+  `),
+
+  getStats: db.prepare(`
+    SELECT
+      COUNT(*) as total_runs,
+      SUM(CASE WHEN level = 'error' OR level = 'fatal' THEN 1 ELSE 0 END) as error_count,
+      SUM(CASE WHEN event_type = 'complete' THEN 1 ELSE 0 END) as completed_runs,
+      AVG(CASE WHEN event_type = 'complete' THEN duration_ms END) as avg_duration_ms
+    FROM pipeline_logs
+    WHERE created_at > datetime('now', '-7 days')
+  `),
+
+  getErrorSummary: db.prepare(`
+    SELECT
+      error_code,
+      phase,
+      COUNT(*) as count,
+      MAX(created_at) as last_occurrence
+    FROM pipeline_logs
+    WHERE level IN ('error', 'fatal') AND created_at > datetime('now', '-7 days')
+    GROUP BY error_code, phase
+    ORDER BY count DESC
+    LIMIT 20
+  `),
+
+  cleanup: db.prepare(`
+    DELETE FROM pipeline_logs WHERE created_at < datetime('now', '-30 days')
+  `),
+};
