@@ -1,18 +1,27 @@
 // Pryzma SRE POC Demo - Standalone Scheduler
-// Runs every 2 hours to process new/changed records
+// Runs at 5 specific times daily per DBHDS workflow:
+// 7am, 10am, 1pm, 4pm, 7pm (per Traci's workflow)
 
 import schedule from 'node-schedule';
 import Database from 'better-sqlite3';
 import path from 'path';
-import fs from 'fs';
 
 // Configuration
-const INTERVAL_HOURS = 2;
 const API_URL = process.env.API_URL || 'http://localhost:3000';
 const DB_PATH = path.join(__dirname, '..', 'database', 'pryzma-sre.db');
 
 // Initialize database connection
 const db = new Database(DB_PATH);
+
+interface BatchSchedule {
+  id: number;
+  schedule_name: string;
+  run_time: string;
+  enabled: number;
+  last_run: string | null;
+  next_run: string | null;
+  description: string | null;
+}
 
 interface SchedulerConfig {
   id: number;
@@ -27,8 +36,8 @@ function log(message: string) {
   console.log(`[${timestamp}] ${message}`);
 }
 
-async function runPipeline(): Promise<void> {
-  log('Starting scheduled pipeline run...');
+async function runPipeline(batchName: string): Promise<void> {
+  log(`Starting scheduled pipeline run: ${batchName}...`);
 
   try {
     // Check if there are pending changes
@@ -38,6 +47,10 @@ async function runPipeline(): Promise<void> {
 
     if (pendingChanges.count === 0) {
       log('No pending changes to process.');
+      // Still update last_run for the batch
+      db.prepare(`
+        UPDATE batch_schedule SET last_run = ? WHERE schedule_name = ?
+      `).run(new Date().toISOString(), batchName);
       return;
     }
 
@@ -57,18 +70,17 @@ async function runPipeline(): Promise<void> {
     const result = await response.json();
     log(`Pipeline completed: ${result.validRecords} valid, ${result.rejectedRecords} rejected`);
 
+    // Update batch schedule last_run
+    db.prepare(`
+      UPDATE batch_schedule SET last_run = ? WHERE schedule_name = ?
+    `).run(new Date().toISOString(), batchName);
+
     // Update scheduler config
     const now = new Date();
-    const nextRun = new Date(now.getTime() + INTERVAL_HOURS * 60 * 60 * 1000);
-
     db.prepare(`
-      UPDATE scheduler_config SET
-        last_run = ?,
-        next_run = ?
-      WHERE id = 1
-    `).run(now.toISOString(), nextRun.toISOString());
+      UPDATE scheduler_config SET last_run = ? WHERE id = 1
+    `).run(now.toISOString());
 
-    log(`Next run scheduled for: ${nextRun.toLocaleString()}`);
   } catch (error) {
     log(`Pipeline error: ${error}`);
   }
@@ -79,14 +91,10 @@ function initializeSchedulerConfig(): void {
   const config = db.prepare('SELECT * FROM scheduler_config WHERE id = 1').get();
 
   if (!config) {
-    const now = new Date();
-    const nextRun = new Date(now.getTime() + INTERVAL_HOURS * 60 * 60 * 1000);
-
     db.prepare(`
       INSERT INTO scheduler_config (id, enabled, interval_hours, last_run, next_run)
-      VALUES (1, TRUE, ?, NULL, ?)
-    `).run(INTERVAL_HOURS, nextRun.toISOString());
-
+      VALUES (1, TRUE, 3, NULL, NULL)
+    `).run();
     log('Scheduler config initialized.');
   }
 }
@@ -94,55 +102,76 @@ function initializeSchedulerConfig(): void {
 function startScheduler(): void {
   log('='.repeat(60));
   log('Pryzma SRE Scheduler Starting');
-  log(`Interval: Every ${INTERVAL_HOURS} hours`);
   log(`API URL: ${API_URL}`);
   log('='.repeat(60));
 
   // Initialize config
   initializeSchedulerConfig();
 
-  // Schedule job to run every 2 hours
-  const job = schedule.scheduleJob(`0 */${INTERVAL_HOURS} * * *`, async () => {
-    // Check if scheduler is enabled
-    const config = db.prepare('SELECT * FROM scheduler_config WHERE id = 1').get() as SchedulerConfig | undefined;
+  // Check if scheduler is enabled
+  const config = db.prepare('SELECT * FROM scheduler_config WHERE id = 1').get() as SchedulerConfig | undefined;
+  if (config && !config.enabled) {
+    log('Scheduler is disabled. Enable via API or database to start scheduled runs.');
+    return;
+  }
 
-    if (config && !config.enabled) {
-      log('Scheduler is disabled, skipping run.');
-      return;
-    }
+  // Get all enabled batch schedules
+  const schedules = db.prepare(
+    'SELECT * FROM batch_schedule WHERE enabled = 1 ORDER BY run_time'
+  ).all() as BatchSchedule[];
 
-    await runPipeline();
-  });
+  if (schedules.length === 0) {
+    log('No enabled batch schedules found.');
+    return;
+  }
 
-  log(`Scheduler started. Next run: ${job.nextInvocation()?.toLocaleString()}`);
+  log(`Found ${schedules.length} batch schedules:`);
 
-  // Also run immediately if there are pending changes
-  setTimeout(async () => {
-    const config = db.prepare('SELECT * FROM scheduler_config WHERE id = 1').get() as SchedulerConfig | undefined;
-    const pendingChanges = db.prepare(
-      'SELECT COUNT(*) as count FROM change_log WHERE processed = FALSE'
-    ).get() as { count: number };
+  const jobs: schedule.Job[] = [];
 
-    if (config?.enabled && pendingChanges.count > 0) {
-      log('Found pending changes, running initial pipeline...');
-      await runPipeline();
-    }
-  }, 5000);
+  for (const sched of schedules) {
+    const [hour, minute] = sched.run_time.split(':').map(Number);
+
+    // Create cron expression for daily run at this time
+    const cronExpr = `${minute} ${hour} * * *`;
+
+    const job = schedule.scheduleJob(cronExpr, async () => {
+      // Re-check if still enabled
+      const currentSched = db.prepare(
+        'SELECT enabled FROM batch_schedule WHERE schedule_name = ?'
+      ).get(sched.schedule_name) as { enabled: number } | undefined;
+
+      const currentConfig = db.prepare(
+        'SELECT enabled FROM scheduler_config WHERE id = 1'
+      ).get() as { enabled: number } | undefined;
+
+      if (!currentSched?.enabled || !currentConfig?.enabled) {
+        log(`Skipping ${sched.schedule_name} - disabled`);
+        return;
+      }
+
+      await runPipeline(sched.schedule_name);
+    });
+
+    jobs.push(job);
+    log(`  - ${sched.schedule_name}: ${sched.run_time} (${sched.description || 'no description'})`);
+    log(`    Next run: ${job.nextInvocation()?.toLocaleString()}`);
+  }
+
+  log('='.repeat(60));
+  log('Scheduler is running. Batches will execute at scheduled times.');
+  log('='.repeat(60));
 
   // Handle graceful shutdown
-  process.on('SIGINT', () => {
+  const shutdown = () => {
     log('Scheduler shutting down...');
-    job.cancel();
+    jobs.forEach(job => job.cancel());
     db.close();
     process.exit(0);
-  });
+  };
 
-  process.on('SIGTERM', () => {
-    log('Scheduler shutting down...');
-    job.cancel();
-    db.close();
-    process.exit(0);
-  });
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 // Start the scheduler
