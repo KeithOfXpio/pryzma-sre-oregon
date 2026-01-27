@@ -894,7 +894,7 @@ CREATE TABLE IF NOT EXISTS spec_documents (
     status TEXT DEFAULT 'pending',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     uploaded_by TEXT,
-    UNIQUE(agency_id, title)
+    UNIQUE(agency_id, title, version)
 );
 
 -- Agency Code Tables

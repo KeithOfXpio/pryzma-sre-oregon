@@ -27,11 +27,12 @@ export function initializeDatabase() {
     db.exec(schema);
     console.log('Database schema initialized');
 
-    // Clean up any duplicate documents (keep lowest ID for each title)
+    // Clean up any duplicate documents (keep lowest ID for each title+version combo)
+    // This allows both v1.7 (superseded) and v1.8 (active) to coexist
     const cleanup = db.prepare(`
       DELETE FROM spec_documents
       WHERE id NOT IN (
-        SELECT MIN(id) FROM spec_documents GROUP BY agency_id, title
+        SELECT MIN(id) FROM spec_documents GROUP BY agency_id, title, version
       )
     `).run();
     if (cleanup.changes > 0) {

@@ -88,7 +88,7 @@ export default function SpecManagerDashboard() {
         });
         setAgencies([{
           id: 1,
-          code: 'VA-DBHDS',
+          code: 'DBHDS',
           name: 'Virginia DBHDS',
           state_code: 'VA',
           active: 1,

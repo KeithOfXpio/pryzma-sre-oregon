@@ -190,7 +190,7 @@ export default function NewAgencyPage() {
                 type="text"
                 value={formData.code}
                 onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                placeholder="e.g., VA-DBHDS"
+                placeholder="e.g., DBHDS"
                 className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none font-mono"
                 required
               />
