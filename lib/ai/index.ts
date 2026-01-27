@@ -84,3 +84,17 @@ export type {
   ChatMessage,
   AskResponse,
 } from './knowledge-assistant';
+
+// Safety & Governance - functions
+export {
+  getAISafetyService,
+  resetAISafetyService,
+} from './safety';
+
+// Safety & Governance - types
+export type {
+  AISafetyConfig,
+  AIAuditRecord,
+  AIUsageMetrics,
+  SafetyCheckResult,
+} from './safety';
