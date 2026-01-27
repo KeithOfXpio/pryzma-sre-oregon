@@ -415,34 +415,34 @@ export default function PipelinePage() {
                         </button>
                         {expandedRecords.has(record.patient_id) && (
                           <div className="p-4 bg-white">
-                            <div className="grid grid-cols-3 gap-4 text-sm">
+                            <div className="grid grid-cols-3 gap-4 text-sm text-black">
                               <div className="space-y-2">
                                 <h4 className="font-bold text-black border-b pb-1">Patient Demographics (PID)</h4>
-                                <div><span className="font-medium">Consumer ID:</span> {record.consumer_id || <span className="text-red-500">NULL</span>}</div>
-                                <div><span className="font-medium">Name:</span> {record.last_name}, {record.first_name} {record.middle_name}</div>
-                                <div><span className="font-medium">DOB:</span> {record.date_of_birth || <span className="text-red-500">NULL</span>}</div>
-                                <div><span className="font-medium">Gender:</span> {record.gender_code || <span className="text-red-500">NULL</span>}</div>
-                                <div><span className="font-medium">Race:</span> {record.race_code || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Hispanic:</span> {record.hispanic_origin_code || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">SSN:</span> {record.ssn || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-bold text-gray-700">Consumer ID:</span> <span className="text-black">{record.consumer_id || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Name:</span> <span className="text-black">{record.last_name}, {record.first_name} {record.middle_name}</span></div>
+                                <div><span className="font-bold text-gray-700">DOB:</span> <span className="text-black">{record.date_of_birth || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Gender:</span> <span className="text-black">{record.gender_code || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Race:</span> <span className="text-black">{record.race_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Hispanic:</span> <span className="text-black">{record.hispanic_origin_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">SSN:</span> <span className="text-black">{record.ssn || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
                               </div>
                               <div className="space-y-2">
                                 <h4 className="font-bold text-black border-b pb-1">Visit Info (PV1)</h4>
-                                <div><span className="font-medium">Visit #:</span> {record.visit_number}</div>
-                                <div><span className="font-medium">Class:</span> {record.patient_class}</div>
-                                <div><span className="font-medium">Referral:</span> {record.referral_source_code || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Admit Date:</span> {record.admission_date || <span className="text-red-500">NULL</span>}</div>
-                                <div><span className="font-medium">Discharge Date:</span> {record.discharge_date || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Discharge Status:</span> {record.discharge_status || <span className="text-yellow-600">NULL</span>}</div>
+                                <div><span className="font-bold text-gray-700">Visit #:</span> <span className="text-black">{record.visit_number}</span></div>
+                                <div><span className="font-bold text-gray-700">Class:</span> <span className="text-black">{record.patient_class}</span></div>
+                                <div><span className="font-bold text-gray-700">Referral:</span> <span className="text-black">{record.referral_source_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Admit Date:</span> <span className="text-black">{record.admission_date || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Discharge Date:</span> <span className="text-black">{record.discharge_date || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Discharge Status:</span> <span className="text-black">{record.discharge_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
                               </div>
                               <div className="space-y-2">
                                 <h4 className="font-bold text-black border-b pb-1">ZAA Segment</h4>
-                                <div><span className="font-medium">Residence:</span> {record.type_of_residence || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Education:</span> {record.education_level || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Employment:</span> {record.employment_status || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Primary Drug:</span> {record.drug_type_primary || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">SMI/SED:</span> {record.smi_sed_status || <span className="text-yellow-600">NULL</span>}</div>
-                                <div><span className="font-medium">Transaction:</span> {record.system_transaction_type || 'A'}</div>
+                                <div><span className="font-bold text-gray-700">Residence:</span> <span className="text-black">{record.type_of_residence || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Education:</span> <span className="text-black">{record.education_level || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Employment:</span> <span className="text-black">{record.employment_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Primary Drug:</span> <span className="text-black">{record.drug_type_primary || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">SMI/SED:</span> <span className="text-black">{record.smi_sed_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Transaction:</span> <span className="text-black">{record.system_transaction_type || 'A'}</span></div>
                               </div>
                             </div>
                           </div>
@@ -498,11 +498,11 @@ export default function PipelinePage() {
                                   !check.passed && check.severity === 'WARNING' ? 'bg-yellow-50' :
                                   ''
                                 }`}>
-                                  <td className="p-2 font-medium">{check.rule_name}</td>
-                                  <td className="p-2 font-mono text-xs">{check.segment}.{check.field}</td>
-                                  <td className="p-2">{check.expected}</td>
-                                  <td className="p-2 font-mono">
-                                    {check.actual || <span className="text-red-500 font-bold">NULL</span>}
+                                  <td className="p-2 font-bold text-black">{check.rule_name}</td>
+                                  <td className="p-2 font-mono text-xs text-black">{check.segment}.{check.field}</td>
+                                  <td className="p-2 text-black">{check.expected}</td>
+                                  <td className="p-2 font-mono text-black">
+                                    {check.actual || <span className="text-red-600 font-bold">NULL</span>}
                                   </td>
                                   <td className="p-2">
                                     {check.passed ? (
@@ -511,7 +511,7 @@ export default function PipelinePage() {
                                       </span>
                                     ) : (
                                       <span className={`flex items-center gap-1 font-bold ${
-                                        check.severity === 'FATAL' ? 'text-red-600' : 'text-yellow-600'
+                                        check.severity === 'FATAL' ? 'text-red-600' : 'text-orange-600'
                                       }`}>
                                         {check.severity === 'FATAL' ?
                                           <XCircle className="w-4 h-4" /> :

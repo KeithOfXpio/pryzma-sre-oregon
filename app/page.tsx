@@ -163,17 +163,17 @@ export default function Dashboard() {
               </div>
               <ArrowRight className="w-4 h-4 text-gray-400" />
             </div>
-            <div className="text-2xl font-bold text-gray-900">
+            <div className="text-2xl font-bold text-black">
               {loading ? '...' : card.value}
             </div>
-            <div className="text-sm text-gray-900">{card.title}</div>
+            <div className="text-sm font-medium text-black">{card.title}</div>
           </Link>
         ))}
       </div>
 
       {/* Pipeline Flow Diagram */}
       <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">
+        <h2 className="text-xl font-bold text-black mb-4">
           State Reporting Pipeline
         </h2>
         <div className="flex flex-wrap items-center justify-center gap-2 md:gap-4">
@@ -215,7 +215,7 @@ export default function Dashboard() {
         {/* Recent Batches */}
         <div className="bg-white rounded-xl shadow-lg p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold text-gray-900">Recent Batches</h2>
+            <h2 className="text-xl font-bold text-black">Recent Batches</h2>
             <Link
               href="/batches"
               className="text-blue-600 hover:text-blue-800 text-sm font-medium"
@@ -224,10 +224,10 @@ export default function Dashboard() {
             </Link>
           </div>
           {recentBatches.length === 0 ? (
-            <div className="text-center py-8 text-gray-800">
-              <Clock className="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p>No batches processed yet</p>
-              <p className="text-sm mt-1">
+            <div className="text-center py-8 text-black">
+              <Clock className="w-12 h-12 mx-auto mb-2 text-gray-500" />
+              <p className="font-medium">No batches processed yet</p>
+              <p className="text-sm mt-1 text-gray-700">
                 Submit an admission to start processing
               </p>
             </div>
@@ -247,13 +247,13 @@ export default function Dashboard() {
                       <RefreshCw className="w-5 h-5 text-yellow-500 animate-spin" />
                     )}
                     <div>
-                      <div className="font-medium text-sm">{batch.batch_id}</div>
-                      <div className="text-xs text-gray-800">
+                      <div className="font-bold text-sm text-black">{batch.batch_id}</div>
+                      <div className="text-xs text-gray-700 font-medium">
                         {batch.valid_records}/{batch.total_records} valid
                       </div>
                     </div>
                   </div>
-                  <div className="text-xs text-gray-800">
+                  <div className="text-xs text-gray-700 font-medium">
                     {new Date(batch.completed_at).toLocaleString()}
                   </div>
                 </div>
@@ -264,7 +264,7 @@ export default function Dashboard() {
 
         {/* Quick Actions */}
         <div className="bg-white rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Quick Actions</h2>
+          <h2 className="text-xl font-bold text-black mb-4">Quick Actions</h2>
           <div className="space-y-3">
             <Link
               href="/admission"
@@ -325,20 +325,20 @@ export default function Dashboard() {
           <div className="mt-6 p-4 bg-gray-50 rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <RefreshCw className="w-5 h-5 text-gray-900" />
-                <span className="font-medium text-gray-700">
+                <RefreshCw className="w-5 h-5 text-black" />
+                <span className="font-bold text-black">
                   Scheduler Status
                 </span>
               </div>
-              <span className="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">
+              <span className="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
                 Active
               </span>
             </div>
-            <div className="mt-2 text-sm text-gray-900">
+            <div className="mt-2 text-sm text-black font-medium">
               Runs every 2 hours | Processes new/changed records only
             </div>
             {stats?.nextBatchTime && (
-              <div className="mt-1 text-sm text-gray-800">
+              <div className="mt-1 text-sm text-gray-700 font-medium">
                 Next run: {stats.nextBatchTime}
               </div>
             )}
@@ -348,13 +348,13 @@ export default function Dashboard() {
 
       {/* DBHDS Requirements Summary */}
       <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">
+        <h2 className="text-xl font-bold text-black mb-4">
           DBHDS Reporting Requirements
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
-            <h3 className="font-semibold text-gray-800 mb-2">Message Types</h3>
-            <ul className="text-sm text-gray-900 space-y-1">
+            <h3 className="font-bold text-black mb-2">Message Types</h3>
+            <ul className="text-sm text-black space-y-1">
               <li>A01 - Admit/Visit Notification</li>
               <li>A03 - Discharge/End Visit</li>
               <li>A05 - Pre-Admit</li>
@@ -362,8 +362,8 @@ export default function Dashboard() {
             </ul>
           </div>
           <div>
-            <h3 className="font-semibold text-gray-800 mb-2">HL7 Segments</h3>
-            <ul className="text-sm text-gray-900 space-y-1">
+            <h3 className="font-bold text-black mb-2">HL7 Segments</h3>
+            <ul className="text-sm text-black space-y-1">
               <li>MSH - Message Header</li>
               <li>EVN - Event Type</li>
               <li>PID - Patient Identification</li>
@@ -374,8 +374,8 @@ export default function Dashboard() {
             </ul>
           </div>
           <div>
-            <h3 className="font-semibold text-gray-800 mb-2">Validation</h3>
-            <ul className="text-sm text-gray-900 space-y-1">
+            <h3 className="font-bold text-black mb-2">Validation</h3>
+            <ul className="text-sm text-black space-y-1">
               <li>70+ DBHDS Business Rules</li>
               <li>Required field validation</li>
               <li>Code table lookups</li>
