@@ -18,6 +18,11 @@ import {
   Calendar,
 } from 'lucide-react';
 
+interface ValidValue {
+  code: string;
+  description: string;
+}
+
 interface Rejection {
   id: number;
   patient_id: number | null;
@@ -33,7 +38,7 @@ interface Rejection {
   error_segment: string | null;
   error_description: string;
   current_value: string | null;
-  valid_values: string[] | null;
+  valid_values: ValidValue[] | null;
   suggested_fix: string | null;
   fix_type: string | null;
   status: string;
@@ -436,16 +441,21 @@ export default function RejectionsPage() {
                         )}
                         {rejection.valid_values && rejection.valid_values.length > 0 && (
                           <div>
-                            <h4 className="font-bold text-black mb-2">Valid Values</h4>
+                            <h4 className="font-bold text-black mb-2">Valid Values (click to apply)</h4>
                             <div className="flex flex-wrap gap-2">
                               {rejection.valid_values.slice(0, 10).map((val) => (
                                 <button
-                                  key={val}
-                                  onClick={() => applyFix(rejection.id, val)}
+                                  key={typeof val === 'string' ? val : val.code}
+                                  onClick={() => applyFix(rejection.id, typeof val === 'string' ? val : val.code)}
                                   disabled={updating === rejection.id}
-                                  className="px-3 py-1 bg-white border-2 border-gray-300 rounded-lg text-sm font-mono hover:border-purple-500 hover:bg-purple-50 disabled:opacity-50"
+                                  className="px-3 py-2 bg-white border-2 border-gray-300 rounded-lg text-sm hover:border-green-500 hover:bg-green-50 disabled:opacity-50 text-left"
                                 >
-                                  {val}
+                                  <span className="font-mono font-bold text-green-700">
+                                    {typeof val === 'string' ? val : val.code}
+                                  </span>
+                                  {typeof val === 'object' && val.description && (
+                                    <span className="text-gray-600 ml-2">- {val.description}</span>
+                                  )}
                                 </button>
                               ))}
                               {rejection.valid_values.length > 10 && (
@@ -476,7 +486,7 @@ export default function RejectionsPage() {
                           >
                             Dismiss
                           </button>
-                          {rejection.fix_type === 'select_valid_code' && rejection.valid_values ? (
+                          {rejection.fix_type === 'select_code' && rejection.valid_values ? (
                             <select
                               onChange={(e) => {
                                 if (e.target.value) applyFix(rejection.id, e.target.value);
@@ -486,7 +496,12 @@ export default function RejectionsPage() {
                             >
                               <option value="">Select Fix...</option>
                               {rejection.valid_values.map((val) => (
-                                <option key={val} value={val}>{val}</option>
+                                <option
+                                  key={typeof val === 'string' ? val : val.code}
+                                  value={typeof val === 'string' ? val : val.code}
+                                >
+                                  {typeof val === 'string' ? val : `${val.code} - ${val.description}`}
+                                </option>
                               ))}
                             </select>
                           ) : (
