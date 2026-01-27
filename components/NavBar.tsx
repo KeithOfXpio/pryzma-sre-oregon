@@ -108,7 +108,7 @@ export default function NavBar() {
                     API Reference
                   </Link>
                   <Link href="/ai-admin" className="block px-4 py-2 text-sm text-purple-700 hover:bg-purple-50 font-medium">
-                    🤖 AI Administration
+                    AI Administration
                   </Link>
                   <div className="border-t border-gray-100 my-1"></div>
                   <Link href="/spec-manager" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
