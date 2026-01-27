@@ -546,13 +546,18 @@ VALUES
 -- Create batch_schedule table for the 5 daily runs
 CREATE TABLE IF NOT EXISTS batch_schedule (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    schedule_name TEXT NOT NULL,
+    schedule_name TEXT NOT NULL UNIQUE,
     run_time TEXT NOT NULL,
     enabled INTEGER DEFAULT 1,
     last_run DATETIME,
     next_run DATETIME,
     description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Clean up any duplicate schedules from previous runs (one-time fix)
+DELETE FROM batch_schedule WHERE id NOT IN (
+    SELECT MIN(id) FROM batch_schedule GROUP BY schedule_name
 );
 
 -- Seed the 5 daily batch times (per Traci's workflow)
