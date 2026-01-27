@@ -543,8 +543,10 @@ VALUES
 -- 5 batches daily per Pryzma/NextGen workflow
 -- ============================================
 
--- Create batch_schedule table for the 5 daily runs
-CREATE TABLE IF NOT EXISTS batch_schedule (
+-- Drop and recreate batch_schedule to fix duplicates and ensure UNIQUE constraint
+DROP TABLE IF EXISTS batch_schedule;
+
+CREATE TABLE batch_schedule (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     schedule_name TEXT NOT NULL UNIQUE,
     run_time TEXT NOT NULL,
@@ -555,13 +557,8 @@ CREATE TABLE IF NOT EXISTS batch_schedule (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- Clean up any duplicate schedules from previous runs (one-time fix)
-DELETE FROM batch_schedule WHERE id NOT IN (
-    SELECT MIN(id) FROM batch_schedule GROUP BY schedule_name
-);
-
 -- Seed the 5 daily batch times (per Traci's workflow)
-INSERT OR IGNORE INTO batch_schedule (schedule_name, run_time, enabled, description) VALUES
+INSERT INTO batch_schedule (schedule_name, run_time, enabled, description) VALUES
   ('morning_batch_1', '07:00', 1, 'First morning batch - captures overnight changes'),
   ('morning_batch_2', '10:00', 1, 'Mid-morning batch - captures early appointments'),
   ('afternoon_batch_1', '13:00', 1, 'After-lunch batch - captures morning activity'),
