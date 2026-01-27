@@ -83,7 +83,7 @@ const hl7Segments = [
       { pos: '1', name: 'Field Separator', value: '|' },
       { pos: '2', name: 'Encoding Characters', value: '^~\\&' },
       { pos: '3', name: 'Sending Application', value: 'NextGen' },
-      { pos: '4', name: 'Sending Facility', value: '27A (Agency Code)' },
+      { pos: '4', name: 'Sending Facility', value: '23A (Agency Code)' },
       { pos: '5', name: 'Receiving Application', value: 'CSBDE' },
       { pos: '6', name: 'Receiving Facility', value: 'DBHDSADED' },
       { pos: '7', name: 'Date/Time of Message', value: 'YYYYMMDDHHMMSS' },
@@ -101,7 +101,7 @@ const hl7Segments = [
       { pos: '2', name: 'Recorded Date/Time', value: 'YYYYMMDDHHMMSS' },
       { pos: '5', name: 'Operator ID', value: 'SYSTEM^Pryzma^SRE' },
       { pos: '6', name: 'Event Occurred', value: 'YYYYMMDDHHMMSS' },
-      { pos: '7', name: 'Event Facility', value: '27A (Agency Code)' },
+      { pos: '7', name: 'Event Facility', value: '23A (Agency Code)' },
     ],
   },
   {
@@ -550,7 +550,7 @@ export default function HelpPage() {
                 <div className="border-2 border-gray-200 rounded-lg p-4">
                   <h4 className="font-bold text-black mb-3">Agency Code (Fairfax CSB)</h4>
                   <div className="bg-blue-100 p-3 rounded-lg">
-                    <span className="font-mono text-2xl font-bold text-blue-800">27A</span>
+                    <span className="font-mono text-2xl font-bold text-blue-800">23A</span>
                     <p className="text-sm text-blue-700 mt-1">Fairfax-Falls Church Community Services Board</p>
                   </div>
                 </div>

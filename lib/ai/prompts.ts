@@ -58,7 +58,7 @@ generates HL7 v2.8 ADT messages, and manages the submission workflow.
 - **A08**: Update - Patient information update
 
 ### Message Segments
-- **MSH**: Message Header (Sending facility: Agency 27A)
+- **MSH**: Message Header (Sending facility: Agency 23A)
 - **EVN**: Event Type (A01/A03/A05/A08)
 - **PID**: Patient Identification (17 fields)
 - **PV1**: Patient Visit (Admission, Discharge dates)

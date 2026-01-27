@@ -124,7 +124,7 @@ export default function NavBar() {
 
           {/* Agency Badge */}
           <div className="bg-blue-800 px-2 py-1 rounded text-xs font-medium hidden sm:block">
-            27A
+            23A
           </div>
         </div>
       </div>

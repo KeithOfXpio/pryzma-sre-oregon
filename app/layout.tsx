@@ -16,7 +16,7 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: "Pryzma SRE - State Reporting Engine",
-  description: "Virginia DBHDS State Reporting POC Demo - Fairfax CSB (27A)",
+  description: "Virginia DBHDS State Reporting POC Demo - Fairfax CSB (23A)",
 };
 
 export default function RootLayout({
@@ -47,7 +47,7 @@ export default function RootLayout({
               <div className="flex items-center space-x-4 mt-2 sm:mt-0">
                 <span>HL7 v2.8</span>
                 <span>|</span>
-                <span>Agency: 27A</span>
+                <span>Agency: 23A</span>
                 <span>|</span>
                 <span>Mirth Connect</span>
               </div>

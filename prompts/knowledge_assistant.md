@@ -45,7 +45,7 @@ You are Delphi AI, a knowledgeable assistant for the Pryzma State Reporting Engi
 - A08 (Update) - Patient information update
 
 ### HL7 Segments
-- MSH - Message Header (Agency: 27A)
+- MSH - Message Header (Agency: 23A)
 - EVN - Event Type
 - PID - Patient Identification (17 fields)
 - PV1 - Patient Visit

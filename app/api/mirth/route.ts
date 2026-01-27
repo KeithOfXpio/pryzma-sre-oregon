@@ -425,8 +425,8 @@ function getDemoDashboardData(): MirthDashboardData {
     },
     channels: [
       {
-        id: 'dbhds-fairfax-27a',
-        name: 'DBHDS_Fairfax_27A',
+        id: 'dbhds-fairfax-23a',
+        name: 'DBHDS_Fairfax_23A',
         state: 'STARTED',
         received: 1247,
         sent: 1198,
@@ -491,7 +491,7 @@ function getDemoDashboardData(): MirthDashboardData {
     recentActivity: [
       {
         timestamp: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-        channelName: 'DBHDS_Fairfax_27A',
+        channelName: 'DBHDS_Fairfax_23A',
         event: 'Sent batch of 9 ADT messages to DBHDS output folder',
         status: 'success',
       },
@@ -503,7 +503,7 @@ function getDemoDashboardData(): MirthDashboardData {
       },
       {
         timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-        channelName: 'DBHDS_Fairfax_27A',
+        channelName: 'DBHDS_Fairfax_23A',
         event: 'Validation error: Missing PID-7 (DOB) on record CSB-2026-004',
         status: 'error',
       },

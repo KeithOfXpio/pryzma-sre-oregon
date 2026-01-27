@@ -13,7 +13,7 @@ import {
 } from '@/lib/dbhds-client';
 import { createPipelineLogger } from '@/lib/pipeline-logger';
 
-const AGENCY_CODE = '27A';
+const AGENCY_CODE = '23A';
 const MIRTH_OUTPUT_DIR = path.join(process.cwd(), 'output');
 
 if (!fs.existsSync(MIRTH_OUTPUT_DIR)) {

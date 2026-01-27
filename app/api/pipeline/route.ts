@@ -27,7 +27,7 @@ import fs from 'fs';
 import path from 'path';
 
 // DBHDS Agency Code for Fairfax
-const AGENCY_CODE = '27A';
+const AGENCY_CODE = '23A';
 const MIRTH_OUTPUT_DIR = path.join(process.cwd(), 'output');
 
 // Ensure output directory exists
@@ -321,7 +321,7 @@ function buildHL7Message(record: PatientRecord, diagnoses: DiagnosisRecord[], in
   // MSH - Message Header per spec: MSH|^~\&|EHR|CSB_ID|CSBDX|DBHDS|timestamp||ADT^type|controlId|P|2.8
   // MSH.3.1=Sending Application (EHR), MSH.4.1=Agency Code, MSH.5.1=CSBDX, MSH.6.1=DBHDS
   segments.push(
-    `MSH|^~\\&|Credible|${AGENCY_CODE}|CSBDX|DBHDS|${timestamp}||ADT^${record.message_type}|${messageControlId}|P|2.8||||||||||`
+    `MSH|^~\\&|NextGen|${AGENCY_CODE}|CSBDX|DBHDS|${timestamp}||ADT^${record.message_type}|${messageControlId}|P|2.8||||||||||`
   );
 
   // EVN - Event Type per spec: EVN||timestamp|||staffId^lastName^firstName|timestamp|agencyCode|

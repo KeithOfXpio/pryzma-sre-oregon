@@ -114,7 +114,7 @@ export default function Dashboard() {
               Pryzma State Reporting Engine
             </h1>
             <p className="text-blue-100 text-lg mb-4">
-              Virginia DBHDS ADT Submission - Fairfax-Falls Church CSB (27A)
+              Virginia DBHDS ADT Submission - Fairfax-Falls Church CSB (23A)
             </p>
             <div className="flex flex-wrap gap-2">
               <span className="bg-blue-900/50 px-3 py-1 rounded-full text-sm">

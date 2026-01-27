@@ -239,7 +239,7 @@ export default function ArchitecturePage() {
                 <h3 className="font-bold text-gray-900 mb-2">HL7 v2.8 Message Builder</h3>
                 <p className="text-gray-600 text-sm mb-2">Generates compliant ADT messages with segments:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
-                  <li><strong>MSH</strong> - Message Header (Agency: 27A)</li>
+                  <li><strong>MSH</strong> - Message Header (Agency: 23A)</li>
                   <li><strong>EVN</strong> - Event Type (A01/A03/A05/A08)</li>
                   <li><strong>PID</strong> - Patient Identification (17 fields)</li>
                   <li><strong>PV1</strong> - Patient Visit (Admission, Discharge)</li>

@@ -762,10 +762,10 @@ SELECT
   p.id, v.id,
   'MSG-2026012507-001',
   'ADT^A01',
-  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-001|P|2.8
+  'MSH|^~\&|NEXTGEN|23A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-001|P|2.8
 EVN|A01|20260125070000
 PID|1||CSB-10001||Smith^John||19850315|01A||05A|123 Main St^^Richmond^VA^23220|51760|(804)555-1234|||123456789|||06A
-PV1|1|O|27A|||||||01A|||||||V2026-001||||||||||||||||||20260115
+PV1|1|O|23A|||||||01A|||||||V2026-001||||||||||||||||||20260115
 ZAA|01A|98A|09A|01A|02A|02A|05A|02A|18|03A|05A|03A|21|||||06A|01A|01A|01A||A
 DG1|1||F10.20|Alcohol dependence, uncomplicated||A
 DG1|2||F32.1|Major depressive disorder, single episode, moderate||A
@@ -782,10 +782,10 @@ SELECT
   p.id, v.id,
   'MSG-2026012507-002',
   'ADT^A01',
-  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-002|P|2.8
+  'MSH|^~\&|NEXTGEN|23A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-002|P|2.8
 EVN|A01|20260125070000
 PID|1||CSB-10002||Garcia^Maria||19900722|02A||03A|456 Oak Ave^^Norfolk^VA^23510|51710|(757)555-2345|||234567890|||01A
-PV1|1|O|27A|||||||02A|||||||V2026-002||||||||||||||||||20260118
+PV1|1|O|23A|||||||02A|||||||V2026-002||||||||||||||||||20260118
 ZAA|02A|98A|12A|03A|01A|07A|02A|03A|25|01A|05A|01A|22|||||01A|02A|02A|01A||A
 DG1|1||F11.20|Opioid dependence, uncomplicated||A
 DG1|2||F41.1|Generalized anxiety disorder||A
@@ -804,10 +804,10 @@ SELECT
   NULL, NULL,
   'MSG-2026012507-010',
   'ADT^A01',
-  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-010|P|2.8
+  'MSH|^~\&|NEXTGEN|23A|DBHDSADED|DBHDS|20260125070000||ADT^A01|MSG-2026012507-010|P|2.8
 EVN|A01|20260125070000
 PID|1||CSB-20001||Thompson^David||19790505|M||05A|500 Test St^^Fairfax^VA^22030|51059|(703)555-9999|||987654321|||06A
-PV1|1|O|27A|||||||01A|||||||V2026-TEST||||||||||||||||||20260125',
+PV1|1|O|23A|||||||01A|||||||V2026-TEST||||||||||||||||||20260125',
   'rejected', 'failed',
   '[{"field": "PID-8", "error": "Invalid gender code M. Must be 01A, 02A, 97A, or 98A"}]',
   '2026-01-25 07:00:45', '2026-01-25 07:03:10';
@@ -819,10 +819,10 @@ SELECT
   NULL, NULL,
   'MSG-2026012507-011',
   'ADT^A03',
-  'MSH|^~\&|NEXTGEN|27A|DBHDSADED|DBHDS|20260125070000||ADT^A03|MSG-2026012507-011|P|2.8
+  'MSH|^~\&|NEXTGEN|23A|DBHDSADED|DBHDS|20260125070000||ADT^A03|MSG-2026012507-011|P|2.8
 EVN|A03|20260125070000
 PID|1||CSB-20002||Wilson^Linda||19880915|02A||04A|600 Oak Lane^^Arlington^VA^22201|51013|(703)555-8888|||876543210|||06A
-PV1|1|O|27A|||||||01A||||01A||V2026-TEST2||||||||||||||||||20260110|',
+PV1|1|O|23A|||||||01A||||01A||V2026-TEST2||||||||||||||||||20260110|',
   'rejected', 'failed',
   '[{"field": "PV1-45", "error": "Discharge date required for ADT^A03 messages"}]',
   '2026-01-25 07:00:48', '2026-01-25 07:03:15';
@@ -835,7 +835,7 @@ PV1|1|O|27A|||||||01A||||01A||V2026-TEST2||||||||||||||||||20260110|',
 -- ACK for accepted message
 INSERT OR IGNORE INTO hl7_ack_responses (message_id, ack_code, ack_type, raw_ack, received_at, processed)
 SELECT id, 'AA', 'Application Accept',
-  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|27A|20260125070230||ACK^A01|ACK-001|P|2.8
+  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|23A|20260125070230||ACK^A01|ACK-001|P|2.8
 MSA|AA|MSG-2026012507-001|Message accepted',
   '2026-01-25 07:02:30', 1
 FROM hl7_messages WHERE message_control_id = 'MSG-2026012507-001';
@@ -845,7 +845,7 @@ INSERT OR IGNORE INTO hl7_ack_responses (message_id, ack_code, ack_type, error_c
 SELECT id, 'AE', 'Application Error',
   '207', 'PID', 'PID-8',
   'Invalid value "M" for gender code. Expected: 01A, 02A, 97A, 98A',
-  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|27A|20260125070310||ACK^A01|ACK-010|P|2.8
+  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|23A|20260125070310||ACK^A01|ACK-010|P|2.8
 MSA|AE|MSG-2026012507-010|Invalid code in PID-8
 ERR||PID^1^8|207|Invalid value "M" for gender code',
   '2026-01-25 07:03:10', 1
@@ -856,7 +856,7 @@ INSERT OR IGNORE INTO hl7_ack_responses (message_id, ack_code, ack_type, error_c
 SELECT id, 'AE', 'Application Error',
   '101', 'PV1', 'PV1-45',
   'Required field missing: Discharge date required for A03 messages',
-  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|27A|20260125070315||ACK^A03|ACK-011|P|2.8
+  'MSH|^~\&|DBHDSADED|DBHDS|NEXTGEN|23A|20260125070315||ACK^A03|ACK-011|P|2.8
 MSA|AE|MSG-2026012507-011|Required field missing
 ERR||PV1^1^45|101|Required field: Discharge date',
   '2026-01-25 07:03:15', 1
