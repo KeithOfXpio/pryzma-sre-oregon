@@ -596,6 +596,115 @@ INSERT OR IGNORE INTO patient_visits (patient_id, visit_number, patient_class, r
 SELECT id, 'V2026-ERR05', 'O', '01A', '2026-01-20', '2026-01-24', '08A', 'A03' FROM patients WHERE consumer_id = 'CSB-20005';
 
 -- ============================================
+-- HL7 MESSAGE TRACKING & REJECTION QUEUE TABLES
+-- Must be created BEFORE inserting data into them
+-- ============================================
+
+-- Track individual HL7 messages sent to DBHDS
+CREATE TABLE IF NOT EXISTS hl7_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
+    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE SET NULL,
+    message_control_id TEXT UNIQUE NOT NULL,
+    message_type TEXT NOT NULL,
+    hl7_content TEXT NOT NULL,
+    status TEXT DEFAULT 'pending',
+    validation_status TEXT DEFAULT 'pending',
+    validation_errors_json TEXT,
+    sent_at DATETIME,
+    ack_received_at DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Store ACK/NAK responses from DBHDS
+CREATE TABLE IF NOT EXISTS hl7_ack_responses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER NOT NULL REFERENCES hl7_messages(id) ON DELETE CASCADE,
+    ack_code TEXT NOT NULL,
+    ack_type TEXT,
+    error_code TEXT,
+    error_segment TEXT,
+    error_field TEXT,
+    error_message TEXT,
+    raw_ack TEXT,
+    received_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    processed INTEGER DEFAULT 0,
+    processed_at DATETIME
+);
+
+-- Rejection queue for remediation workflow
+CREATE TABLE IF NOT EXISTS rejection_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER REFERENCES hl7_messages(id) ON DELETE SET NULL,
+    batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
+    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE SET NULL,
+    error_source TEXT NOT NULL,
+    error_category TEXT NOT NULL,
+    error_code TEXT,
+    error_field TEXT,
+    error_segment TEXT,
+    error_description TEXT NOT NULL,
+    current_value TEXT,
+    valid_values_json TEXT,
+    suggested_fix TEXT,
+    fix_type TEXT,
+    status TEXT DEFAULT 'pending',
+    priority INTEGER DEFAULT 0,
+    assigned_to TEXT,
+    fixed_value TEXT,
+    fixed_by TEXT,
+    fixed_at DATETIME,
+    retry_message_id INTEGER REFERENCES hl7_messages(id),
+    retry_count INTEGER DEFAULT 0,
+    last_retry_at DATETIME,
+    dismissed_reason TEXT,
+    dismissed_by TEXT,
+    dismissed_at DATETIME,
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Pre-validation results (stored before batch generation)
+CREATE TABLE IF NOT EXISTS prevalidation_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER REFERENCES batches(id) ON DELETE CASCADE,
+    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
+    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE SET NULL,
+    validation_passed INTEGER DEFAULT 0,
+    fatal_errors INTEGER DEFAULT 0,
+    warning_count INTEGER DEFAULT 0,
+    errors_json TEXT,
+    warnings_json TEXT,
+    validated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    included_in_batch INTEGER DEFAULT 1
+);
+
+-- HL7 Message Tracking Indexes
+CREATE INDEX IF NOT EXISTS idx_hl7_messages_batch ON hl7_messages(batch_id);
+CREATE INDEX IF NOT EXISTS idx_hl7_messages_status ON hl7_messages(status);
+CREATE INDEX IF NOT EXISTS idx_hl7_messages_control_id ON hl7_messages(message_control_id);
+CREATE INDEX IF NOT EXISTS idx_hl7_messages_patient ON hl7_messages(patient_id);
+CREATE INDEX IF NOT EXISTS idx_hl7_messages_visit ON hl7_messages(visit_id);
+
+CREATE INDEX IF NOT EXISTS idx_hl7_ack_message ON hl7_ack_responses(message_id);
+CREATE INDEX IF NOT EXISTS idx_hl7_ack_code ON hl7_ack_responses(ack_code);
+CREATE INDEX IF NOT EXISTS idx_hl7_ack_processed ON hl7_ack_responses(processed);
+
+CREATE INDEX IF NOT EXISTS idx_rejection_queue_batch ON rejection_queue(batch_id);
+CREATE INDEX IF NOT EXISTS idx_rejection_queue_status ON rejection_queue(status);
+CREATE INDEX IF NOT EXISTS idx_rejection_queue_patient ON rejection_queue(patient_id);
+CREATE INDEX IF NOT EXISTS idx_rejection_queue_category ON rejection_queue(error_category);
+CREATE INDEX IF NOT EXISTS idx_rejection_queue_priority ON rejection_queue(priority DESC);
+
+CREATE INDEX IF NOT EXISTS idx_prevalidation_batch ON prevalidation_results(batch_id);
+CREATE INDEX IF NOT EXISTS idx_prevalidation_patient ON prevalidation_results(patient_id);
+CREATE INDEX IF NOT EXISTS idx_prevalidation_passed ON prevalidation_results(validation_passed);
+
+-- ============================================
 -- HL7 MESSAGES IN BATCHES
 -- Individual messages generated per patient/visit
 -- ============================================
@@ -1255,112 +1364,3 @@ SELECT
   'Add date comparison validation to pre-validation engine.',
   'low', 'detected'
 WHERE NOT EXISTS (SELECT 1 FROM spec_changes WHERE affected_field = 'PV1-44/45 (Dates)');
-
--- ============================================
--- HL7 MESSAGE TRACKING & REJECTION QUEUE
--- For DBHDS ACK/NAK handling and error remediation
--- ============================================
-
--- Track individual HL7 messages sent to DBHDS
-CREATE TABLE IF NOT EXISTS hl7_messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
-    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
-    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE SET NULL,
-    message_control_id TEXT UNIQUE NOT NULL,
-    message_type TEXT NOT NULL,
-    hl7_content TEXT NOT NULL,
-    status TEXT DEFAULT 'pending',
-    validation_status TEXT DEFAULT 'pending',
-    validation_errors_json TEXT,
-    sent_at DATETIME,
-    ack_received_at DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- Store ACK/NAK responses from DBHDS
-CREATE TABLE IF NOT EXISTS hl7_ack_responses (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    message_id INTEGER NOT NULL REFERENCES hl7_messages(id) ON DELETE CASCADE,
-    ack_code TEXT NOT NULL,
-    ack_type TEXT,
-    error_code TEXT,
-    error_segment TEXT,
-    error_field TEXT,
-    error_message TEXT,
-    raw_ack TEXT,
-    received_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    processed INTEGER DEFAULT 0,
-    processed_at DATETIME
-);
-
--- Rejection queue for remediation workflow
-CREATE TABLE IF NOT EXISTS rejection_queue (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    message_id INTEGER REFERENCES hl7_messages(id) ON DELETE SET NULL,
-    batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
-    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
-    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE SET NULL,
-    error_source TEXT NOT NULL,
-    error_category TEXT NOT NULL,
-    error_code TEXT,
-    error_field TEXT,
-    error_segment TEXT,
-    error_description TEXT NOT NULL,
-    current_value TEXT,
-    valid_values_json TEXT,
-    suggested_fix TEXT,
-    fix_type TEXT,
-    status TEXT DEFAULT 'pending',
-    priority INTEGER DEFAULT 0,
-    assigned_to TEXT,
-    fixed_value TEXT,
-    fixed_by TEXT,
-    fixed_at DATETIME,
-    retry_message_id INTEGER REFERENCES hl7_messages(id),
-    retry_count INTEGER DEFAULT 0,
-    last_retry_at DATETIME,
-    dismissed_reason TEXT,
-    dismissed_by TEXT,
-    dismissed_at DATETIME,
-    notes TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- Pre-validation results (stored before batch generation)
-CREATE TABLE IF NOT EXISTS prevalidation_results (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    batch_id INTEGER REFERENCES batches(id) ON DELETE CASCADE,
-    patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL,
-    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE SET NULL,
-    validation_passed INTEGER DEFAULT 0,
-    fatal_errors INTEGER DEFAULT 0,
-    warning_count INTEGER DEFAULT 0,
-    errors_json TEXT,
-    warnings_json TEXT,
-    validated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    included_in_batch INTEGER DEFAULT 1
-);
-
--- HL7 Message Tracking Indexes
-CREATE INDEX IF NOT EXISTS idx_hl7_messages_batch ON hl7_messages(batch_id);
-CREATE INDEX IF NOT EXISTS idx_hl7_messages_status ON hl7_messages(status);
-CREATE INDEX IF NOT EXISTS idx_hl7_messages_control_id ON hl7_messages(message_control_id);
-CREATE INDEX IF NOT EXISTS idx_hl7_messages_patient ON hl7_messages(patient_id);
-CREATE INDEX IF NOT EXISTS idx_hl7_messages_visit ON hl7_messages(visit_id);
-
-CREATE INDEX IF NOT EXISTS idx_hl7_ack_message ON hl7_ack_responses(message_id);
-CREATE INDEX IF NOT EXISTS idx_hl7_ack_code ON hl7_ack_responses(ack_code);
-CREATE INDEX IF NOT EXISTS idx_hl7_ack_processed ON hl7_ack_responses(processed);
-
-CREATE INDEX IF NOT EXISTS idx_rejection_queue_batch ON rejection_queue(batch_id);
-CREATE INDEX IF NOT EXISTS idx_rejection_queue_status ON rejection_queue(status);
-CREATE INDEX IF NOT EXISTS idx_rejection_queue_patient ON rejection_queue(patient_id);
-CREATE INDEX IF NOT EXISTS idx_rejection_queue_category ON rejection_queue(error_category);
-CREATE INDEX IF NOT EXISTS idx_rejection_queue_priority ON rejection_queue(priority DESC);
-
-CREATE INDEX IF NOT EXISTS idx_prevalidation_batch ON prevalidation_results(batch_id);
-CREATE INDEX IF NOT EXISTS idx_prevalidation_patient ON prevalidation_results(patient_id);
-CREATE INDEX IF NOT EXISTS idx_prevalidation_passed ON prevalidation_results(validation_passed);

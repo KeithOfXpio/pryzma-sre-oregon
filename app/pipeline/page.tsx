@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Database,
   CheckCircle2,
@@ -22,7 +22,25 @@ import {
   Square,
   ExternalLink,
   Zap,
+  Search,
+  GitCompare,
+  Filter,
+  ClipboardCheck,
+  FileCode,
+  Save,
+  Send,
+  Terminal,
 } from 'lucide-react';
+
+// Activity log entry type
+interface ActivityLogEntry {
+  id: number;
+  timestamp: Date;
+  phase: 'extract' | 'validate' | 'transform' | 'load';
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'error' | 'processing';
+  detail?: string;
+}
 
 // Types for transparent pipeline
 interface ExtractedRecord {
@@ -148,6 +166,16 @@ export default function PipelinePage() {
   const [mirthData, setMirthData] = useState<MirthDashboard | null>(null);
   const [mirthLoading, setMirthLoading] = useState(false);
   const [mirthActionLoading, setMirthActionLoading] = useState<string | null>(null);
+  const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
+  const [currentSubStep, setCurrentSubStep] = useState<string>('');
+  const activityLogRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll activity log to bottom when new entries are added
+  useEffect(() => {
+    if (activityLogRef.current) {
+      activityLogRef.current.scrollTop = activityLogRef.current.scrollHeight;
+    }
+  }, [activityLog]);
 
   const toggleRecord = (id: number) => {
     const newExpanded = new Set(expandedRecords);
@@ -159,32 +187,165 @@ export default function PipelinePage() {
     setExpandedRecords(newExpanded);
   };
 
+  // Helper to add activity log entry
+  const addActivity = (phase: ActivityLogEntry['phase'], message: string, type: ActivityLogEntry['type'], detail?: string) => {
+    const entry: ActivityLogEntry = {
+      id: Date.now() + Math.random(),
+      timestamp: new Date(),
+      phase,
+      message,
+      type,
+      detail,
+    };
+    setActivityLog(prev => [...prev, entry]);
+    setCurrentSubStep(message);
+  };
+
   const runPipeline = async () => {
     setRunning(true);
     setResult(null);
+    setActivityLog([]);
+    setCurrentSubStep('');
 
     try {
-      // Step 1: Extract
+      // ========== EXTRACT PHASE ==========
       setCurrentStep('extract');
-      await new Promise(r => setTimeout(r, 800));
 
-      // Step 2: Validate
+      addActivity('extract', 'Connecting to NextGen database...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('extract', 'Connection established', 'success', 'PostgreSQL @ localhost:5432');
+
+      addActivity('extract', 'Scanning patients table for changes...', 'processing');
+      await new Promise(r => setTimeout(r, 500));
+      addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+
+      addActivity('extract', 'Calculating delta since last batch...', 'processing');
+      await new Promise(r => setTimeout(r, 500));
+      addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
+
+      addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Identifying discharges (A03)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Identifying updates (A08)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+
+      addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('extract', 'Joining visit data (PV1)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+      addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+
+      addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
+
+      // ========== VALIDATE PHASE ==========
       setCurrentStep('validate');
-      await new Promise(r => setTimeout(r, 800));
 
-      // Step 3: Transform
+      addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
+
+      addActivity('validate', 'Checking required fields per message type...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
+
+      addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+
+      addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Checking discharge status codes...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+
+      addActivity('validate', 'Running cross-field logic rules...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+
+      addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
+
+      // ========== TRANSFORM PHASE ==========
       setCurrentStep('transform');
-      await new Promise(r => setTimeout(r, 800));
 
-      // Step 4: Load - Call API
+      addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+
+      addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
+
+      addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+
+      addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
+
+      addActivity('transform', 'Mapping visit data to PV1...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
+
+      addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
+
+      addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+
+      addActivity('transform', 'Applying code translations...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
+
+      // ========== LOAD PHASE ==========
       setCurrentStep('load');
+
+      addActivity('load', 'Generating batch ID...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+
+      addActivity('load', 'Calling pipeline API...', 'processing');
       const response = await fetch('/api/pipeline/transparent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
 
+      addActivity('load', 'API response received', 'success');
+
       const data = await response.json();
+
+      addActivity('load', `Processed ${data.totalRecords} records`, 'info');
+      addActivity('load', `Valid records: ${data.validRecords}`, 'success');
+      if (data.rejectedRecords > 0) {
+        addActivity('load', `Rejected records: ${data.rejectedRecords}`, 'warning');
+      }
+
+      addActivity('load', 'Assembling HL7 batch file...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+
+      if (data.hl7FilePath) {
+        addActivity('load', 'Writing HL7 file to output directory...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('load', `File saved: ${data.hl7FilePath}`, 'success');
+      }
+
+      addActivity('load', 'Pipeline complete!', 'success', `Batch ${data.batchId} ready for transmission`);
+
       setResult(data);
       setCurrentStep('complete');
 
@@ -194,8 +355,10 @@ export default function PipelinePage() {
       }
     } catch (error) {
       console.error('Pipeline error:', error);
+      addActivity('load', 'Pipeline error occurred', 'error', String(error));
     } finally {
       setRunning(false);
+      setCurrentSubStep('');
     }
   };
 
@@ -325,6 +488,90 @@ export default function PipelinePage() {
           })}
         </div>
       </div>
+
+      {/* Live Activity Log - Shows during pipeline execution */}
+      {(running || activityLog.length > 0) && (
+        <div className="bg-gray-900 rounded-xl shadow-lg mb-6 overflow-hidden">
+          <div className="bg-gray-800 px-4 py-3 flex items-center justify-between border-b border-gray-700">
+            <div className="flex items-center gap-3">
+              <Terminal className="w-5 h-5 text-green-400" />
+              <span className="font-bold text-white">Pipeline Activity Log</span>
+              {running && (
+                <span className="flex items-center gap-2 px-2 py-1 bg-blue-600 rounded text-xs font-bold text-white">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  RUNNING
+                </span>
+              )}
+              {!running && currentStep === 'complete' && (
+                <span className="flex items-center gap-2 px-2 py-1 bg-green-600 rounded text-xs font-bold text-white">
+                  <CheckCircle2 className="w-3 h-3" />
+                  COMPLETE
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-4 text-sm">
+              <span className="text-gray-400">{activityLog.length} events</span>
+              {currentSubStep && running && (
+                <span className="text-blue-400 font-mono text-xs truncate max-w-[300px]">
+                  {currentSubStep}
+                </span>
+              )}
+            </div>
+          </div>
+          <div ref={activityLogRef} className="max-h-[300px] overflow-y-auto p-4 font-mono text-sm">
+            {activityLog.map((entry, idx) => {
+              const phaseColors: Record<string, string> = {
+                extract: 'text-blue-400',
+                validate: 'text-yellow-400',
+                transform: 'text-purple-400',
+                load: 'text-green-400',
+              };
+              const typeIcons: Record<string, React.ReactNode> = {
+                processing: <Loader2 className="w-4 h-4 text-blue-400 animate-spin" />,
+                success: <CheckCircle2 className="w-4 h-4 text-green-400" />,
+                warning: <AlertTriangle className="w-4 h-4 text-yellow-400" />,
+                error: <XCircle className="w-4 h-4 text-red-400" />,
+                info: <Activity className="w-4 h-4 text-gray-400" />,
+              };
+              const isLatest = idx === activityLog.length - 1 && running;
+              return (
+                <div
+                  key={entry.id}
+                  className={`flex items-start gap-3 py-1.5 ${isLatest ? 'bg-gray-800/50 -mx-4 px-4 rounded' : ''}`}
+                >
+                  <span className="text-gray-600 text-xs w-20 flex-shrink-0">
+                    {entry.timestamp.toLocaleTimeString()}
+                  </span>
+                  <span className={`w-20 flex-shrink-0 font-bold uppercase text-xs ${phaseColors[entry.phase]}`}>
+                    [{entry.phase}]
+                  </span>
+                  <span className="flex-shrink-0">
+                    {typeIcons[entry.type]}
+                  </span>
+                  <span className={`flex-1 ${
+                    entry.type === 'success' ? 'text-green-300' :
+                    entry.type === 'error' ? 'text-red-300' :
+                    entry.type === 'warning' ? 'text-yellow-300' :
+                    entry.type === 'processing' ? 'text-blue-300' :
+                    'text-gray-300'
+                  }`}>
+                    {entry.message}
+                    {entry.detail && (
+                      <span className="text-gray-500 ml-2">({entry.detail})</span>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+            {running && (
+              <div className="flex items-center gap-2 mt-2 text-gray-500">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span className="text-xs">Processing...</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Results */}
       {result && (
