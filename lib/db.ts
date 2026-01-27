@@ -953,3 +953,70 @@ export const pipelineLogQueries = {
   },
   get cleanup() { ensureInitialized(); return getDb().prepare(`DELETE FROM pipeline_logs WHERE created_at < datetime('now', '-30 days')`); },
 };
+
+// ============================================
+// AI Audit Log Operations
+// ============================================
+
+export const aiAuditLogQueries = {
+  get getAll() {
+    ensureInitialized();
+    return getDb().prepare(`
+      SELECT * FROM ai_audit_log
+      ORDER BY created_at DESC
+      LIMIT 100
+    `);
+  },
+  get getRecent() {
+    ensureInitialized();
+    return getDb().prepare(`
+      SELECT * FROM ai_audit_log
+      WHERE created_at > datetime('now', '-24 hours')
+      ORDER BY created_at DESC
+    `);
+  },
+  get getByType() {
+    ensureInitialized();
+    return getDb().prepare(`
+      SELECT * FROM ai_audit_log
+      WHERE request_type = ?
+      ORDER BY created_at DESC
+      LIMIT 50
+    `);
+  },
+  get insert() {
+    ensureInitialized();
+    return getDb().prepare(`
+      INSERT INTO ai_audit_log (
+        request_type, request_input, response_summary, action_taken,
+        model_used, tokens_input, tokens_output, response_time_ms,
+        user_session, ip_address, success, error_message,
+        related_patient_id, related_batch_id
+      ) VALUES (
+        @request_type, @request_input, @response_summary, @action_taken,
+        @model_used, @tokens_input, @tokens_output, @response_time_ms,
+        @user_session, @ip_address, @success, @error_message,
+        @related_patient_id, @related_batch_id
+      )
+    `);
+  },
+  get getStats() {
+    ensureInitialized();
+    return getDb().prepare(`
+      SELECT
+        request_type,
+        COUNT(*) as total_requests,
+        SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successful,
+        SUM(tokens_input) as total_tokens_in,
+        SUM(tokens_output) as total_tokens_out,
+        AVG(response_time_ms) as avg_response_time
+      FROM ai_audit_log
+      WHERE created_at > datetime('now', '-7 days')
+      GROUP BY request_type
+    `);
+  },
+  get cleanup() {
+    ensureInitialized();
+    return getDb().prepare(`DELETE FROM ai_audit_log WHERE created_at < datetime('now', '-90 days')`);
+  },
+};

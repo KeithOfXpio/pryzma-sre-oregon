@@ -311,6 +311,30 @@ const tables: TableSchema[] = [
       { name: 'cache_misses', type: 'INTEGER', nullable: false, description: 'Cache miss count' },
     ],
   },
+  {
+    name: 'ai_audit_log',
+    description: 'Compliance audit log for all AI interactions (advisory only)',
+    icon: Shield,
+    iconColor: 'text-green-600',
+    columns: [
+      { name: 'id', type: 'INTEGER', nullable: false, pk: true, description: 'Auto-increment primary key' },
+      { name: 'request_type', type: 'TEXT', nullable: false, description: 'Type: knowledge_query, error_analysis, batch_analysis' },
+      { name: 'request_input', type: 'TEXT', nullable: false, description: 'Input question or error details' },
+      { name: 'response_summary', type: 'TEXT', nullable: true, description: 'Summary of AI response' },
+      { name: 'action_taken', type: 'TEXT', nullable: false, description: 'Action: none (advisory), data_lookup, report_generated' },
+      { name: 'model_used', type: 'TEXT', nullable: true, description: 'Claude model used' },
+      { name: 'tokens_input', type: 'INTEGER', nullable: true, description: 'Input tokens used' },
+      { name: 'tokens_output', type: 'INTEGER', nullable: true, description: 'Output tokens used' },
+      { name: 'response_time_ms', type: 'INTEGER', nullable: true, description: 'Response time in milliseconds' },
+      { name: 'user_session', type: 'TEXT', nullable: true, description: 'User session identifier' },
+      { name: 'ip_address', type: 'TEXT', nullable: true, description: 'Client IP address' },
+      { name: 'success', type: 'INTEGER', nullable: false, description: 'Success flag (1=success, 0=error)' },
+      { name: 'error_message', type: 'TEXT', nullable: true, description: 'Error message if failed' },
+      { name: 'related_patient_id', type: 'INTEGER', nullable: true, fk: 'patients(id)', description: 'Related patient if applicable' },
+      { name: 'related_batch_id', type: 'INTEGER', nullable: true, fk: 'batches(id)', description: 'Related batch if applicable' },
+      { name: 'created_at', type: 'DATETIME', nullable: false, description: 'Timestamp of AI interaction' },
+    ],
+  },
 ];
 
 function TableCard({ table, isExpanded, onToggle }: { table: TableSchema; isExpanded: boolean; onToggle: () => void }) {

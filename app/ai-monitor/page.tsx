@@ -20,6 +20,9 @@ import {
   ArrowRight,
   Clock,
   Zap,
+  History,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 interface Alert {
@@ -55,6 +58,14 @@ export default function AIMonitorPage() {
   const [showSettings, setShowSettings] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [settingsLoading, setSettingsLoading] = useState(false);
+  const [selectedError, setSelectedError] = useState<ErrorSummary | null>(null);
+  const [fixInstructions, setFixInstructions] = useState<string | null>(null);
+  const [loadingInstructions, setLoadingInstructions] = useState(false);
+  const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [auditLog, setAuditLog] = useState<any[]>([]);
+  const [showAuditLog, setShowAuditLog] = useState(false);
+  const REFRESH_INTERVAL = 30000; // 30 seconds
 
   // Mock data for demonstration
   const [metrics] = useState({
@@ -80,7 +91,134 @@ export default function AIMonitorPage() {
 
   useEffect(() => {
     fetchAIStatus();
+    fetchAuditLog();
   }, []);
+
+  // Auto-refresh polling for live monitoring
+  useEffect(() => {
+    if (!autoRefresh) return;
+
+    const interval = setInterval(() => {
+      fetchAIStatus();
+      fetchAuditLog();
+      setLastRefresh(new Date());
+    }, REFRESH_INTERVAL);
+
+    return () => clearInterval(interval);
+  }, [autoRefresh]);
+
+  // Fetch audit log
+  async function fetchAuditLog() {
+    try {
+      const response = await fetch('/api/ai/audit-log');
+      if (response.ok) {
+        const data = await response.json();
+        setAuditLog(data.entries || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch audit log:', error);
+    }
+  }
+
+  // Function to get AI-generated fix instructions
+  async function getFixInstructions(error: ErrorSummary) {
+    setSelectedError(error);
+    setLoadingInstructions(true);
+    setFixInstructions(null);
+
+    try {
+      const response = await fetch('/api/ai/analyze-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          errorCode: error.errorCode,
+          description: error.description,
+          affectedPatients: error.affectedPatients,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setFixInstructions(data.instructions || data.analysis?.nextgenFixInstructions || generateFallbackInstructions(error));
+      } else {
+        // Use fallback instructions if API fails
+        setFixInstructions(generateFallbackInstructions(error));
+      }
+    } catch (err) {
+      console.error('Failed to get fix instructions:', err);
+      setFixInstructions(generateFallbackInstructions(error));
+    } finally {
+      setLoadingInstructions(false);
+    }
+  }
+
+  // Fallback instructions when AI is unavailable
+  function generateFallbackInstructions(error: ErrorSummary): string {
+    const instructions: Record<string, string> = {
+      'GENDER-001': `**How to Fix Invalid Gender Code in NextGen:**
+
+1. Open **Patient Demographics** screen
+2. Search for the affected patient
+3. Click **Edit** on the Demographics tab
+4. Find the **Gender** field (under Personal Information)
+5. Change the value to one of these valid DBHDS codes:
+   • **01A** - Male
+   • **02A** - Female
+   • **97A** - Unknown
+   • **98A** - Not Collected
+6. Click **Save**
+
+⏱️ Estimated fix time: 2 minutes per patient
+
+💡 **Tip:** NextGen may display "Male" or "Female" but DBHDS requires coded values like "01A"`,
+
+      'DATE-003': `**How to Fix Missing Discharge Date in NextGen:**
+
+1. Open **Patient Visit** screen
+2. Search for the affected patient
+3. Click the **Visit/Episode** that needs discharge
+4. Navigate to the **Discharge** tab
+5. Enter the **Discharge Date** in YYYYMMDD format
+6. Ensure **Discharge Status** is also set
+7. Click **Save**
+
+⏱️ Estimated fix time: 3 minutes per patient
+
+⚠️ **Important:** Discharge date is REQUIRED for all A03 (Discharge) messages`,
+
+      'DRUG-002': `**How to Fix Invalid Drug Type Code in NextGen:**
+
+1. Open **Behavioral Health Assessment** screen
+2. Search for the affected patient
+3. Click the active **Episode** or **Visit**
+4. Navigate to **Substance Use** section (ZAA segment)
+5. Find **Primary Drug Type** field
+6. Select from valid DBHDS codes:
+   • **01A** - None
+   • **02A** - Alcohol
+   • **03A** - Marijuana/Hashish
+   • **04A** - Crack
+   • **05A** - Other Cocaine
+   • **06A** - Heroin
+   • **07A** - Non-Rx Methadone
+   • **08A** - Other Opiates/Synthetics
+7. Click **Save**
+
+⏱️ Estimated fix time: 3 minutes per patient`,
+    };
+
+    return instructions[error.errorCode] || `**Fix Instructions for ${error.description}:**
+
+1. Open NextGen EHR
+2. Search for the affected patient
+3. Navigate to the relevant data entry screen
+4. Correct the field value according to DBHDS specifications
+5. Save the record
+
+📋 Affected patients: ${error.affectedPatients.join(', ')}
+
+For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design document v1.8.`;
+  }
 
   async function fetchAIStatus() {
     try {
@@ -213,13 +351,32 @@ export default function AIMonitorPage() {
             )}
           </button>
           <button
-            onClick={fetchAIStatus}
+            onClick={() => { fetchAIStatus(); setLastRefresh(new Date()); }}
             className="p-2 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors"
             title="Refresh"
           >
             <RefreshCw className={`w-5 h-5 text-blue-600 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
+      </div>
+
+      {/* Live Refresh Indicator */}
+      <div className="flex items-center justify-between mb-4 text-sm">
+        <div className="flex items-center gap-2 text-gray-500">
+          <Clock className="w-4 h-4" />
+          Last updated: {lastRefresh.toLocaleTimeString()}
+          {autoRefresh && <span className="text-green-600">(Auto-refresh ON)</span>}
+        </div>
+        <button
+          onClick={() => setAutoRefresh(!autoRefresh)}
+          className={`px-3 py-1 rounded-full text-xs font-medium ${
+            autoRefresh
+              ? 'bg-green-100 text-green-700 hover:bg-green-200'
+              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`}
+        >
+          {autoRefresh ? 'Disable Auto-Refresh' : 'Enable Auto-Refresh'}
+        </button>
       </div>
 
       {/* Settings Panel */}
@@ -443,13 +600,68 @@ export default function AIMonitorPage() {
                   </div>
                 </div>
               </div>
-              <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-                Get Fix Instructions
+              <button
+                onClick={() => getFixInstructions(error)}
+                disabled={loadingInstructions && selectedError?.errorCode === error.errorCode}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-50 flex items-center gap-2"
+              >
+                {loadingInstructions && selectedError?.errorCode === error.errorCode ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    Loading...
+                  </>
+                ) : (
+                  'Get Fix Instructions'
+                )}
               </button>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Fix Instructions Panel */}
+      {(selectedError || loadingInstructions) && (
+        <div className="bg-white rounded-xl shadow-lg p-6 mb-8 border-2 border-blue-200">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-blue-600" />
+              NextGen Fix Instructions
+              {selectedError && (
+                <span className="text-sm font-normal text-gray-500">
+                  ({selectedError.description})
+                </span>
+              )}
+            </h2>
+            <button
+              onClick={() => { setSelectedError(null); setFixInstructions(null); }}
+              className="text-gray-400 hover:text-gray-600"
+            >
+              ✕
+            </button>
+          </div>
+
+          {loadingInstructions ? (
+            <div className="flex items-center justify-center py-8">
+              <RefreshCw className="w-8 h-8 text-blue-600 animate-spin" />
+              <span className="ml-3 text-gray-600">Generating fix instructions...</span>
+            </div>
+          ) : fixInstructions ? (
+            <div className="prose prose-sm max-w-none">
+              <div className="bg-gray-50 rounded-lg p-4 whitespace-pre-wrap font-mono text-sm">
+                {fixInstructions}
+              </div>
+              {selectedError && (
+                <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <div className="font-medium text-yellow-800">Affected Patients:</div>
+                  <div className="text-yellow-700 text-sm mt-1">
+                    {selectedError.affectedPatients.join(', ')}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {/* Knowledge Assistant */}
       <div className="bg-white rounded-xl shadow-lg p-6">
@@ -528,6 +740,99 @@ export default function AIMonitorPage() {
           <p className="mt-2 text-sm text-yellow-600">
             Enable AI features to use the knowledge assistant.
           </p>
+        )}
+      </div>
+
+      {/* AI Audit Log */}
+      <div className="bg-white rounded-xl shadow-lg p-6 mt-8">
+        <button
+          onClick={() => setShowAuditLog(!showAuditLog)}
+          className="w-full flex items-center justify-between"
+        >
+          <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <History className="w-5 h-5 text-purple-600" />
+            AI Audit Log
+            <span className="text-sm font-normal text-gray-500">
+              ({auditLog.length} entries)
+            </span>
+          </h2>
+          {showAuditLog ? (
+            <ChevronUp className="w-5 h-5 text-gray-500" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-gray-500" />
+          )}
+        </button>
+
+        {showAuditLog && (
+          <div className="mt-4">
+            <p className="text-sm text-gray-600 mb-4">
+              All AI interactions are logged for compliance. The AI is advisory-only - no data changes are made automatically.
+            </p>
+
+            {auditLog.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                <History className="w-12 h-12 mx-auto mb-2 opacity-30" />
+                <p>No AI interactions logged yet</p>
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-96 overflow-y-auto">
+                {auditLog.map((entry: any, index: number) => (
+                  <div
+                    key={entry.id || index}
+                    className={`p-3 rounded-lg border ${
+                      entry.success ? 'bg-gray-50 border-gray-200' : 'bg-red-50 border-red-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                            entry.request_type === 'knowledge_query'
+                              ? 'bg-blue-100 text-blue-700'
+                              : entry.request_type === 'error_analysis'
+                              ? 'bg-yellow-100 text-yellow-700'
+                              : 'bg-purple-100 text-purple-700'
+                          }`}>
+                            {entry.request_type?.replace(/_/g, ' ').toUpperCase() || 'QUERY'}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                            entry.action_taken === 'none'
+                              ? 'bg-gray-100 text-gray-600'
+                              : 'bg-green-100 text-green-700'
+                          }`}>
+                            Action: {entry.action_taken === 'none' ? 'None (Advisory)' : entry.action_taken}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-sm text-gray-700">
+                          <strong>Input:</strong> {entry.request_input?.substring(0, 100)}
+                          {entry.request_input?.length > 100 && '...'}
+                        </div>
+                        {entry.response_summary && (
+                          <div className="mt-1 text-sm text-gray-600">
+                            <strong>Response:</strong> {entry.response_summary}
+                          </div>
+                        )}
+                        {entry.error_message && (
+                          <div className="mt-1 text-sm text-red-600">
+                            <strong>Error:</strong> {entry.error_message}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-right text-xs text-gray-500 whitespace-nowrap ml-4">
+                        <div>{new Date(entry.created_at).toLocaleString()}</div>
+                        {entry.response_time_ms && (
+                          <div>{entry.response_time_ms}ms</div>
+                        )}
+                        {entry.tokens_input && (
+                          <div>{entry.tokens_input} tokens</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>

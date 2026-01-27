@@ -1439,3 +1439,31 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_logs_batch_id ON pipeline_logs(batch_id)
 CREATE INDEX IF NOT EXISTS idx_pipeline_logs_level ON pipeline_logs(level);
 CREATE INDEX IF NOT EXISTS idx_pipeline_logs_created_at ON pipeline_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_pipeline_logs_event_type ON pipeline_logs(event_type);
+
+-- ============================================
+-- AI Audit Log Table
+-- Tracks all AI interactions for compliance and review
+-- ============================================
+CREATE TABLE IF NOT EXISTS ai_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_type TEXT NOT NULL,           -- 'knowledge_query', 'error_analysis', 'batch_analysis', 'fix_instructions'
+    request_input TEXT NOT NULL,          -- The question or input provided
+    response_summary TEXT,                -- Summary of AI response
+    action_taken TEXT DEFAULT 'none',     -- 'none' (advisory), 'data_lookup', 'report_generated'
+    model_used TEXT,                      -- 'claude-sonnet-4-20250514' etc.
+    tokens_input INTEGER,
+    tokens_output INTEGER,
+    response_time_ms INTEGER,
+    user_session TEXT,                    -- Optional session identifier
+    ip_address TEXT,                      -- For audit trail
+    success INTEGER DEFAULT 1,
+    error_message TEXT,
+    related_patient_id INTEGER,
+    related_batch_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- AI Audit Log Indexes
+CREATE INDEX IF NOT EXISTS idx_ai_audit_request_type ON ai_audit_log(request_type);
+CREATE INDEX IF NOT EXISTS idx_ai_audit_created_at ON ai_audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_ai_audit_success ON ai_audit_log(success);

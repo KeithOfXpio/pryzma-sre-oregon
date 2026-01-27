@@ -12,7 +12,216 @@ import {
   CheckCircle,
   XCircle,
   RefreshCw,
+  HelpCircle,
+  X,
+  Bot,
 } from 'lucide-react';
+
+// AI Explainer content - instant explanations for demo
+const EXPLAINERS: Record<string, { title: string; explanation: string; details?: string[] }> = {
+  // Pipeline Stages
+  'NextGen EHR': {
+    title: 'NextGen EHR - Source System',
+    explanation: 'NextGen is the Electronic Health Record system used by Fairfax-Falls Church CSB. This is where all patient data originates - demographics, visits, diagnoses, substance use assessments, and insurance information.',
+    details: [
+      'All data corrections must be made in NextGen first',
+      'Changes trigger automatic detection for next batch',
+      'Pryzma extracts data via NextGen API or database views',
+    ],
+  },
+  'Validate': {
+    title: 'Validation Engine - 70+ DBHDS Rules',
+    explanation: 'Before data is sent to the state, it must pass 70+ validation rules defined by Virginia DBHDS. Rules check for required fields, valid code values, date logic, and cross-field consistency.',
+    details: [
+      'FATAL errors block the record from submission',
+      'Warnings are logged but allow submission',
+      'Each rule references specific DBHDS spec section',
+    ],
+  },
+  'Transform': {
+    title: 'Code Transformation & Mapping',
+    explanation: 'NextGen stores data in its own format. DBHDS requires specific coded values (like "01A" for Male instead of "M"). This stage maps source values to state-required codes.',
+    details: [
+      'Gender: M → 01A, F → 02A',
+      'Race codes mapped to DBHDS table',
+      'Drug types converted to TEDS codes',
+    ],
+  },
+  'Build HL7': {
+    title: 'HL7 v2.8 Message Generation',
+    explanation: 'Health Level 7 (HL7) is the healthcare data exchange standard. We generate ADT (Admit/Discharge/Transfer) messages in HL7 v2.8 format with segments: MSH, EVN, PID, PV1, ZAA, DG1, IN1.',
+    details: [
+      'Each patient/visit becomes one HL7 message',
+      'Messages are batched together for transmission',
+      'Unique Message Control ID for tracking ACK/NAK',
+    ],
+  },
+  'Mirth': {
+    title: 'Mirth Connect - Integration Engine',
+    explanation: 'Mirth Connect is the middleware that handles secure transmission to DBHDS. It manages SFTP connections, message queuing, retry logic, and ACK/NAK response processing.',
+    details: [
+      'Secure SFTP transmission to state',
+      'Automatic retry on connection failure',
+      'ACK responses processed back to Pryzma',
+    ],
+  },
+  'DBHDS': {
+    title: 'Virginia DBHDS - State Agency',
+    explanation: 'Department of Behavioral Health and Developmental Services. They receive and process all behavioral health data from Virginia Community Services Boards for state reporting and federal TEDS compliance.',
+    details: [
+      'Processes submissions within 24-48 hours',
+      'Returns ACK (accepted) or NAK (rejected)',
+      'Maintains EDW (Enterprise Data Warehouse)',
+    ],
+  },
+  // Message Types
+  'A01': {
+    title: 'A01 - Admission Message',
+    explanation: 'Sent when a new patient is admitted to services. This is the primary message type - it creates the initial record in the state system and includes all demographic, clinical, and insurance data.',
+    details: [
+      'Required: PID, PV1, ZAA segments',
+      'Optional: Multiple DG1, IN1 segments',
+      'Must be sent before any A08 updates',
+    ],
+  },
+  'A03': {
+    title: 'A03 - Discharge Message',
+    explanation: 'Sent when a patient is discharged from services. Includes discharge date, discharge status (completed, dropped out, transferred, etc.), and final clinical data.',
+    details: [
+      'Required: Discharge date (PV1-45)',
+      'Required: Discharge status code (PV1-36)',
+      'Closes the episode in state system',
+    ],
+  },
+  'A05': {
+    title: 'A05 - Pre-Admit Message',
+    explanation: 'Optional message for pre-registration before formal admission. Used when scheduling a patient for future admission to reserve a slot in the state system.',
+    details: [
+      'Not commonly used by CSBs',
+      'Can be converted to A01 on actual admit',
+      'Useful for planned admissions',
+    ],
+  },
+  'A08': {
+    title: 'A08 - Update Message',
+    explanation: 'Sent when patient information changes after initial admission. Used to update demographics, add diagnoses, change insurance, or modify clinical assessments.',
+    details: [
+      'Requires existing A01 in state system',
+      'Only changed fields need values',
+      'Can be sent multiple times per episode',
+    ],
+  },
+  // HL7 Segments
+  'MSH': {
+    title: 'MSH - Message Header Segment',
+    explanation: 'The first segment in every HL7 message. Contains message metadata: sending/receiving applications, message type, control ID, processing ID, and HL7 version.',
+    details: [
+      'MSH-4: Sending Facility = "23A" (our CSB code)',
+      'MSH-9: Message Type (ADT^A01, etc.)',
+      'MSH-10: Unique Message Control ID',
+    ],
+  },
+  'EVN': {
+    title: 'EVN - Event Segment',
+    explanation: 'Contains event-specific information: event type code, recorded datetime, planned datetime, and reason code. Tells DBHDS what action triggered this message.',
+    details: [
+      'EVN-1: Event Type (A01, A03, etc.)',
+      'EVN-2: Recorded Date/Time',
+      'EVN-6: Event Occurred timestamp',
+    ],
+  },
+  'PID': {
+    title: 'PID - Patient Identification Segment',
+    explanation: 'Core patient demographics: consumer ID, name, DOB, gender, race, SSN, address, phone. This identifies the patient in the state system.',
+    details: [
+      'PID-3: Consumer ID (our unique patient ID)',
+      'PID-5: Patient Name (Last^First^Middle)',
+      'PID-8: Gender Code (01A, 02A, etc.)',
+    ],
+  },
+  'PV1': {
+    title: 'PV1 - Patient Visit Segment',
+    explanation: 'Visit-level information: visit number, patient class, admission/discharge dates, referral source, attending provider, and discharge status.',
+    details: [
+      'PV1-19: Visit Number (episode identifier)',
+      'PV1-44: Admit Date/Time',
+      'PV1-45: Discharge Date/Time',
+    ],
+  },
+  'ZAA': {
+    title: 'ZAA - Behavioral Health Custom Segment',
+    explanation: 'Virginia-specific segment with 52 fields for behavioral health data: residence type, education, employment, substance use details, pregnancy status, gender identity, SMI/SED status, and clinical assessments.',
+    details: [
+      'ZAA-1 to ZAA-5: Demographics/Social',
+      'ZAA-6 to ZAA-17: Substance Use (Primary/Secondary/Tertiary)',
+      'ZAA-20 to ZAA-52: Clinical Assessments',
+    ],
+  },
+  'DG1': {
+    title: 'DG1 - Diagnosis Segment',
+    explanation: 'ICD-10 diagnosis codes for the patient. Can repeat for multiple diagnoses. Includes diagnosis code, description, type (admitting, working, final), and dates.',
+    details: [
+      'DG1-3: ICD-10 Diagnosis Code',
+      'DG1-4: Diagnosis Description',
+      'DG1-6: Diagnosis Type (A=Admitting)',
+    ],
+  },
+  'IN1': {
+    title: 'IN1 - Insurance Segment',
+    explanation: 'Insurance/payer information. Can repeat for multiple insurance plans. Includes plan ID, company, insurance type, and Medicaid number if applicable.',
+    details: [
+      'IN1-2: Insurance Plan ID',
+      'IN1-3: Insurance Company ID',
+      'IN1-15: Insurance Type Code',
+    ],
+  },
+  // Stats
+  'Total Patients': {
+    title: 'Total Patients in System',
+    explanation: 'Count of all unique patients currently in the Pryzma database. Each patient has a unique Consumer ID that identifies them across all visits and episodes.',
+    details: [
+      'Includes active and discharged patients',
+      'Consumer ID format: CSB-XXXXX',
+      'Synced from NextGen EHR',
+    ],
+  },
+  'Admissions (A01)': {
+    title: 'Admission Records (A01 Messages)',
+    explanation: 'Count of A01 admission messages generated. Each represents a new service episode. This is the primary message type for state reporting.',
+    details: [
+      'One A01 per patient per episode',
+      'Required before any updates (A08)',
+      'Creates record in state EDW',
+    ],
+  },
+  'Discharges (A03)': {
+    title: 'Discharge Records (A03 Messages)',
+    explanation: 'Count of A03 discharge messages generated. Each represents a completed or terminated service episode with discharge date and status.',
+    details: [
+      'Closes episode in state system',
+      'Requires discharge date and status',
+      'Triggers federal TEDS reporting',
+    ],
+  },
+  'Pending Records': {
+    title: 'Pending Records for Processing',
+    explanation: 'Records that have been created or modified in NextGen but not yet processed into HL7 messages. These will be included in the next scheduled batch.',
+    details: [
+      'Detected via change tracking triggers',
+      'Processed at next batch run',
+      'Can force immediate processing',
+    ],
+  },
+  'Pending Rejections': {
+    title: 'Pending Rejection Queue',
+    explanation: 'Records that failed validation or were rejected by DBHDS and need correction. Each rejection includes the error details and instructions for fixing in NextGen.',
+    details: [
+      'Must be fixed in NextGen EHR',
+      'Will be resubmitted in next batch',
+      'AI can generate fix instructions',
+    ],
+  },
+};
 
 interface DashboardStats {
   totalPatients: number;
@@ -38,6 +247,16 @@ export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentBatches, setRecentBatches] = useState<RecentBatch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeExplainer, setActiveExplainer] = useState<string | null>(null);
+  const [explainerMode, setExplainerMode] = useState(false);
+
+  // Show explainer for a term (only if explainer mode is on)
+  function showExplainer(term: string, e?: React.MouseEvent) {
+    if (!explainerMode) return;
+    e?.preventDefault();
+    e?.stopPropagation();
+    setActiveExplainer(term);
+  }
 
   useEffect(() => {
     fetchDashboardData();
@@ -129,6 +348,17 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="mt-4 md:mt-0 flex flex-col gap-2">
+            <button
+              onClick={() => setExplainerMode(!explainerMode)}
+              className={`flex items-center gap-2 px-6 py-3 rounded-lg font-semibold transition-colors ${
+                explainerMode
+                  ? 'bg-yellow-400 text-yellow-900 hover:bg-yellow-300'
+                  : 'bg-blue-900/50 text-white hover:bg-blue-900/70'
+              }`}
+            >
+              <Bot className="w-5 h-5" />
+              {explainerMode ? 'AI Guide: ON' : 'AI Guide: OFF'}
+            </button>
             <Link
               href="/admission"
               className="flex items-center gap-2 bg-white text-blue-700 px-6 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-colors"
@@ -150,31 +380,40 @@ export default function Dashboard() {
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         {statCards.map((card, index) => (
-          <Link
+          <div
             key={index}
-            href={card.link}
-            className="bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition-shadow"
+            onClick={(e) => explainerMode ? showExplainer(card.title, e) : null}
+            className={`bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition-all ${
+              explainerMode ? 'cursor-help ring-2 ring-yellow-400 ring-offset-2' : ''
+            }`}
           >
-            <div className="flex items-center justify-between mb-2">
-              <div
-                className={`${card.color} p-2 rounded-lg`}
-              >
-                <card.icon className="w-6 h-6 text-white" />
+            <Link href={explainerMode ? '#' : card.link} onClick={(e) => explainerMode && e.preventDefault()}>
+              <div className="flex items-center justify-between mb-2">
+                <div
+                  className={`${card.color} p-2 rounded-lg`}
+                >
+                  <card.icon className="w-6 h-6 text-white" />
+                </div>
+                {explainerMode ? (
+                  <HelpCircle className="w-4 h-4 text-yellow-500" />
+                ) : (
+                  <ArrowRight className="w-4 h-4 text-gray-400" />
+                )}
               </div>
-              <ArrowRight className="w-4 h-4 text-gray-400" />
-            </div>
-            <div className="text-2xl font-bold text-black">
-              {loading ? '...' : card.value}
-            </div>
-            <div className="text-sm font-medium text-black">{card.title}</div>
-          </Link>
+              <div className="text-2xl font-bold text-black">
+                {loading ? '...' : card.value}
+              </div>
+              <div className="text-sm font-medium text-black">{card.title}</div>
+            </Link>
+          </div>
         ))}
       </div>
 
       {/* Pipeline Flow Diagram */}
       <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
-        <h2 className="text-xl font-bold text-black mb-4">
+        <h2 className="text-xl font-bold text-black mb-4 flex items-center gap-2">
           State Reporting Pipeline
+          {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any stage for details)</span>}
         </h2>
         <div className="flex flex-wrap items-center justify-center gap-2 md:gap-4">
           {[
@@ -188,7 +427,10 @@ export default function Dashboard() {
             <div key={stage.name} className="flex items-center">
               <div className="flex flex-col items-center">
                 <div
-                  className={`${stage.color} text-white px-4 py-2 rounded-lg text-center min-w-[100px]`}
+                  onClick={(e) => showExplainer(stage.name, e)}
+                  className={`${stage.color} text-white px-4 py-2 rounded-lg text-center min-w-[100px] transition-all ${
+                    explainerMode ? 'cursor-help ring-2 ring-yellow-400 ring-offset-2 hover:scale-105' : ''
+                  }`}
                 >
                   <div className="font-semibold text-sm">{stage.name}</div>
                   <div className="text-xs opacity-80">{stage.desc}</div>
@@ -372,35 +614,65 @@ export default function Dashboard() {
 
       {/* DBHDS Requirements Summary */}
       <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
-        <h2 className="text-xl font-bold text-black mb-4">
+        <h2 className="text-xl font-bold text-black mb-4 flex items-center gap-2">
           DBHDS Reporting Requirements
+          {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any item for details)</span>}
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
             <h3 className="font-bold text-black mb-2">Message Types</h3>
-            <ul className="text-sm text-black space-y-1">
-              <li>A01 - Admit/Visit Notification</li>
-              <li>A03 - Discharge/End Visit</li>
-              <li>A05 - Pre-Admit</li>
-              <li>A08 - Update Patient Information</li>
+            <ul className="text-sm space-y-1">
+              {[
+                { code: 'A01', desc: 'Admit/Visit Notification' },
+                { code: 'A03', desc: 'Discharge/End Visit' },
+                { code: 'A05', desc: 'Pre-Admit' },
+                { code: 'A08', desc: 'Update Patient Information' },
+              ].map((msg) => (
+                <li
+                  key={msg.code}
+                  onClick={(e) => showExplainer(msg.code, e)}
+                  className={`text-black ${
+                    explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
+                  }`}
+                >
+                  {msg.code} - {msg.desc}
+                </li>
+              ))}
             </ul>
           </div>
           <div>
             <h3 className="font-bold text-black mb-2">HL7 Segments</h3>
-            <ul className="text-sm text-black space-y-1">
-              <li>MSH - Message Header</li>
-              <li>EVN - Event Type</li>
-              <li>PID - Patient Identification</li>
-              <li>PV1 - Patient Visit</li>
-              <li>ZAA - Behavioral Health (52 fields)</li>
-              <li>DG1 - Diagnosis</li>
-              <li>IN1 - Insurance</li>
+            <ul className="text-sm space-y-1">
+              {[
+                { code: 'MSH', desc: 'Message Header' },
+                { code: 'EVN', desc: 'Event Type' },
+                { code: 'PID', desc: 'Patient Identification' },
+                { code: 'PV1', desc: 'Patient Visit' },
+                { code: 'ZAA', desc: 'Behavioral Health (52 fields)' },
+                { code: 'DG1', desc: 'Diagnosis' },
+                { code: 'IN1', desc: 'Insurance' },
+              ].map((seg) => (
+                <li
+                  key={seg.code}
+                  onClick={(e) => showExplainer(seg.code, e)}
+                  className={`text-black ${
+                    explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
+                  }`}
+                >
+                  {seg.code} - {seg.desc}
+                </li>
+              ))}
             </ul>
           </div>
           <div>
             <h3 className="font-bold text-black mb-2">Validation</h3>
             <ul className="text-sm text-black space-y-1">
-              <li>70+ DBHDS Business Rules</li>
+              <li
+                onClick={(e) => showExplainer('Validate', e)}
+                className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
+              >
+                70+ DBHDS Business Rules
+              </li>
               <li>Required field validation</li>
               <li>Code table lookups</li>
               <li>Cross-field logic checks</li>
@@ -409,6 +681,76 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* AI Explainer Mode Indicator */}
+      {explainerMode && (
+        <div className="fixed bottom-4 left-4 bg-yellow-400 text-yellow-900 px-4 py-2 rounded-lg shadow-lg flex items-center gap-2 z-40">
+          <Bot className="w-5 h-5 animate-pulse" />
+          <span className="font-medium">AI Guide Mode: Click any highlighted element for explanation</span>
+        </div>
+      )}
+
+      {/* AI Explainer Modal */}
+      {activeExplainer && EXPLAINERS[activeExplainer] && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setActiveExplainer(null)}>
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="bg-blue-100 p-2 rounded-lg">
+                    <Bot className="w-6 h-6 text-blue-600" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">
+                      {EXPLAINERS[activeExplainer].title}
+                    </h2>
+                    <p className="text-sm text-gray-500">AI Explanation</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveExplainer(null)}
+                  className="text-gray-400 hover:text-gray-600 p-1"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
+
+              <div className="prose prose-sm max-w-none">
+                <p className="text-gray-700 leading-relaxed">
+                  {EXPLAINERS[activeExplainer].explanation}
+                </p>
+
+                {EXPLAINERS[activeExplainer].details && (
+                  <div className="mt-4 bg-gray-50 rounded-lg p-4">
+                    <h3 className="font-semibold text-gray-900 mb-2 flex items-center gap-2">
+                      <HelpCircle className="w-4 h-4" />
+                      Key Points
+                    </h3>
+                    <ul className="space-y-2">
+                      {EXPLAINERS[activeExplainer].details!.map((detail, index) => (
+                        <li key={index} className="text-sm text-gray-600 flex items-start gap-2">
+                          <span className="text-blue-500 mt-1">•</span>
+                          {detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-gray-200 flex items-center justify-between">
+                <span className="text-xs text-gray-400">Powered by Delphi AI</span>
+                <button
+                  onClick={() => setActiveExplainer(null)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
