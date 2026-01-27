@@ -14,6 +14,7 @@ import {
   Play,
   Users,
   List,
+  Bot,
 } from 'lucide-react';
 
 interface Endpoint {
@@ -512,6 +513,235 @@ const apiSections: ApiSection[] = [
   "success": true,
   "batchId": "BATCH-20260126-100000",
   "recordsProcessed": 15
+}`,
+        },
+      },
+    ],
+  },
+  {
+    name: 'AI Features',
+    description: 'AI-powered error analysis, monitoring, and knowledge assistant',
+    icon: Bot,
+    iconColor: 'text-purple-600',
+    basePath: '/api/ai',
+    endpoints: [
+      {
+        method: 'POST',
+        path: '/api/ai/analyze-error',
+        description: 'Analyze a validation error and get AI-generated fix instructions',
+        requestBody: {
+          description: 'Error details to analyze',
+          example: `{
+  "error": {
+    "ruleId": "PID 0801",
+    "segment": "PID",
+    "field": "gender_code",
+    "currentValue": "M",
+    "errorMessage": "Invalid gender code",
+    "severity": "FATAL",
+    "patientName": "John Smith",
+    "consumerId": "CSB-12345"
+  },
+  "apiKey": "sk-ant-..." // Optional client-specific API key
+}`,
+        },
+        response: {
+          description: 'AI analysis with NextGen fix instructions',
+          example: `{
+  "success": true,
+  "analysis": {
+    "errorHash": "abc123...",
+    "rootCause": "Gender value 'M' is not a valid DBHDS code",
+    "dbhdsRuleReference": "PID 0801 - Gender must use DBHDS approved codes",
+    "validValues": ["01A (Male)", "02A (Female)", "97A (Other)", "98A (Unknown)"],
+    "severity": "high",
+    "nextgenInstructions": {
+      "screen": "Patient Demographics",
+      "field": "Gender",
+      "currentValue": "M",
+      "requiredValue": "01A",
+      "steps": [
+        "Open Patient Demographics screen",
+        "Search for patient: John Smith (CSB-12345)",
+        "Click Edit on Demographics tab",
+        "Change Gender from 'M' to '01A'",
+        "Click Save"
+      ]
+    },
+    "commonMistakes": [
+      "Using M/F instead of DBHDS codes",
+      "Leaving field empty"
+    ],
+    "estimatedFixMinutes": 2
+  },
+  "cached": false,
+  "tokensUsed": 1250
+}`,
+        },
+        notes: [
+          'Uses Claude AI to analyze errors and generate fix instructions',
+          'Results are cached to reduce API costs (24hr default)',
+          'Supports client-specific API keys for multi-tenant usage',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/ai/analyze-error',
+        description: 'Quick fix lookup by error code',
+        response: {
+          description: 'Quick fix suggestion',
+          example: `{
+  "success": true,
+  "errorCode": "PID 0801",
+  "quickFix": {
+    "description": "Use DBHDS gender codes",
+    "validValues": ["01A", "02A", "97A", "98A"]
+  }
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/ai/analyze-batch',
+        description: 'Get AI analysis of a batch submission',
+        requestBody: {
+          description: 'Batch statistics and error breakdown',
+          example: `{
+  "batchStats": {
+    "batchId": 42,
+    "batchIdentifier": "BATCH-20260126-123456",
+    "totalRecords": 100,
+    "validRecords": 92,
+    "rejectedRecords": 8,
+    "successRate": 92.0
+  },
+  "errorBreakdown": [
+    { "errorCode": "PID 0801", "count": 5 },
+    { "errorCode": "DATE-003", "count": 3 }
+  ]
+}`,
+        },
+        response: {
+          description: 'AI batch analysis with insights and recommendations',
+          example: `{
+  "success": true,
+  "analysis": {
+    "summary": "Today's batch had 8 rejections...",
+    "healthScore": 92,
+    "healthStatus": "good",
+    "alerts": [],
+    "recommendations": [
+      "Review gender code training with staff",
+      "Add discharge date reminder to workflow"
+    ],
+    "trend": "improving",
+    "trendChange": 2.4
+  },
+  "tokensUsed": 2100
+}`,
+        },
+      },
+      {
+        method: 'GET',
+        path: '/api/ai/monitor',
+        description: 'Get AI monitoring status and active alerts',
+        response: {
+          description: 'Monitoring status with metrics and alerts',
+          example: `{
+  "success": true,
+  "aiEnabled": true,
+  "status": {
+    "enabled": true,
+    "hasApiKey": true,
+    "model": "claude-sonnet-4-20250514",
+    "cacheTtl": 24
+  },
+  "metrics": {
+    "todayBatches": 5,
+    "todaySuccessRate": 94.2,
+    "weekSuccessRate": 91.8,
+    "pendingFixes": 8
+  },
+  "alerts": [],
+  "alertSummary": {
+    "critical": 0,
+    "warning": 0,
+    "info": 0
+  }
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/ai/ask',
+        description: 'Ask the knowledge assistant about the system',
+        requestBody: {
+          description: 'Question about state reporting, DBHDS rules, or system usage',
+          example: `{
+  "question": "What is the ZAA segment used for?",
+  "conversationId": "optional-for-multi-turn"
+}`,
+        },
+        response: {
+          description: 'AI-generated answer with related questions',
+          example: `{
+  "success": true,
+  "response": "The ZAA segment is a custom HL7 segment...",
+  "topic": "hl7_segments",
+  "confidence": "high",
+  "tokensUsed": 850,
+  "relatedQuestions": [
+    "What fields are in the ZAA segment?",
+    "How do I map NextGen fields to ZAA?"
+  ]
+}`,
+        },
+        notes: [
+          'Answers questions about DBHDS requirements, HL7 messaging, and system usage',
+          'Supports multi-turn conversations with conversationId',
+          'AI must be enabled to use this endpoint',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/ai/config',
+        description: 'Get current AI configuration status',
+        response: {
+          description: 'AI configuration and status',
+          example: `{
+  "success": true,
+  "status": {
+    "enabled": true,
+    "hasApiKey": true,
+    "model": "claude-sonnet-4-20250514",
+    "cacheTtlHours": 24
+  },
+  "aiEnabled": true
+}`,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/ai/config',
+        description: 'Update AI configuration (enable/disable, set API key)',
+        requestBody: {
+          description: 'Configuration action',
+          example: `{
+  "action": "enable" // or "disable", "set_api_key", "clear_api_key"
+}
+
+// For set_api_key:
+{
+  "action": "set_api_key",
+  "apiKey": "sk-ant-..."
+}`,
+        },
+        response: {
+          description: 'Updated configuration status',
+          example: `{
+  "success": true,
+  "message": "AI features enabled",
+  "aiEnabled": true
 }`,
         },
       },

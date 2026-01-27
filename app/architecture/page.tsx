@@ -14,6 +14,7 @@ import {
   Globe,
   Shield,
   Zap,
+  Bot,
 } from 'lucide-react';
 
 export default function ArchitecturePage() {
@@ -117,8 +118,8 @@ export default function ArchitecturePage() {
               </div>
             </div>
 
-            {/* Database */}
-            <div className="mt-4 flex justify-center">
+            {/* Database and AI Row */}
+            <div className="mt-4 flex justify-center gap-4">
               <div
                 className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'database' ? 'ring-2 ring-orange-500' : 'hover:shadow-md'}`}
                 onClick={() => setActiveLayer(activeLayer === 'database' ? null : 'database')}
@@ -126,6 +127,14 @@ export default function ArchitecturePage() {
                 <Database className="w-8 h-8 mx-auto mb-2 text-orange-600" />
                 <div className="font-semibold text-gray-900">SQLite Database</div>
                 <div className="text-xs text-gray-500">Patients, Visits, Batches, Rejections</div>
+              </div>
+              <div
+                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'ai' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'}`}
+                onClick={() => setActiveLayer(activeLayer === 'ai' ? null : 'ai')}
+              >
+                <Bot className="w-8 h-8 mx-auto mb-2 text-purple-600" />
+                <div className="font-semibold text-gray-900">AI Monitor</div>
+                <div className="text-xs text-gray-500">Claude AI Analysis & Insights</div>
               </div>
             </div>
           </div>
@@ -293,6 +302,20 @@ export default function ArchitecturePage() {
                 </ul>
               </div>
             )}
+            {activeLayer === 'ai' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">AI State Reporting Monitor</h3>
+                <p className="text-gray-600 text-sm mb-2">Claude AI-powered oversight and analysis:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li><strong>Error Analysis</strong> - Analyzes validation errors and generates NextGen fix instructions</li>
+                  <li><strong>Batch Monitoring</strong> - Tracks batch health, success rates, and trends</li>
+                  <li><strong>Alert Generation</strong> - Creates alerts for rejection spikes, SLA breaches</li>
+                  <li><strong>Knowledge Assistant</strong> - Answers questions about DBHDS rules and system usage</li>
+                  <li><strong>Insights</strong> - AI-generated summaries and recommendations</li>
+                </ul>
+                <p className="text-gray-600 text-sm mt-2"><strong>Note:</strong> AI is advisory-only. All data fixes must be made in NextGen EHR.</p>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -390,6 +413,40 @@ export default function ArchitecturePage() {
               <span><strong>TCP/IP</strong> - State Transmission</span>
             </li>
           </ul>
+        </div>
+      </div>
+
+      {/* AI Features Section */}
+      <div className="mt-8 bg-gradient-to-r from-purple-50 to-blue-50 rounded-xl shadow-lg p-6 border border-purple-200">
+        <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <Bot className="w-6 h-6 text-purple-600" />
+          AI State Reporting Agent
+        </h2>
+        <p className="text-gray-600 mb-4">
+          Powered by Claude AI (Anthropic), the AI agent provides advisory-only oversight of state reporting operations.
+          All data corrections must be made in NextGen EHR - the agent provides guidance on what to fix and how.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white rounded-lg p-4">
+            <h4 className="font-semibold text-purple-900 mb-2">Error Analysis</h4>
+            <p className="text-sm text-gray-600">AI analyzes validation errors and generates step-by-step NextGen fix instructions</p>
+          </div>
+          <div className="bg-white rounded-lg p-4">
+            <h4 className="font-semibold text-purple-900 mb-2">Batch Monitoring</h4>
+            <p className="text-sm text-gray-600">Real-time tracking of batch health, success rates, and trend analysis</p>
+          </div>
+          <div className="bg-white rounded-lg p-4">
+            <h4 className="font-semibold text-purple-900 mb-2">Alert Generation</h4>
+            <p className="text-sm text-gray-600">Automatic alerts for rejection spikes, SLA breaches, and recurring errors</p>
+          </div>
+          <div className="bg-white rounded-lg p-4">
+            <h4 className="font-semibold text-purple-900 mb-2">Knowledge Assistant</h4>
+            <p className="text-sm text-gray-600">AI chatbot answers questions about DBHDS rules, HL7 segments, and system usage</p>
+          </div>
+        </div>
+        <div className="mt-4 text-sm text-gray-500">
+          <strong>Configuration:</strong> Set <code className="bg-gray-100 px-1 rounded">ANTHROPIC_API_KEY</code> environment variable.
+          AI can be enabled/disabled via <code className="bg-gray-100 px-1 rounded">AI_ENABLED</code> setting or the AI Monitor dashboard.
         </div>
       </div>
     </div>
