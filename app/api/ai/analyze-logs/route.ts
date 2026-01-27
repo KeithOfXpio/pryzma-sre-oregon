@@ -139,12 +139,12 @@ Focus on actionable insights that will help operators fix issues.
   try {
     // Use the error analyzer's underlying Claude client
     const response = await analyzer.analyzeError({
-      errorId: 'log-analysis',
       ruleId: 'LOG_ANALYSIS',
-      message: prompt,
       segment: 'LOGS',
-      field: 'N/A',
-      currentValue: 'N/A',
+      field: 'Pipeline',
+      currentValue: `${errors.length} errors`,
+      errorMessage: prompt,
+      severity: 'WARNING',
       patientName: 'N/A',
       consumerId: 'N/A',
       messageType: 'LOG',
@@ -160,7 +160,7 @@ Focus on actionable insights that will help operators fix issues.
         recommendation: response.dbhdsRuleReference || 'Review error details',
       })),
       rootCauses: response.commonMistakes || [],
-      recommendations: response.similarPastFixes || [],
+      recommendations: response.nextgenInstructions?.steps || [],
       healthScore: calculateHealthScore(stats, errors.length),
     };
   } catch (error) {
