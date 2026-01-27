@@ -83,7 +83,17 @@ function cacheAnalysis(hash: string, analysis: ErrorAnalysis): void {
 // =============================================================================
 
 export class ErrorAnalyzerService {
-  private claude = getClaudeClient();
+  private claude: ReturnType<typeof getClaudeClient> | null = null;
+
+  /**
+   * Get client lazily to avoid errors at service creation time
+   */
+  private getClient() {
+    if (!this.claude) {
+      this.claude = getClaudeClient();
+    }
+    return this.claude;
+  }
 
   /**
    * Analyze a single validation error and get fix instructions
@@ -111,7 +121,8 @@ export class ErrorAnalyzerService {
     });
 
     try {
-      const response = await this.claude.completeJson<Omit<ErrorAnalysis, 'errorId' | 'errorHash' | 'cached' | 'tokensUsed'>>(
+      const client = this.getClient();
+      const response = await client.completeJson<Omit<ErrorAnalysis, 'errorId' | 'errorHash' | 'cached' | 'tokensUsed'>>(
         prompt,
         ERROR_ANALYSIS_SYSTEM_PROMPT
       );

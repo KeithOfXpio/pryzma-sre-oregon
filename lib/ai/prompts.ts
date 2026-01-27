@@ -27,7 +27,7 @@ generates HL7 v2.8 ADT messages, and manages the submission workflow.
 - **Backend**: Next.js API Routes
 - **Database**: SQLite with better-sqlite3
 - **Integration**: HL7 v2.8 messages via Mirth Connect
-- **AI**: Claude API for monitoring and assistance
+- **AI**: Delphi AI (Anthropic) for monitoring and assistance
 
 ### Data Flow
 1. Data Entry → Patient data entered via web form or CSV import

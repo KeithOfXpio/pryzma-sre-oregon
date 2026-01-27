@@ -84,7 +84,17 @@ export interface MonitoringMetrics {
 // =============================================================================
 
 export class BatchMonitorService {
-  private claude = getClaudeClient();
+  private claude: ReturnType<typeof getClaudeClient> | null = null;
+
+  /**
+   * Get client lazily to avoid errors at service creation time
+   */
+  private getClient() {
+    if (!this.claude) {
+      this.claude = getClaudeClient();
+    }
+    return this.claude;
+  }
 
   // Thresholds for alerts
   private readonly CRITICAL_THRESHOLD = 0.80; // Below 80% = critical
@@ -122,7 +132,8 @@ export class BatchMonitorService {
     });
 
     try {
-      const response = await this.claude.completeJson<Omit<BatchAnalysis, 'tokensUsed'>>(
+      const client = this.getClient();
+      const response = await client.completeJson<Omit<BatchAnalysis, 'tokensUsed'>>(
         prompt,
         BATCH_ANALYSIS_SYSTEM_PROMPT
       );
@@ -311,7 +322,8 @@ export class BatchMonitorService {
     });
 
     try {
-      const response = await this.claude.complete(prompt);
+      const client = this.getClient();
+      const response = await client.complete(prompt);
       return response.content;
     } catch (err) {
       console.error('Error generating daily summary:', err);
