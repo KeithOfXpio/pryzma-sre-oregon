@@ -2,6 +2,7 @@
 // Sends preflight fix file notifications to clinicians and supervisors
 
 import nodemailer from 'nodemailer';
+import type Mail from 'nodemailer/lib/mailer';
 import fs from 'fs';
 import path from 'path';
 
@@ -99,7 +100,7 @@ export async function sendPreflightEmail(data: PreflightEmailData): Promise<Emai
     const textContent = buildEmailText(data, hoursRemaining);
 
     // Build attachments
-    const attachments: nodemailer.Attachment[] = [];
+    const attachments: Mail.Attachment[] = [];
     if (data.fixFilePath && fs.existsSync(data.fixFilePath)) {
       attachments.push({
         filename: path.basename(data.fixFilePath),

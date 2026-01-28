@@ -109,12 +109,12 @@ const FIELD_TO_LOOKUP: Record<string, string> = {
  */
 export function getValidValuesForField(field: string): string[] {
   const lookupType = FIELD_TO_LOOKUP[field];
-  if (!lookupType || !allLookups[lookupType]) {
+  if (!lookupType || !(lookupType in allLookups)) {
     return [];
   }
 
-  const lookup = allLookups[lookupType];
-  return Object.entries(lookup).map(([code, desc]) => `${code} - ${desc}`);
+  const lookup = allLookups[lookupType as keyof typeof allLookups];
+  return lookup.map((opt) => `${opt.code} - ${opt.description}`);
 }
 
 /**
