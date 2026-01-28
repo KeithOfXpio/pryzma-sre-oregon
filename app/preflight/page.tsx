@@ -1,0 +1,542 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+
+interface PreflightBatch {
+  id: number;
+  preflight_id: string;
+  status: string;
+  total_records: number;
+  valid_records: number;
+  error_records: number;
+  fix_file_path: string | null;
+  fix_file_generated_at: string | null;
+  notifications_sent: boolean;
+  scheduled_submission_time: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
+interface PreflightError {
+  id: number;
+  patient_id: number;
+  visit_id: number;
+  error_code: string;
+  error_field: string;
+  error_segment: string;
+  error_message: string;
+  original_value: string | null;
+  valid_values_json: string;
+  fixed_value: string | null;
+  fixed_at: string | null;
+  fixed_by: string | null;
+  status: string;
+  priority: number;
+  consumer_id: string;
+  first_name: string;
+  last_name: string;
+  visit_number: string;
+}
+
+interface PreflightData {
+  batch: PreflightBatch | null;
+  errors: PreflightError[];
+  notifications: Array<{
+    id: number;
+    notification_type: string;
+    status: string;
+    sent_at: string | null;
+    error_message: string | null;
+  }>;
+  progress: {
+    total: number;
+    fixed: number;
+    pending: number;
+    fatalPending: number;
+    percentFixed: number;
+  };
+  recentBatches?: PreflightBatch[];
+  summary?: {
+    total_batches: number;
+    total_records: number;
+    total_valid: number;
+    total_errors: number;
+  };
+  pendingErrorCount?: number;
+}
+
+export default function PreflightDashboard() {
+  const [data, setData] = useState<PreflightData | null>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [timeRemaining, setTimeRemaining] = useState<string>('');
+  const [fixingErrors, setFixingErrors] = useState<Set<number>>(new Set());
+
+  const fetchData = useCallback(async () => {
+    try {
+      const url = selectedBatchId
+        ? `/api/pipeline/preflight?id=${selectedBatchId}`
+        : '/api/pipeline/preflight';
+
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to fetch preflight data');
+
+      const result = await response.json();
+      setData(result);
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedBatchId]);
+
+  useEffect(() => {
+    fetchData();
+    const interval = setInterval(fetchData, 30000); // Refresh every 30 seconds
+    return () => clearInterval(interval);
+  }, [fetchData]);
+
+  // Update countdown timer
+  useEffect(() => {
+    if (!data?.batch?.scheduled_submission_time) return;
+
+    const updateTimer = () => {
+      const now = new Date();
+      const submission = new Date(data.batch!.scheduled_submission_time);
+      const diff = submission.getTime() - now.getTime();
+
+      if (diff <= 0) {
+        setTimeRemaining('Submission time passed');
+        return;
+      }
+
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      setTimeRemaining(`${hours}h ${minutes}m remaining`);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 60000);
+    return () => clearInterval(interval);
+  }, [data?.batch?.scheduled_submission_time]);
+
+  const handleRunPreflight = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('/api/pipeline/preflight', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ generateFile: true, sendNotifications: true }),
+      });
+
+      if (!response.ok) throw new Error('Failed to run preflight');
+
+      const result = await response.json();
+      setSelectedBatchId(result.preflightId);
+      await fetchData();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMarkFixed = async (errorId: number, fixedValue: string) => {
+    setFixingErrors(prev => new Set(prev).add(errorId));
+    try {
+      const response = await fetch('/api/pipeline/preflight', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          errorIds: [errorId],
+          fixedValue,
+          fixedBy: 'dashboard',
+        }),
+      });
+
+      if (!response.ok) throw new Error('Failed to mark as fixed');
+
+      await fetchData();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setFixingErrors(prev => {
+        const next = new Set(prev);
+        next.delete(errorId);
+        return next;
+      });
+    }
+  };
+
+  const handleRetryNotifications = async () => {
+    if (!data?.batch?.preflight_id) return;
+
+    try {
+      const response = await fetch('/api/pipeline/notify', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preflightId: data.batch.preflight_id }),
+      });
+
+      if (!response.ok) throw new Error('Failed to retry notifications');
+
+      await fetchData();
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  if (loading && !data) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="animate-pulse">
+            <div className="h-8 bg-gray-200 rounded w-1/4 mb-4"></div>
+            <div className="h-64 bg-gray-200 rounded"></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const batch = data?.batch;
+  const errors = data?.errors || [];
+  const progress = data?.progress;
+  const fatalErrors = errors.filter(e => e.priority === 1 && e.status === 'pending');
+  const warnings = errors.filter(e => e.priority > 1 && e.status === 'pending');
+  const fixedErrors = errors.filter(e => e.status === 'fixed');
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-8">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Pre-flight Dashboard</h1>
+            <p className="text-gray-600 mt-1">
+              11am validation | 3pm submission to DBHDS
+            </p>
+          </div>
+          <div className="flex gap-4">
+            <Link
+              href="/"
+              className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300"
+            >
+              Back to Main
+            </Link>
+            <button
+              onClick={handleRunPreflight}
+              disabled={loading}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            >
+              {loading ? 'Running...' : 'Run Pre-flight Now'}
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg mb-6">
+            {error}
+          </div>
+        )}
+
+        {/* Summary Cards */}
+        {batch ? (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+              <div className="bg-white rounded-lg shadow p-6">
+                <div className="text-sm font-medium text-gray-500 mb-1">Pre-flight ID</div>
+                <div className="text-lg font-semibold text-gray-900">{batch.preflight_id}</div>
+                <div className="text-sm text-gray-500 mt-2">
+                  {new Date(batch.created_at).toLocaleString()}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-lg shadow p-6">
+                <div className="text-sm font-medium text-gray-500 mb-1">Submission Deadline</div>
+                <div className="text-lg font-semibold text-orange-600">{timeRemaining}</div>
+                <div className="text-sm text-gray-500 mt-2">
+                  {new Date(batch.scheduled_submission_time).toLocaleTimeString()}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-lg shadow p-6">
+                <div className="text-sm font-medium text-gray-500 mb-1">Total Records</div>
+                <div className="text-3xl font-bold text-gray-900">{batch.total_records}</div>
+                <div className="flex gap-4 mt-2 text-sm">
+                  <span className="text-green-600">{batch.valid_records} valid</span>
+                  <span className="text-red-600">{batch.error_records} errors</span>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-lg shadow p-6">
+                <div className="text-sm font-medium text-gray-500 mb-1">Fix Progress</div>
+                <div className="text-3xl font-bold text-blue-600">{progress?.percentFixed || 0}%</div>
+                <div className="w-full bg-gray-200 rounded-full h-2 mt-3">
+                  <div
+                    className="bg-blue-600 h-2 rounded-full transition-all"
+                    style={{ width: `${progress?.percentFixed || 0}%` }}
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            {/* Status Banner */}
+            {fatalErrors.length > 0 ? (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="text-2xl">&#9888;</span>
+                  <div>
+                    <div className="font-semibold text-red-800">
+                      {fatalErrors.length} fatal error{fatalErrors.length !== 1 ? 's' : ''} require attention
+                    </div>
+                    <div className="text-sm text-red-700">
+                      Records with unfixed fatal errors will NOT be submitted today
+                    </div>
+                  </div>
+                </div>
+                {batch.fix_file_path && (
+                  <a
+                    href={`/api/pipeline/fix-file?id=${batch.preflight_id}`}
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                  >
+                    Download Fix File
+                  </a>
+                )}
+              </div>
+            ) : (
+              <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6 flex items-center gap-3">
+                <span className="text-2xl">&#10003;</span>
+                <div>
+                  <div className="font-semibold text-green-800">All records ready for submission</div>
+                  <div className="text-sm text-green-700">
+                    {batch.valid_records} records will be submitted at 3pm
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Notification Status */}
+            <div className="bg-white rounded-lg shadow mb-8">
+              <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+                <h2 className="text-lg font-semibold text-gray-900">Notification Status</h2>
+                <button
+                  onClick={handleRetryNotifications}
+                  className="text-sm text-blue-600 hover:text-blue-800"
+                >
+                  Retry Failed
+                </button>
+              </div>
+              <div className="p-6">
+                <div className="grid grid-cols-3 gap-4">
+                  {['email', 'sftp', 'api_push'].map(type => {
+                    const notification = data?.notifications?.find(n => n.notification_type === type);
+                    const status = notification?.status || 'pending';
+                    const statusColor = status === 'sent' ? 'green' : status === 'failed' ? 'red' : 'yellow';
+
+                    return (
+                      <div key={type} className="flex items-center gap-3">
+                        <div className={`w-3 h-3 rounded-full bg-${statusColor}-500`}></div>
+                        <div>
+                          <div className="font-medium capitalize">
+                            {type.replace('_', ' ')}
+                          </div>
+                          <div className="text-sm text-gray-500">
+                            {status === 'sent' && notification?.sent_at
+                              ? new Date(notification.sent_at).toLocaleTimeString()
+                              : status}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Error List */}
+            {errors.length > 0 && (
+              <div className="bg-white rounded-lg shadow">
+                <div className="px-6 py-4 border-b border-gray-200">
+                  <h2 className="text-lg font-semibold text-gray-900">Validation Errors</h2>
+                  <div className="flex gap-4 mt-2 text-sm">
+                    <span className="text-red-600">{fatalErrors.length} fatal</span>
+                    <span className="text-yellow-600">{warnings.length} warnings</span>
+                    <span className="text-green-600">{fixedErrors.length} fixed</span>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priority</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Patient</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Visit</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Field</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Current Value</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Error</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {errors.slice(0, 50).map(err => (
+                        <tr key={err.id} className={err.status === 'fixed' ? 'bg-green-50' : ''}>
+                          <td className="px-4 py-3">
+                            <span className={`px-2 py-1 text-xs font-medium rounded ${
+                              err.priority === 1
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-yellow-100 text-yellow-800'
+                            }`}>
+                              {err.priority === 1 ? 'FATAL' : 'WARNING'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium">{err.consumer_id}</div>
+                            <div className="text-sm text-gray-500">
+                              {err.last_name}, {err.first_name}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-sm">{err.visit_number}</td>
+                          <td className="px-4 py-3">
+                            <div className="font-mono text-sm">{err.error_field}</div>
+                            <div className="text-xs text-gray-500">{err.error_segment}</div>
+                          </td>
+                          <td className="px-4 py-3 text-sm font-mono">
+                            {err.original_value || '(empty)'}
+                          </td>
+                          <td className="px-4 py-3 text-sm max-w-xs truncate" title={err.error_message}>
+                            {err.error_message}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`px-2 py-1 text-xs font-medium rounded ${
+                              err.status === 'fixed'
+                                ? 'bg-green-100 text-green-800'
+                                : 'bg-gray-100 text-gray-800'
+                            }`}>
+                              {err.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {err.status !== 'fixed' && (
+                              <button
+                                onClick={() => {
+                                  const value = prompt('Enter corrected value:', err.original_value || '');
+                                  if (value !== null) {
+                                    handleMarkFixed(err.id, value);
+                                  }
+                                }}
+                                disabled={fixingErrors.has(err.id)}
+                                className="text-sm text-blue-600 hover:text-blue-800 disabled:opacity-50"
+                              >
+                                {fixingErrors.has(err.id) ? 'Saving...' : 'Fix'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {errors.length > 50 && (
+                  <div className="px-6 py-4 border-t border-gray-200 text-sm text-gray-500">
+                    Showing 50 of {errors.length} errors.{' '}
+                    <a
+                      href={`/api/pipeline/fix-file?id=${batch.preflight_id}`}
+                      className="text-blue-600 hover:text-blue-800"
+                    >
+                      Download full fix file
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          /* No batch selected - show recent batches */
+          <div className="bg-white rounded-lg shadow">
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-lg font-semibold text-gray-900">Recent Pre-flight Batches</h2>
+            </div>
+            {data?.recentBatches && data.recentBatches.length > 0 ? (
+              <div className="divide-y divide-gray-200">
+                {data.recentBatches.map(b => (
+                  <div
+                    key={b.id}
+                    className="px-6 py-4 hover:bg-gray-50 cursor-pointer"
+                    onClick={() => setSelectedBatchId(b.preflight_id)}
+                  >
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <div className="font-medium text-gray-900">{b.preflight_id}</div>
+                        <div className="text-sm text-gray-500">
+                          {new Date(b.created_at).toLocaleString()}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="flex gap-4 text-sm">
+                          <span className="text-green-600">{b.valid_records} valid</span>
+                          <span className="text-red-600">{b.error_records} errors</span>
+                        </div>
+                        <div className={`text-xs mt-1 ${
+                          b.status === 'all_clean' ? 'text-green-600' : 'text-orange-600'
+                        }`}>
+                          {b.status.replace('_', ' ')}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="px-6 py-12 text-center text-gray-500">
+                No pre-flight batches found for today.
+                <button
+                  onClick={handleRunPreflight}
+                  className="block mx-auto mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Run Pre-flight Now
+                </button>
+              </div>
+            )}
+
+            {/* Summary Stats */}
+            {data?.summary && (
+              <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
+                <div className="grid grid-cols-4 gap-4 text-center">
+                  <div>
+                    <div className="text-2xl font-bold text-gray-900">
+                      {data.summary.total_batches}
+                    </div>
+                    <div className="text-xs text-gray-500">Batches Today</div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold text-gray-900">
+                      {data.summary.total_records}
+                    </div>
+                    <div className="text-xs text-gray-500">Total Records</div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold text-green-600">
+                      {data.summary.total_valid}
+                    </div>
+                    <div className="text-xs text-gray-500">Valid</div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold text-red-600">
+                      {data.pendingErrorCount || 0}
+                    </div>
+                    <div className="text-xs text-gray-500">Pending Errors</div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

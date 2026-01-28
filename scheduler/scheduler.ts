@@ -189,6 +189,189 @@ async function runPipeline(batchName: string): Promise<void> {
   }
 }
 
+/**
+ * Run pre-flight validation at 11am EST
+ * Validates all pending records and generates fix file for clinicians
+ */
+async function runPreflightValidation(batchName: string): Promise<void> {
+  log(`Starting pre-flight validation: ${batchName}...`);
+
+  try {
+    // Run ETL scan first to detect any changes
+    await runETLScan();
+
+    // Call the preflight API
+    const response = await fetch(`${API_URL}/api/pipeline/preflight`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        generateFile: true,
+        sendNotifications: true,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Preflight API returned ${response.status}`);
+    }
+
+    const result = await response.json();
+    log(`Pre-flight complete: ${result.validRecords} valid, ${result.errorRecords} with errors`);
+
+    if (result.errorRecords > 0) {
+      log(`Fix file generated: ${result.fixFile?.fileName || 'N/A'}`);
+      log(`Scheduled submission: ${result.scheduledSubmission}`);
+
+      // Send notifications
+      await sendPreflightNotifications(result.preflightId);
+    }
+
+    // Update batch schedule last_run
+    await pool.query(
+      'UPDATE batch_schedule SET last_run = $1 WHERE schedule_name = $2',
+      [new Date().toISOString(), batchName]
+    );
+
+  } catch (error) {
+    log(`Pre-flight validation error: ${error}`);
+  }
+}
+
+/**
+ * Run submission batch at 3pm EST
+ * Only submits records that passed pre-flight or were fixed
+ */
+async function runSubmissionBatch(batchName: string): Promise<void> {
+  log(`Starting 3pm submission batch: ${batchName}...`);
+
+  try {
+    // Get today's preflight batch
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const preflightResult = await pool.query(`
+      SELECT * FROM preflight_batches
+      WHERE created_at >= $1
+      ORDER BY created_at DESC
+      LIMIT 1
+    `, [todayStart.toISOString()]);
+
+    const preflightBatch = preflightResult.rows[0];
+
+    if (!preflightBatch) {
+      log('No preflight batch found for today. Running standard pipeline...');
+      await runPipeline(batchName);
+      return;
+    }
+
+    // Get records that are clean or have been fixed
+    const fixedErrorsResult = await pool.query(`
+      SELECT COUNT(*) as count FROM preflight_error_status
+      WHERE preflight_batch_id = $1 AND status = 'fixed'
+    `, [preflightBatch.id]);
+    const fixedCount = parseInt(fixedErrorsResult.rows[0]?.count || '0');
+
+    const pendingErrorsResult = await pool.query(`
+      SELECT COUNT(*) as count FROM preflight_error_status
+      WHERE preflight_batch_id = $1 AND status = 'pending' AND priority = 1
+    `, [preflightBatch.id]);
+    const pendingFatalCount = parseInt(pendingErrorsResult.rows[0]?.count || '0');
+
+    log(`Pre-flight status: ${preflightBatch.valid_records} clean, ${fixedCount} fixed, ${pendingFatalCount} still pending fatal errors`);
+
+    if (pendingFatalCount > 0) {
+      log(`Skipping ${pendingFatalCount} records with unfixed fatal errors (will retry tomorrow)`);
+    }
+
+    // Get visit IDs that are ready for submission (clean + fixed)
+    const readyVisitsResult = await pool.query(`
+      SELECT DISTINCT v.id as visit_id
+      FROM patient_visits v
+      JOIN patients p ON v.patient_id = p.id
+      LEFT JOIN preflight_error_status pes ON pes.visit_id = v.id AND pes.preflight_batch_id = $1
+      WHERE pes.id IS NULL  -- No errors at all
+         OR pes.status = 'fixed'  -- Or all errors fixed
+         OR pes.priority > 1  -- Or only warnings (not fatal)
+      GROUP BY v.id
+      HAVING COUNT(CASE WHEN pes.status = 'pending' AND pes.priority = 1 THEN 1 END) = 0
+    `, [preflightBatch.id]);
+
+    const readyVisitIds = readyVisitsResult.rows.map(r => r.visit_id);
+
+    if (readyVisitIds.length === 0) {
+      log('No records ready for submission.');
+      await pool.query(
+        'UPDATE batch_schedule SET last_run = $1 WHERE schedule_name = $2',
+        [new Date().toISOString(), batchName]
+      );
+      return;
+    }
+
+    log(`Submitting ${readyVisitIds.length} records to DBHDS...`);
+
+    // Call pipeline with specific visit IDs
+    const response = await fetch(`${API_URL}/api/pipeline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitIds: readyVisitIds }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Pipeline API returned ${response.status}`);
+    }
+
+    const result = await response.json();
+    log(`Submission complete: ${result.validRecords} accepted, ${result.rejectedRecords} rejected`);
+
+    // Link submission batch to preflight batch
+    if (result.batchId) {
+      const submissionBatchResult = await pool.query(
+        'SELECT id FROM batches WHERE batch_id = $1',
+        [result.batchId]
+      );
+      if (submissionBatchResult.rows[0]) {
+        await pool.query(
+          'UPDATE preflight_batches SET linked_batch_id = $1, completed_at = NOW() WHERE id = $2',
+          [submissionBatchResult.rows[0].id, preflightBatch.id]
+        );
+      }
+    }
+
+    // Update batch schedule last_run
+    await pool.query(
+      'UPDATE batch_schedule SET last_run = $1 WHERE schedule_name = $2',
+      [new Date().toISOString(), batchName]
+    );
+
+  } catch (error) {
+    log(`Submission batch error: ${error}`);
+  }
+}
+
+/**
+ * Send preflight notifications (email, SFTP, API push)
+ */
+async function sendPreflightNotifications(preflightId: string): Promise<void> {
+  log(`Sending preflight notifications for ${preflightId}...`);
+
+  try {
+    const response = await fetch(`${API_URL}/api/pipeline/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preflightId }),
+    });
+
+    if (!response.ok) {
+      log(`Notification API returned ${response.status}`);
+      return;
+    }
+
+    const result = await response.json();
+    log(`Notifications sent: email=${result.email?.status || 'N/A'}, sftp=${result.sftp?.status || 'N/A'}, api=${result.api?.status || 'N/A'}`);
+  } catch (error) {
+    log(`Notification error: ${error}`);
+  }
+}
+
 async function initializeSchedulerConfig(): Promise<void> {
   // Ensure scheduler config exists
   const result = await pool.query('SELECT * FROM scheduler_config WHERE id = 1');
@@ -258,7 +441,14 @@ async function startScheduler(): Promise<void> {
         return;
       }
 
-      await runPipeline(sched.schedule_name);
+      // Route to appropriate handler based on schedule name
+      if (sched.schedule_name === 'preflight_11am') {
+        await runPreflightValidation(sched.schedule_name);
+      } else if (sched.schedule_name === 'submission_3pm') {
+        await runSubmissionBatch(sched.schedule_name);
+      } else {
+        await runPipeline(sched.schedule_name);
+      }
     });
 
     jobs.push(job);
