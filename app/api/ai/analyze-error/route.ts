@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
     logAIRequest({
       request_type: 'error_analysis',
       request_input: inputSummary.substring(0, 500),
-      response_summary: analysis.nextgenInstructions?.substring(0, 200) + '...' || 'Fix instructions generated',
+      response_summary: `${analysis.rootCause} - Fix in ${analysis.nextgenInstructions?.screen || 'NextGen'}`.substring(0, 200),
       action_taken: 'none',  // Advisory only - no data changes
       model_used: 'claude-sonnet-4-20250514',
       tokens_input: analysis.tokensUsed || null,
