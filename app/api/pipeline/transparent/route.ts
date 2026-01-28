@@ -345,9 +345,13 @@ function buildTransformMappings(record: ExtractedRecord): TransformMapping[] {
   return mappings;
 }
 
-function formatHL7Date(dateStr: string | null): string {
+function formatHL7Date(dateStr: string | Date | null): string {
   if (!dateStr) return '';
-  return dateStr.replace(/-/g, '');
+  // Handle both Date objects and strings from database
+  if (dateStr instanceof Date) {
+    return dateStr.toISOString().slice(0, 10).replace(/-/g, '');
+  }
+  return String(dateStr).replace(/-/g, '');
 }
 
 function formatHL7DateTime(date: Date = new Date()): string {
