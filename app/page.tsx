@@ -223,6 +223,57 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
       'AI can generate fix instructions',
     ],
   },
+  // Validation Rules
+  '70+ DBHDS Business Rules': {
+    title: 'DBHDS Business Rule Validation',
+    explanation: 'Virginia DBHDS defines over 70 specific business rules that all submitted data must pass. These rules are documented in the DBHDS HL7 Implementation Guide and cover everything from required fields to complex cross-field logic.',
+    details: [
+      'Rules numbered BV-001 through BV-070+',
+      'Each rule maps to specific HL7 segment/field',
+      'FATAL rules block submission, WARNING rules are logged',
+      'Rules updated quarterly by DBHDS',
+    ],
+  },
+  'Required field validation': {
+    title: 'Required Field Validation',
+    explanation: 'Certain fields must always have values for DBHDS to accept the record. Missing required fields result in FATAL errors that block submission until corrected in NextGen.',
+    details: [
+      'Consumer ID, DOB, Gender always required',
+      'Admission date required for A01 messages',
+      'Discharge date/status required for A03',
+      'Primary diagnosis required for all submissions',
+    ],
+  },
+  'Code table lookups': {
+    title: 'Code Table Validation',
+    explanation: 'DBHDS uses specific coded values for categorical data. Values must exactly match the published code tables - no free text allowed. Invalid codes cause FATAL errors.',
+    details: [
+      'Gender codes: 01A (Male), 02A (Female), etc.',
+      'Race codes: 01A (White), 02A (Black), etc.',
+      'Drug codes: TEDS standard (e.g., 04=Heroin)',
+      'Employment/Education/Living codes defined by DBHDS',
+    ],
+  },
+  'Cross-field logic checks': {
+    title: 'Cross-Field Logic Validation',
+    explanation: 'Some validation rules check relationships between multiple fields. For example, if a patient is pregnant, they cannot be male. These rules catch data inconsistencies.',
+    details: [
+      'Pregnancy status vs Gender check',
+      'Discharge date must be after admission date',
+      'Secondary drug requires primary drug',
+      'Age at admission calculated from DOB',
+    ],
+  },
+  'Date range validation': {
+    title: 'Date Range Validation',
+    explanation: 'Dates must fall within acceptable ranges. Future dates are rejected, and dates too far in the past may trigger warnings. This prevents data entry errors.',
+    details: [
+      'No future admission or discharge dates',
+      'DOB cannot be future date',
+      'Admission date within reporting period',
+      'Discharge date >= Admission date',
+    ],
+  },
 };
 
 interface DashboardStats {
@@ -744,16 +795,21 @@ export default function Dashboard() {
           <div>
             <h3 className="font-bold text-black mb-2">Validation</h3>
             <ul className="text-sm text-black space-y-1">
-              <li
-                onClick={(e) => showExplainer('Validate', e)}
-                className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
-              >
-                70+ DBHDS Business Rules
-              </li>
-              <li>Required field validation</li>
-              <li>Code table lookups</li>
-              <li>Cross-field logic checks</li>
-              <li>Date range validation</li>
+              {[
+                '70+ DBHDS Business Rules',
+                'Required field validation',
+                'Code table lookups',
+                'Cross-field logic checks',
+                'Date range validation',
+              ].map((item) => (
+                <li
+                  key={item}
+                  onClick={(e) => showExplainer(item, e)}
+                  className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
+                >
+                  {item}
+                </li>
+              ))}
             </ul>
           </div>
         </div>
