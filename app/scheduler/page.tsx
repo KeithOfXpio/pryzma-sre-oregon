@@ -27,10 +27,11 @@ interface BatchSchedule {
   id: number;
   schedule_name: string;
   run_time: string;
-  enabled: number;
+  enabled: boolean;
   last_run: string | null;
   next_run: string | null;
   description: string;
+  schedule_type: string | null;
 }
 
 interface RecentBatchRun {
@@ -53,13 +54,22 @@ interface SchedulerStats {
   nextScheduledRun: string | null;
 }
 
+interface CategorizedSchedules {
+  preflight: BatchSchedule[];
+  submission: BatchSchedule[];
+  production: BatchSchedule[];
+}
+
 export default function SchedulerPage() {
   const [schedules, setSchedules] = useState<BatchSchedule[]>([]);
+  const [categorized, setCategorized] = useState<CategorizedSchedules>({ preflight: [], submission: [], production: [] });
   const [recentRuns, setRecentRuns] = useState<RecentBatchRun[]>([]);
   const [stats, setStats] = useState<SchedulerStats | null>(null);
+  const [workflowMode, setWorkflowMode] = useState<'preflight' | 'production'>('production');
   const [loading, setLoading] = useState(true);
   const [runningBatch, setRunningBatch] = useState<string | null>(null);
   const [togglingSchedule, setTogglingSchedule] = useState<number | null>(null);
+  const [switchingMode, setSwitchingMode] = useState(false);
 
   useEffect(() => {
     fetchSchedulerData();
@@ -72,17 +82,26 @@ export default function SchedulerPage() {
       if (response.ok) {
         const data = await response.json();
         setSchedules(data.schedules || []);
+        setCategorized(data.categorized || { preflight: [], submission: [], production: [] });
         setRecentRuns(data.recentRuns || []);
         setStats(data.stats || null);
+        setWorkflowMode(data.workflowMode || 'production');
       } else {
         // Demo data if API not ready
         setSchedules([
-          { id: 1, schedule_name: 'morning_batch_1', run_time: '07:00', enabled: 1, last_run: '2026-01-26T07:05:23', next_run: '2026-01-27T07:00:00', description: 'First morning batch - captures overnight changes' },
-          { id: 2, schedule_name: 'morning_batch_2', run_time: '10:00', enabled: 1, last_run: '2026-01-26T10:03:15', next_run: '2026-01-27T10:00:00', description: 'Mid-morning batch - captures early appointments' },
-          { id: 3, schedule_name: 'afternoon_batch_1', run_time: '13:00', enabled: 1, last_run: '2026-01-26T13:06:42', next_run: '2026-01-27T13:00:00', description: 'After-lunch batch - captures morning activity' },
-          { id: 4, schedule_name: 'afternoon_batch_2', run_time: '16:00', enabled: 1, last_run: '2026-01-26T16:02:38', next_run: '2026-01-27T16:00:00', description: 'Late afternoon batch - captures afternoon activity' },
-          { id: 5, schedule_name: 'evening_batch', run_time: '19:00', enabled: 1, last_run: '2026-01-26T19:04:11', next_run: '2026-01-27T19:00:00', description: 'End of day batch - final daily submission' },
+          { id: 1, schedule_name: 'preflight_11am', run_time: '11:00', enabled: true, last_run: null, next_run: '2026-01-27T11:00:00', description: 'Pre-flight validation - generate fix file for clinicians', schedule_type: 'preflight' },
+          { id: 2, schedule_name: 'submission_3pm', run_time: '15:00', enabled: true, last_run: null, next_run: '2026-01-27T15:00:00', description: 'Submit corrected batch to DBHDS (records fixed since 11am)', schedule_type: 'submission' },
+          { id: 3, schedule_name: 'morning_batch_1', run_time: '07:00', enabled: true, last_run: '2026-01-26T07:05:23', next_run: '2026-01-27T07:00:00', description: 'First morning batch - captures overnight changes', schedule_type: 'production' },
+          { id: 4, schedule_name: 'morning_batch_2', run_time: '10:00', enabled: true, last_run: '2026-01-26T10:03:15', next_run: '2026-01-27T10:00:00', description: 'Mid-morning batch - captures early appointments', schedule_type: 'production' },
+          { id: 5, schedule_name: 'afternoon_batch_1', run_time: '13:00', enabled: true, last_run: '2026-01-26T13:06:42', next_run: '2026-01-27T13:00:00', description: 'After-lunch batch - captures morning activity', schedule_type: 'production' },
+          { id: 6, schedule_name: 'afternoon_batch_2', run_time: '16:00', enabled: true, last_run: '2026-01-26T16:02:38', next_run: '2026-01-27T16:00:00', description: 'Late afternoon batch - captures afternoon activity', schedule_type: 'production' },
+          { id: 7, schedule_name: 'evening_batch', run_time: '19:00', enabled: true, last_run: '2026-01-26T19:04:11', next_run: '2026-01-27T19:00:00', description: 'End of day batch - final daily submission', schedule_type: 'production' },
         ]);
+        setCategorized({
+          preflight: [{ id: 1, schedule_name: 'preflight_11am', run_time: '11:00', enabled: true, last_run: null, next_run: '2026-01-27T11:00:00', description: 'Pre-flight validation', schedule_type: 'preflight' }],
+          submission: [{ id: 2, schedule_name: 'submission_3pm', run_time: '15:00', enabled: true, last_run: null, next_run: '2026-01-27T15:00:00', description: 'Submit corrected batch', schedule_type: 'submission' }],
+          production: [],
+        });
         setStats({
           todayRuns: 5,
           todayRecords: 51,
@@ -98,7 +117,29 @@ export default function SchedulerPage() {
     }
   }
 
-  async function toggleSchedule(scheduleId: number, currentEnabled: number) {
+  async function switchWorkflowMode(mode: 'preflight' | 'production') {
+    setSwitchingMode(true);
+    try {
+      const response = await fetch('/api/scheduler/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set-workflow-mode',
+          workflowMode: mode,
+        }),
+      });
+      if (response.ok) {
+        setWorkflowMode(mode);
+        await fetchSchedulerData();
+      }
+    } catch (error) {
+      console.error('Failed to switch workflow mode:', error);
+    } finally {
+      setSwitchingMode(false);
+    }
+  }
+
+  async function toggleSchedule(scheduleId: number, currentEnabled: boolean) {
     setTogglingSchedule(scheduleId);
     try {
       const response = await fetch('/api/scheduler/schedule', {
@@ -107,7 +148,7 @@ export default function SchedulerPage() {
         body: JSON.stringify({
           action: 'toggle',
           scheduleId,
-          enabled: currentEnabled === 1 ? 0 : 1,
+          enabled: !currentEnabled,
         }),
       });
       if (response.ok) {
@@ -181,7 +222,9 @@ export default function SchedulerPage() {
             <div>
               <h1 className="text-2xl font-bold text-black">Batch Scheduler</h1>
               <p className="text-gray-800">
-                5 Daily Batches - DBHDS State Reporting Workflow
+                {schedules.length > 0
+                  ? `${schedules.filter(s => s.enabled).length} Active Schedules - ${workflowMode === 'preflight' ? 'Pre-flight Workflow' : 'Production Workflow'}`
+                  : 'DBHDS State Reporting Workflow'}
               </p>
             </div>
           </div>
@@ -242,70 +285,126 @@ export default function SchedulerPage() {
         </div>
       )}
 
+      {/* Workflow Mode Toggle */}
+      <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 p-4 mb-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-bold text-black text-lg">Workflow Mode</h2>
+            <p className="text-sm text-gray-700">
+              {workflowMode === 'preflight'
+                ? '11am validation with fix file, 3pm corrected submission'
+                : 'Direct batch submissions throughout the day'}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => switchWorkflowMode('preflight')}
+              disabled={switchingMode || workflowMode === 'preflight'}
+              className={`px-4 py-2 rounded-lg font-bold transition-colors ${
+                workflowMode === 'preflight'
+                  ? 'bg-purple-600 text-white'
+                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+              } disabled:opacity-50`}
+            >
+              {switchingMode ? <Loader2 className="w-4 h-4 animate-spin inline mr-1" /> : null}
+              Pre-flight Mode
+            </button>
+            <button
+              onClick={() => switchWorkflowMode('production')}
+              disabled={switchingMode || workflowMode === 'production'}
+              className={`px-4 py-2 rounded-lg font-bold transition-colors ${
+                workflowMode === 'production'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+              } disabled:opacity-50`}
+            >
+              {switchingMode ? <Loader2 className="w-4 h-4 animate-spin inline mr-1" /> : null}
+              Production Mode
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Daily Schedule Timeline */}
       <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden mb-6">
         <div className="bg-gray-100 p-4 border-b-2 border-gray-200">
           <h2 className="font-bold text-black text-lg flex items-center gap-2">
             <Clock className="w-5 h-5 text-blue-600" />
-            Daily Batch Schedule (5x per day)
+            Configured Schedules ({schedules.filter(s => s.enabled).length} active)
           </h2>
           <p className="text-sm text-gray-700 mt-1">
-            Per Pryzma/NextGen workflow - batches run at fixed times to capture changes
+            Batches run at scheduled times to capture and submit changes
           </p>
         </div>
 
         {/* Visual Timeline */}
-        <div className="p-6">
-          <div className="relative">
-            {/* Timeline line */}
-            <div className="absolute top-8 left-0 right-0 h-2 bg-gray-200 rounded-full"></div>
+        {schedules.length > 0 && (
+          <div className="p-6 overflow-x-auto">
+            <div className="relative" style={{ minWidth: `${Math.max(schedules.length * 140, 400)}px` }}>
+              {/* Timeline line */}
+              <div className="absolute top-8 left-0 right-0 h-2 bg-gray-200 rounded-full"></div>
 
-            {/* Timeline markers */}
-            <div className="relative flex justify-between">
-              {schedules.map((schedule, index) => {
-                const isActive = schedule.enabled === 1;
-                const isPast = new Date(`2026-01-26T${schedule.run_time}:00`) < new Date();
-                return (
-                  <div key={schedule.id} className="flex flex-col items-center" style={{ width: '18%' }}>
-                    {/* Marker */}
-                    <div className={`w-16 h-16 rounded-full flex items-center justify-center z-10 border-4 ${
-                      isActive
-                        ? isPast
-                          ? 'bg-green-500 border-green-300'
-                          : 'bg-blue-500 border-blue-300'
-                        : 'bg-gray-300 border-gray-200'
-                    }`}>
-                      {getTimeIcon(schedule.run_time)}
-                    </div>
+              {/* Timeline markers */}
+              <div className="relative flex justify-between">
+                {schedules.map((schedule) => {
+                  const isActive = schedule.enabled;
+                  const today = new Date().toISOString().split('T')[0];
+                  const isPast = new Date(`${today}T${schedule.run_time}:00`) < new Date();
+                  return (
+                    <div key={schedule.id} className="flex flex-col items-center flex-1 min-w-[120px]">
+                      {/* Marker */}
+                      <div className={`w-16 h-16 rounded-full flex items-center justify-center z-10 border-4 ${
+                        isActive
+                          ? isPast
+                            ? 'bg-green-500 border-green-300'
+                            : 'bg-blue-500 border-blue-300'
+                          : 'bg-gray-300 border-gray-200'
+                      }`}>
+                        {getTimeIcon(schedule.run_time)}
+                      </div>
 
-                    {/* Time */}
-                    <div className={`mt-3 text-xl font-bold ${isActive ? 'text-black' : 'text-gray-400'}`}>
-                      {formatTime(schedule.run_time)}
-                    </div>
+                      {/* Time */}
+                      <div className={`mt-3 text-xl font-bold ${isActive ? 'text-black' : 'text-gray-400'}`}>
+                        {formatTime(schedule.run_time)}
+                      </div>
 
-                    {/* Description */}
-                    <div className={`mt-1 text-xs text-center px-2 ${isActive ? 'text-gray-700' : 'text-gray-400'}`}>
-                      {schedule.description.split(' - ')[0]}
-                    </div>
+                      {/* Description */}
+                      <div className={`mt-1 text-xs text-center px-2 ${isActive ? 'text-gray-700' : 'text-gray-400'}`}>
+                        {schedule.description?.split(' - ')[0] || schedule.schedule_name}
+                      </div>
 
-                    {/* Status */}
-                    <div className="mt-2">
-                      {isActive ? (
-                        <span className="px-2 py-1 bg-green-200 text-green-800 rounded-full text-xs font-bold">
-                          ACTIVE
-                        </span>
-                      ) : (
-                        <span className="px-2 py-1 bg-gray-200 text-gray-600 rounded-full text-xs font-bold">
-                          DISABLED
-                        </span>
+                      {/* Schedule Type Badge */}
+                      {schedule.schedule_type && schedule.schedule_type !== 'production' && (
+                        <div className="mt-1">
+                          <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                            schedule.schedule_type === 'preflight'
+                              ? 'bg-purple-200 text-purple-800'
+                              : 'bg-orange-200 text-orange-800'
+                          }`}>
+                            {schedule.schedule_type.toUpperCase()}
+                          </span>
+                        </div>
                       )}
+
+                      {/* Status */}
+                      <div className="mt-2">
+                        {isActive ? (
+                          <span className="px-2 py-1 bg-green-200 text-green-800 rounded-full text-xs font-bold">
+                            ACTIVE
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 bg-gray-200 text-gray-600 rounded-full text-xs font-bold">
+                            DISABLED
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Schedule Table */}
         <div className="border-t-2 border-gray-200">
@@ -313,6 +412,7 @@ export default function SchedulerPage() {
             <thead>
               <tr className="bg-gray-50 border-b-2 border-gray-200">
                 <th className="text-left p-4 font-bold text-black">Batch</th>
+                <th className="text-center p-4 font-bold text-black">Type</th>
                 <th className="text-center p-4 font-bold text-black">Time</th>
                 <th className="text-left p-4 font-bold text-black">Description</th>
                 <th className="text-center p-4 font-bold text-black">Last Run</th>
@@ -330,6 +430,17 @@ export default function SchedulerPage() {
                         {schedule.schedule_name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
                       </span>
                     </div>
+                  </td>
+                  <td className="p-4 text-center">
+                    <span className={`px-2 py-1 rounded text-xs font-bold ${
+                      schedule.schedule_type === 'preflight'
+                        ? 'bg-purple-200 text-purple-800'
+                        : schedule.schedule_type === 'submission'
+                          ? 'bg-orange-200 text-orange-800'
+                          : 'bg-blue-200 text-blue-800'
+                    }`}>
+                      {(schedule.schedule_type || 'production').toUpperCase()}
+                    </span>
                   </td>
                   <td className="p-4 text-center">
                     <span className="text-2xl font-bold text-black">{formatTime(schedule.run_time)}</span>
@@ -456,18 +567,34 @@ export default function SchedulerPage() {
       <div className="mt-6 bg-blue-50 border-2 border-blue-200 rounded-xl p-6">
         <h3 className="font-bold text-blue-900 mb-3 flex items-center gap-2">
           <Settings className="w-5 h-5" />
-          About the 5x Daily Batch Schedule
+          About the Batch Schedule
         </h3>
         <div className="grid grid-cols-2 gap-6 text-sm text-blue-800">
           <div>
-            <h4 className="font-bold mb-2">Why 5 Batches?</h4>
-            <ul className="space-y-1 list-disc list-inside">
-              <li><strong>7:00 AM</strong> - Captures overnight admissions/discharges</li>
-              <li><strong>10:00 AM</strong> - Captures early morning appointments</li>
-              <li><strong>1:00 PM</strong> - Catches up on morning clinical activity</li>
-              <li><strong>4:00 PM</strong> - Captures afternoon appointments</li>
-              <li><strong>7:00 PM</strong> - Final daily sweep before end of business</li>
-            </ul>
+            <h4 className="font-bold mb-2">
+              {workflowMode === 'preflight' ? 'Pre-flight Workflow' : 'Production Workflow'}
+            </h4>
+            {workflowMode === 'preflight' ? (
+              <ul className="space-y-1 list-disc list-inside">
+                <li><strong>11:00 AM</strong> - Pre-flight validation runs</li>
+                <li>Fix file (XLSX) generated for clinicians</li>
+                <li>Notifications sent via email, SFTP, NextGen API</li>
+                <li>Clinicians correct errors before 3pm</li>
+                <li><strong>3:00 PM</strong> - Corrected records submitted to DBHDS</li>
+                <li>Unfixed records held for next day</li>
+              </ul>
+            ) : (
+              <ul className="space-y-1 list-disc list-inside">
+                {schedules.filter(s => s.enabled && s.schedule_type === 'production').map(s => (
+                  <li key={s.id}>
+                    <strong>{formatTime(s.run_time)}</strong> - {s.description?.split(' - ')[0] || s.schedule_name}
+                  </li>
+                ))}
+                {schedules.filter(s => s.enabled && s.schedule_type === 'production').length === 0 && (
+                  <li>No production schedules configured</li>
+                )}
+              </ul>
+            )}
           </div>
           <div>
             <h4 className="font-bold mb-2">How It Works</h4>

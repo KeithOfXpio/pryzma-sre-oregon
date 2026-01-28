@@ -66,10 +66,14 @@ CREATE INDEX IF NOT EXISTS idx_preflight_error_status_patient ON preflight_error
 CREATE INDEX IF NOT EXISTS idx_preflight_notifications_batch ON preflight_notifications(preflight_batch_id);
 CREATE INDEX IF NOT EXISTS idx_preflight_notifications_status ON preflight_notifications(status);
 
+-- Add schedule_type column to batch_schedule if not exists
+ALTER TABLE batch_schedule ADD COLUMN IF NOT EXISTS schedule_type TEXT DEFAULT 'production';
+
 -- Add preflight schedule entries (11am and 3pm EST)
-INSERT INTO batch_schedule (schedule_name, run_time, enabled, description) VALUES
-  ('preflight_11am', '11:00', true, 'Pre-flight validation - generate fix file for clinicians'),
-  ('submission_3pm', '15:00', true, 'Submit corrected batch to DBHDS (records fixed since 11am)')
+INSERT INTO batch_schedule (schedule_name, run_time, enabled, description, schedule_type) VALUES
+  ('preflight_11am', '11:00', true, 'Pre-flight validation - generate fix file for clinicians', 'preflight'),
+  ('submission_3pm', '15:00', true, 'Submit corrected batch to DBHDS (records fixed since 11am)', 'submission')
 ON CONFLICT (schedule_name) DO UPDATE SET
   run_time = EXCLUDED.run_time,
-  description = EXCLUDED.description;
+  description = EXCLUDED.description,
+  schedule_type = EXCLUDED.schedule_type;

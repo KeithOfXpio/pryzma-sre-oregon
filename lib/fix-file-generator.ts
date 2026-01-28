@@ -5,7 +5,7 @@
 import ExcelJS from 'exceljs';
 import path from 'path';
 import fs from 'fs';
-import { LOOKUPS } from './lookups';
+import { allLookups } from './lookups';
 
 // Error record structure for fix file generation
 export interface PreflightError {
@@ -109,11 +109,11 @@ const FIELD_TO_LOOKUP: Record<string, string> = {
  */
 export function getValidValuesForField(field: string): string[] {
   const lookupType = FIELD_TO_LOOKUP[field];
-  if (!lookupType || !LOOKUPS[lookupType]) {
+  if (!lookupType || !allLookups[lookupType]) {
     return [];
   }
 
-  const lookup = LOOKUPS[lookupType];
+  const lookup = allLookups[lookupType];
   return Object.entries(lookup).map(([code, desc]) => `${code} - ${desc}`);
 }
 
