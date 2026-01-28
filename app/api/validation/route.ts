@@ -10,6 +10,17 @@ import {
 } from '@/lib/validation-engine';
 import { patientQueries, visitQueries, zaaQueries, query, queryOne } from '@/lib/db';
 
+// Safe date formatter - handles both Date objects and strings from PostgreSQL
+function safeFormatDate(dateVal: string | Date | null | undefined): string | undefined {
+  if (!dateVal) return undefined;
+  // Handle Date objects from PostgreSQL
+  if (dateVal instanceof Date) {
+    return dateVal.toISOString().slice(0, 10).replace(/-/g, '');
+  }
+  // Handle string dates
+  return String(dateVal).replace(/-/g, '') || undefined;
+}
+
 interface Patient {
   id: number;
   consumer_id: string;
@@ -242,7 +253,7 @@ async function getRecordFromDatabase(patientId?: number, visitId?: number): Prom
     consumer_id: patient.consumer_id,
     first_name: patient.first_name,
     last_name: patient.last_name,
-    dob: patient.date_of_birth?.replace(/-/g, ''),
+    dob: safeFormatDate(patient.date_of_birth),
     ssn: patient.ssn,
     gender: patient.gender_code,
     race: patient.race_code,
@@ -255,8 +266,8 @@ async function getRecordFromDatabase(patientId?: number, visitId?: number): Prom
     phone: patient.phone,
     patient_class: visit?.patient_class,
     referral_source: visit?.referral_source_code,
-    admission_date: visit?.admission_date?.replace(/-/g, ''),
-    discharge_date: visit?.discharge_date?.replace(/-/g, ''),
+    admission_date: safeFormatDate(visit?.admission_date),
+    discharge_date: safeFormatDate(visit?.discharge_date),
     discharge_status: visit?.discharge_status || undefined,
     type_of_residence: zaa?.type_of_residence,
     school_attendance: zaa?.school_attendance,
