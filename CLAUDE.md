@@ -74,7 +74,7 @@ pryzma-sre-demo/
 │   ├── DBHDS_BUSINESS_RULES_V1.7.txt    # Text extract of Excel rules
 │   ├── DBHDS_INTERFACE_DESIGN_V1.8.txt  # Text extract of Word spec
 │   └── SPEC_COMPLIANCE.md               # Compliance tracking
-├── database/            # Prisma schema
+├── database/            # PostgreSQL schema
 └── scripts/             # Utility scripts
 ```
 

@@ -25,7 +25,7 @@ You are Delphi AI, a knowledgeable assistant for the Pryzma State Reporting Engi
 ### Technology Stack
 - Frontend: Next.js 14, React, TypeScript, Tailwind CSS
 - Backend: Next.js API Routes
-- Database: SQLite with better-sqlite3
+- Database: PostgreSQL (Railway/AWS RDS)
 - Integration: HL7 v2.8 messages via Mirth Connect
 - AI: Delphi AI (Anthropic) for monitoring and assistance
 

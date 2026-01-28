@@ -118,8 +118,8 @@ ai_error_analyses -- Cached error analysis results
 ## Environment Variables
 
 ```env
-# Database
-DATABASE_URL=./database/pryzma.db
+# Database (Railway PostgreSQL - set automatically)
+DATABASE_URL=postgresql://user:pass@host:5432/railway
 
 # AI Features (optional)
 ANTHROPIC_API_KEY=sk-ant-...
@@ -176,8 +176,9 @@ All AI interactions are logged in `ai_audit_log` for compliance.
 ## Deployment
 
 Optimized for Railway deployment:
-- SQLite database with lazy initialization
-- Environment-based configuration
+- PostgreSQL database (Railway addon)
+- Environment-based configuration via DATABASE_URL
+- Auto-initializes schema on first connection
 - Health check endpoint at `/api/health`
 
 ## Support

@@ -199,16 +199,16 @@ lib/
 
 ---
 
-## Database Adaptation for RDS
+## Database
 
-The demo uses SQLite. For Pryzma's RDS (PostgreSQL), changes needed:
+The demo now uses **PostgreSQL** (Railway addon). Same as Pryzma's AWS RDS target.
 
-1. **Connection**: Replace `better-sqlite3` with `pg` or Prisma
-2. **Syntax**:
-   - `INTEGER PRIMARY KEY AUTOINCREMENT` → `SERIAL PRIMARY KEY`
-   - `DATETIME` → `TIMESTAMP`
-   - `TEXT` → `TEXT` (same)
-3. **Booleans**: SQLite uses `0/1`, PostgreSQL uses `true/false`
+- **Connection**: Uses `pg` package with connection pooling
+- **Schema**: `database/schema-postgres.sql`
+- **Config**: Set via `DATABASE_URL` environment variable
+- Auto-initializes schema on first connection
+
+No migration needed - code is already PostgreSQL-compatible.
 
 ---
 
