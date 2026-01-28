@@ -164,7 +164,7 @@ function toValidationRecord(record: PatientRecord): RecordToValidate {
     consumer_id: record.consumer_id,
     first_name: record.first_name,
     last_name: record.last_name,
-    dob: record.date_of_birth?.replace(/-/g, ''),
+    dob: safeFormatDate(record.date_of_birth),
     ssn: record.ssn || undefined,
     gender: record.gender_code || undefined,
     race: record.race_code || undefined,
@@ -178,8 +178,8 @@ function toValidationRecord(record: PatientRecord): RecordToValidate {
     email: record.email || undefined,
     patient_class: record.patient_class || undefined,
     referral_source: record.referral_source_code || undefined,
-    admission_date: record.admission_date?.replace(/-/g, ''),
-    discharge_date: record.discharge_date?.replace(/-/g, '') || undefined,
+    admission_date: safeFormatDate(record.admission_date),
+    discharge_date: safeFormatDate(record.discharge_date),
     discharge_status: record.discharge_status || undefined,
     type_of_residence: record.type_of_residence || undefined,
     school_attendance: record.school_attendance || undefined,
@@ -207,29 +207,29 @@ function toValidationRecord(record: PatientRecord): RecordToValidate {
     pregnant: record.pregnant_status || undefined,
     gender_identity: record.gender_identity || undefined,
     // Assessment field mappings (ZAA.29-52)
-    assessment_date_1: record.assessment_columbia_date?.replace(/-/g, '') || undefined,
+    assessment_date_1: safeFormatDate(record.assessment_columbia_date),
     assessment_value_1: record.assessment_columbia_value || undefined,
-    assessment_date_2: record.assessment_bmi_date?.replace(/-/g, '') || undefined,
+    assessment_date_2: safeFormatDate(record.assessment_bmi_date),
     assessment_value_2: record.assessment_bmi_value || undefined,
-    assessment_date_3: record.assessment_bmi_followup_date?.replace(/-/g, '') || undefined,
+    assessment_date_3: safeFormatDate(record.assessment_bmi_followup_date),
     assessment_value_3: record.assessment_bmi_followup_value || undefined,
-    assessment_date_4: record.assessment_phq9_date?.replace(/-/g, '') || undefined,
+    assessment_date_4: safeFormatDate(record.assessment_phq9_date),
     assessment_value_4: record.assessment_phq9_value || undefined,
-    assessment_date_5: record.assessment_same_day_access_date?.replace(/-/g, '') || undefined,
+    assessment_date_5: safeFormatDate(record.assessment_same_day_access_date),
     assessment_value_5: record.assessment_same_day_access_value || undefined,
-    assessment_date_6: record.assessment_first_appt_offered_date?.replace(/-/g, '') || undefined,
+    assessment_date_6: safeFormatDate(record.assessment_first_appt_offered_date),
     assessment_value_6: record.assessment_first_appt_offered_value || undefined,
-    assessment_date_7: record.assessment_primary_care_date?.replace(/-/g, '') || undefined,
+    assessment_date_7: safeFormatDate(record.assessment_primary_care_date),
     assessment_value_7: record.assessment_primary_care_value || undefined,
-    assessment_date_8: record.assessment_antipsychotic_date?.replace(/-/g, '') || undefined,
+    assessment_date_8: safeFormatDate(record.assessment_antipsychotic_date),
     assessment_value_8: record.assessment_antipsychotic_value || undefined,
-    assessment_date_9: record.assessment_metabolic_date?.replace(/-/g, '') || undefined,
+    assessment_date_9: safeFormatDate(record.assessment_metabolic_date),
     assessment_value_9: record.assessment_metabolic_value || undefined,
-    assessment_date_10: record.assessment_dla20_date?.replace(/-/g, '') || undefined,
+    assessment_date_10: safeFormatDate(record.assessment_dla20_date),
     assessment_value_10: record.assessment_dla20_value || undefined,
-    assessment_date_11: record.assessment_referral_dest_date?.replace(/-/g, '') || undefined,
+    assessment_date_11: safeFormatDate(record.assessment_referral_dest_date),
     assessment_value_11: record.assessment_referral_dest_value || undefined,
-    assessment_date_12: record.assessment_tuberculosis_date?.replace(/-/g, '') || undefined,
+    assessment_date_12: safeFormatDate(record.assessment_tuberculosis_date),
     assessment_value_12: record.assessment_tuberculosis_value || undefined,
   };
 }
@@ -295,11 +295,22 @@ function categorizePrevalidationError(ruleId: string): string {
   return 'fatal';
 }
 
-// Format date for HL7 (YYYYMMDD)
-function formatHL7Date(dateStr: string | null): string {
-  if (!dateStr) return '';
-  const date = new Date(dateStr);
+// Format date for HL7 (YYYYMMDD) - handles both Date objects and strings from PostgreSQL
+function formatHL7Date(dateVal: string | Date | null | undefined): string {
+  if (!dateVal) return '';
+  // Handle Date objects from PostgreSQL
+  if (dateVal instanceof Date) {
+    return dateVal.toISOString().slice(0, 10).replace(/-/g, '');
+  }
+  // Handle string dates
+  const date = new Date(String(dateVal));
   return date.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+// Safe date formatter for validation records - returns string or undefined
+function safeFormatDate(dateVal: string | Date | null | undefined): string | undefined {
+  if (!dateVal) return undefined;
+  return formatHL7Date(dateVal) || undefined;
 }
 
 // Format datetime for HL7 (YYYYMMDDHHmmss)
