@@ -46,10 +46,100 @@ function log(message: string) {
   console.log(`[${timestamp}] ${message}`);
 }
 
+/**
+ * Run ETL scan to detect changes from NextGen
+ * In production, this would query NextGen via ODBC
+ * In demo mode, it scans for updated_at > last_sync_timestamp
+ */
+async function runETLScan(): Promise<{ detected: number; a01: number; a03: number; a08: number }> {
+  const startTime = Date.now();
+  log('Running ETL scan to detect changes...');
+
+  try {
+    // Get the last sync timestamp
+    const lastSyncResult = await pool.query(`
+      SELECT last_sync_timestamp FROM etl_sync_status
+      ORDER BY created_at DESC
+      LIMIT 1
+    `);
+
+    const lastSync = lastSyncResult.rows[0]?.last_sync_timestamp || new Date('2000-01-01');
+
+    // Find patients updated since last sync that don't already have pending changes
+    const changedPatients = await pool.query(`
+      SELECT
+        p.id as patient_id,
+        p.updated_at,
+        v.id as visit_id,
+        v.last_submitted_type,
+        v.discharge_date
+      FROM patients p
+      LEFT JOIN patient_visits v ON v.patient_id = p.id
+      WHERE p.updated_at > $1
+        AND NOT EXISTS (
+          SELECT 1 FROM change_log cl
+          WHERE cl.patient_id = p.id
+            AND cl.processed = FALSE
+        )
+      ORDER BY p.updated_at ASC
+    `, [lastSync]);
+
+    let a01Count = 0;
+    let a03Count = 0;
+    let a08Count = 0;
+
+    // Process each changed patient
+    for (const patient of changedPatients.rows) {
+      let messageType = 'A08';
+
+      if (!patient.last_submitted_type) {
+        messageType = 'A01';
+        a01Count++;
+      } else if (patient.discharge_date && patient.last_submitted_type !== 'A03') {
+        messageType = 'A03';
+        a03Count++;
+      } else {
+        messageType = 'A08';
+        a08Count++;
+      }
+
+      // Create change_log entry
+      await pool.query(
+        `INSERT INTO change_log (table_name, record_id, patient_id, operation, message_type, source_modified_at, processed)
+         VALUES ($1, $2, $3, $4, $5, $6, FALSE)`,
+        ['patients', patient.patient_id, patient.patient_id, 'ETL_SCAN', messageType, patient.updated_at]
+      );
+    }
+
+    const durationMs = Date.now() - startTime;
+
+    // Record the sync status
+    await pool.query(
+      `INSERT INTO etl_sync_status (last_sync_timestamp, records_detected, a01_count, a03_count, a08_count, sync_duration_ms)
+       VALUES (NOW(), $1, $2, $3, $4, $5)`,
+      [changedPatients.rows.length, a01Count, a03Count, a08Count, durationMs]
+    );
+
+    if (changedPatients.rows.length > 0) {
+      log(`ETL scan complete: ${changedPatients.rows.length} changes detected (${a01Count} A01, ${a03Count} A03, ${a08Count} A08) in ${durationMs}ms`);
+    } else {
+      log(`ETL scan complete: No new changes detected (${durationMs}ms)`);
+    }
+
+    return { detected: changedPatients.rows.length, a01: a01Count, a03: a03Count, a08: a08Count };
+  } catch (error) {
+    log(`ETL scan error: ${error}`);
+    return { detected: 0, a01: 0, a03: 0, a08: 0 };
+  }
+}
+
 async function runPipeline(batchName: string): Promise<void> {
   log(`Starting scheduled pipeline run: ${batchName}...`);
 
   try {
+    // Run ETL scan first to detect any changes
+    const etlResult = await runETLScan();
+
     // Check if there are pending changes
     const pendingResult = await pool.query(
       'SELECT COUNT(*) as count FROM change_log WHERE processed = FALSE'

@@ -20,6 +20,10 @@ import {
   Zap,
   Clock,
   DollarSign,
+  Database,
+  Play,
+  Trash2,
+  Users,
 } from 'lucide-react';
 
 interface PromptMetadata {
@@ -67,8 +71,12 @@ interface ComplianceStatus {
 }
 
 export default function AIAdminPage() {
-  const [activeTab, setActiveTab] = useState<'safety' | 'prompts' | 'usage' | 'audit'>('safety');
+  const [activeTab, setActiveTab] = useState<'safety' | 'prompts' | 'usage' | 'audit' | 'database'>('safety');
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [seedResult, setSeedResult] = useState<{ success: boolean; message: string; results?: Record<string, unknown> } | null>(null);
+  const [resetResult, setResetResult] = useState<{ success: boolean; message: string; results?: Record<string, unknown> } | null>(null);
 
   // Safety data
   const [safetyConfig, setSafetyConfig] = useState<SafetyConfig | null>(null);
@@ -193,6 +201,7 @@ export default function AIAdminPage() {
           { id: 'prompts', label: 'Prompts', icon: FileText },
           { id: 'usage', label: 'Usage Metrics', icon: BarChart3 },
           { id: 'audit', label: 'Audit Log', icon: History },
+          { id: 'database', label: 'Test Data', icon: Database },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -574,6 +583,187 @@ export default function AIAdminPage() {
             <br />
             <span className="text-sm">All requests are logged with input/output previews, tokens used, and latency.</span>
           </p>
+        </div>
+      )}
+
+      {/* Database/Test Data Tab */}
+      {activeTab === 'database' && (
+        <div className="space-y-6">
+          {/* Test Data Management */}
+          <div className="bg-white rounded-xl shadow-lg p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+              <Database className="w-5 h-5 text-purple-600" />
+              Test Data Management
+            </h2>
+            <p className="text-gray-600 mb-6">
+              Seed the database with sample patients for state testing, or reset all test data.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Seed Section */}
+              <div className="bg-green-50 rounded-lg p-6 border border-green-200">
+                <div className="flex items-center gap-3 mb-4">
+                  <Users className="w-8 h-8 text-green-600" />
+                  <div>
+                    <h3 className="font-bold text-green-900">Seed Test Patients</h3>
+                    <p className="text-sm text-green-700">Add 5 sample patients with valid DBHDS data</p>
+                  </div>
+                </div>
+                <ul className="text-sm text-green-800 mb-4 space-y-1">
+                  <li>• Complete demographics (PID segment)</li>
+                  <li>• Visit records (PV1 segment)</li>
+                  <li>• Behavioral health data (ZAA segment)</li>
+                  <li>• ICD-10 diagnoses (DG1 segment)</li>
+                  <li>• Insurance info (IN1 segment)</li>
+                </ul>
+                <button
+                  onClick={async () => {
+                    setSeeding(true);
+                    setSeedResult(null);
+                    try {
+                      const response = await fetch('/api/admin/seed', { method: 'POST' });
+                      const data = await response.json();
+                      setSeedResult(data);
+                    } catch (error) {
+                      setSeedResult({ success: false, message: String(error) });
+                    } finally {
+                      setSeeding(false);
+                    }
+                  }}
+                  disabled={seeding}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {seeding ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin" />
+                      Seeding...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-5 h-5" />
+                      Seed Test Data
+                    </>
+                  )}
+                </button>
+                {seedResult && (
+                  <div className={`mt-4 p-3 rounded-lg ${seedResult.success ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                    <div className="font-medium">{seedResult.success ? 'Success!' : 'Error'}</div>
+                    <div className="text-sm">{seedResult.message}</div>
+                    {seedResult.results && (
+                      <div className="text-xs mt-2">
+                        {Object.entries(seedResult.results).map(([key, value]) => (
+                          <div key={key}>{key}: {JSON.stringify(value)}</div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Reset Section */}
+              <div className="bg-red-50 rounded-lg p-6 border border-red-200">
+                <div className="flex items-center gap-3 mb-4">
+                  <Trash2 className="w-8 h-8 text-red-600" />
+                  <div>
+                    <h3 className="font-bold text-red-900">Reset All Data</h3>
+                    <p className="text-sm text-red-700">Clear all patients, batches, and HL7 files</p>
+                  </div>
+                </div>
+                <ul className="text-sm text-red-800 mb-4 space-y-1">
+                  <li>• Deletes all patient records</li>
+                  <li>• Clears batch history</li>
+                  <li>• Removes generated HL7 files</li>
+                  <li>• Resets database sequences</li>
+                  <li>• Cannot be undone!</li>
+                </ul>
+                <button
+                  onClick={async () => {
+                    if (!confirm('Are you sure you want to reset ALL test data? This cannot be undone.')) {
+                      return;
+                    }
+                    setResetting(true);
+                    setResetResult(null);
+                    try {
+                      const response = await fetch('/api/admin/reset', { method: 'POST' });
+                      const data = await response.json();
+                      setResetResult(data);
+                    } catch (error) {
+                      setResetResult({ success: false, message: String(error) });
+                    } finally {
+                      setResetting(false);
+                    }
+                  }}
+                  disabled={resetting}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {resetting ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin" />
+                      Resetting...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-5 h-5" />
+                      Reset All Data
+                    </>
+                  )}
+                </button>
+                {resetResult && (
+                  <div className={`mt-4 p-3 rounded-lg ${resetResult.success ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                    <div className="font-medium">{resetResult.success ? 'Reset Complete' : 'Error'}</div>
+                    <div className="text-sm">{resetResult.message}</div>
+                    {resetResult.results && (
+                      <div className="text-xs mt-2">
+                        {Object.entries(resetResult.results).map(([key, value]) => (
+                          <div key={key}>{key}: {JSON.stringify(value)}</div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Test Workflow Guide */}
+          <div className="bg-blue-50 rounded-xl p-6 border border-blue-200">
+            <h3 className="font-bold text-blue-900 mb-4 flex items-center gap-2">
+              <CheckCircle className="w-5 h-5" />
+              State Testing Workflow
+            </h3>
+            <ol className="space-y-3 text-blue-800">
+              <li className="flex items-start gap-3">
+                <span className="bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold flex-shrink-0">1</span>
+                <div>
+                  <strong>Seed Test Data</strong> - Click above to add 5 sample patients with valid DBHDS codes
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold flex-shrink-0">2</span>
+                <div>
+                  <strong>Run Pipeline</strong> - Go to <Link href="/pipeline" className="underline">Pipeline</Link> and process records to generate HL7 messages
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold flex-shrink-0">3</span>
+                <div>
+                  <strong>Download HL7 Files</strong> - Get generated files from the <code className="bg-blue-200 px-1 rounded">output/</code> directory
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold flex-shrink-0">4</span>
+                <div>
+                  <strong>Submit to DBHDS</strong> - Upload to state test environment via Mirth Connect
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold flex-shrink-0">5</span>
+                <div>
+                  <strong>Reset & Repeat</strong> - Use Reset to clear data and test different scenarios
+                </div>
+              </li>
+            </ol>
+          </div>
         </div>
       )}
     </div>

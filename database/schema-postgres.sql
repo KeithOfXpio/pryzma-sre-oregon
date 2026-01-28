@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS patient_visits (
     discharge_date DATE,
     discharge_status TEXT,
     message_type TEXT DEFAULT 'A01',
+    last_submitted_at TIMESTAMP, -- When last sent to DBHDS
+    last_submitted_type TEXT,    -- 'A01', 'A03', or 'A08'
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -156,13 +158,28 @@ CREATE TABLE IF NOT EXISTS validation_errors (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Change tracking
+-- Change tracking (enhanced for ETL)
 CREATE TABLE IF NOT EXISTS change_log (
     id SERIAL PRIMARY KEY,
     table_name TEXT NOT NULL,
     record_id INTEGER NOT NULL,
+    patient_id INTEGER,
     operation TEXT NOT NULL,
+    message_type TEXT, -- 'A01', 'A03', 'A08'
+    source_modified_at TIMESTAMP,
     processed BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- ETL sync status tracking
+CREATE TABLE IF NOT EXISTS etl_sync_status (
+    id SERIAL PRIMARY KEY,
+    last_sync_timestamp TIMESTAMP NOT NULL,
+    records_detected INTEGER DEFAULT 0,
+    a01_count INTEGER DEFAULT 0,
+    a03_count INTEGER DEFAULT 0,
+    a08_count INTEGER DEFAULT 0,
+    sync_duration_ms INTEGER,
     created_at TIMESTAMP DEFAULT NOW()
 );
 

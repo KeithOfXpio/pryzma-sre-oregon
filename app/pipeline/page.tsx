@@ -30,7 +30,9 @@ import {
   Save,
   Send,
   Terminal,
+  Clock,
 } from 'lucide-react';
+import Link from 'next/link';
 
 // Activity log entry type
 interface ActivityLogEntry {
@@ -166,6 +168,16 @@ interface MirthDashboard {
   recentActivity: MirthActivity[];
 }
 
+// ETL Status Types
+interface ETLStatus {
+  lastScan: string | null;
+  recordsDetected: number;
+  a01Count: number;
+  a03Count: number;
+  a08Count: number;
+  pendingChanges: number;
+}
+
 export default function PipelinePage() {
   const [running, setRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState<'idle' | 'extract' | 'validate' | 'transform' | 'load' | 'complete'>('idle');
@@ -183,6 +195,9 @@ export default function PipelinePage() {
   const [modeChanging, setModeChanging] = useState(false);
   const activityLogRef = useRef<HTMLDivElement>(null);
   const modeDropdownRef = useRef<HTMLDivElement>(null);
+  const [etlStatus, setEtlStatus] = useState<ETLStatus | null>(null);
+  const [etlLoading, setEtlLoading] = useState(false);
+  const [etlScanning, setEtlScanning] = useState(false);
 
   // Auto-scroll activity log to bottom when new entries are added
   useEffect(() => {
@@ -206,6 +221,44 @@ export default function PipelinePage() {
       }
     };
     fetchEnvironmentMode();
+  }, []);
+
+  // Fetch ETL status
+  const fetchEtlStatus = async () => {
+    setEtlLoading(true);
+    try {
+      const response = await fetch('/api/etl/status');
+      const data = await response.json();
+      setEtlStatus(data);
+    } catch (error) {
+      console.error('Failed to fetch ETL status:', error);
+    } finally {
+      setEtlLoading(false);
+    }
+  };
+
+  // Run manual ETL scan
+  const runEtlScan = async () => {
+    setEtlScanning(true);
+    try {
+      const response = await fetch('/api/etl/scan', { method: 'POST' });
+      const data = await response.json();
+      if (data.success) {
+        // Refresh status after scan
+        await fetchEtlStatus();
+      }
+    } catch (error) {
+      console.error('ETL scan failed:', error);
+    } finally {
+      setEtlScanning(false);
+    }
+  };
+
+  // Fetch ETL status on mount and periodically
+  useEffect(() => {
+    fetchEtlStatus();
+    const interval = setInterval(fetchEtlStatus, 30000); // Refresh every 30 seconds
+    return () => clearInterval(interval);
   }, []);
 
   // Close dropdown when clicking outside
@@ -639,6 +692,83 @@ export default function PipelinePage() {
               </>
             )}
           </button>
+        </div>
+      </div>
+
+      {/* ETL Status Banner */}
+      <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl shadow-lg p-4 mb-6 border-2 border-indigo-200">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-3">
+              <Database className="w-6 h-6 text-indigo-600" />
+              <div>
+                <div className="font-bold text-black">NextGen ETL Status</div>
+                <div className="text-xs text-gray-600 flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {etlStatus?.lastScan
+                    ? `Last scan: ${new Date(etlStatus.lastScan).toLocaleString()}`
+                    : 'No scans yet'}
+                </div>
+              </div>
+            </div>
+
+            {/* Pending Changes Breakdown */}
+            {etlStatus && etlStatus.pendingChanges > 0 ? (
+              <div className="flex items-center gap-4">
+                <div className="h-8 w-px bg-indigo-300"></div>
+                <div className="flex items-center gap-3">
+                  <div className="px-3 py-1 bg-green-100 border border-green-300 rounded-lg text-center">
+                    <div className="text-lg font-bold text-green-700">{etlStatus.a01Count}</div>
+                    <div className="text-xs text-green-600 font-medium">A01</div>
+                  </div>
+                  <div className="px-3 py-1 bg-purple-100 border border-purple-300 rounded-lg text-center">
+                    <div className="text-lg font-bold text-purple-700">{etlStatus.a03Count}</div>
+                    <div className="text-xs text-purple-600 font-medium">A03</div>
+                  </div>
+                  <div className="px-3 py-1 bg-blue-100 border border-blue-300 rounded-lg text-center">
+                    <div className="text-lg font-bold text-blue-700">{etlStatus.a08Count}</div>
+                    <div className="text-xs text-blue-600 font-medium">A08</div>
+                  </div>
+                </div>
+                <div className="px-3 py-1 bg-yellow-100 border-2 border-yellow-400 rounded-lg text-center">
+                  <div className="text-xl font-bold text-yellow-700">{etlStatus.pendingChanges}</div>
+                  <div className="text-xs text-yellow-600 font-bold">PENDING</div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 px-4 py-2 bg-gray-100 rounded-lg">
+                <CheckCircle2 className="w-5 h-5 text-gray-500" />
+                <span className="text-gray-600 font-medium">No pending changes</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/nextgen-sim"
+              className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white font-bold rounded-lg hover:bg-orange-600 transition-colors"
+            >
+              <ExternalLink className="w-4 h-4" />
+              NextGen Sim
+            </Link>
+            <button
+              onClick={runEtlScan}
+              disabled={etlScanning || running}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+            >
+              {etlScanning ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Scanning...
+                </>
+              ) : (
+                <>
+                  <Search className="w-4 h-4" />
+                  ETL Scan
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 

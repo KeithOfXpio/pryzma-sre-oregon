@@ -146,6 +146,9 @@ export default function NavBar() {
                       AI Administration
                     </Link>
                     <div className="border-t border-gray-100 my-1"></div>
+                    <Link href="/nextgen-sim" className="block px-4 py-2 text-sm text-orange-700 hover:bg-orange-50 font-medium">
+                      NextGen EHR (Sim)
+                    </Link>
                     <Link href="/spec-manager" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                       Spec Manager
                     </Link>
