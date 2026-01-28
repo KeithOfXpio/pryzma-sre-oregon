@@ -276,6 +276,7 @@ export default function MirthPage() {
                                 disabled={mirthActionLoading === channel.id}
                                 className="p-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 disabled:opacity-50"
                                 title="Stop Channel"
+                                aria-label="Stop Channel"
                               >
                                 {mirthActionLoading === channel.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Square className="w-5 h-5" />}
                               </button>
@@ -285,6 +286,7 @@ export default function MirthPage() {
                                 disabled={mirthActionLoading === channel.id}
                                 className="p-2 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 disabled:opacity-50"
                                 title="Start Channel"
+                                aria-label="Start Channel"
                               >
                                 {mirthActionLoading === channel.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5" />}
                               </button>
@@ -294,6 +296,7 @@ export default function MirthPage() {
                               disabled={mirthActionLoading === channel.id}
                               className="p-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 disabled:opacity-50"
                               title="Deploy Channel"
+                              aria-label="Deploy Channel"
                             >
                               <Zap className="w-5 h-5" />
                             </button>
@@ -302,6 +305,7 @@ export default function MirthPage() {
                               disabled={sendingMessage === channel.id}
                               className="p-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 disabled:opacity-50"
                               title="Send Test Message"
+                              aria-label="Send Test Message"
                             >
                               {sendingMessage === channel.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
                             </button>

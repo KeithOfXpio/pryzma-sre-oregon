@@ -127,6 +127,7 @@ function AgenciesContent() {
             <input
               type="text"
               placeholder="Search by name, code, or state..."
+              aria-label="Search agencies by name, code, or state"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"

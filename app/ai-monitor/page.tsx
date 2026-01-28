@@ -328,6 +328,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             onClick={() => setShowSettings(!showSettings)}
             className="p-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
             title="Settings"
+            aria-label="Settings"
           >
             <Settings className="w-5 h-5 text-gray-600" />
           </button>
@@ -356,6 +357,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             onClick={() => { fetchAIStatus(); setLastRefresh(new Date()); }}
             className="p-2 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors"
             title="Refresh"
+            aria-label="Refresh"
           >
             <RefreshCw className={`w-5 h-5 text-blue-600 ${loading ? 'animate-spin' : ''}`} />
           </button>

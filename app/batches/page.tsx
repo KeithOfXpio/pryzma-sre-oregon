@@ -287,6 +287,7 @@ export default function BatchesPage() {
                 <input
                   type="text"
                   placeholder="Search batches..."
+                  aria-label="Search batches"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -369,7 +370,7 @@ export default function BatchesPage() {
                             : '-'}
                         </td>
                         <td className="px-4 py-3">
-                          <button className="text-blue-600 hover:text-blue-800">
+                          <button className="text-blue-600 hover:text-blue-800" aria-label="View batch details">
                             <ChevronRight className="w-5 h-5" />
                           </button>
                         </td>
