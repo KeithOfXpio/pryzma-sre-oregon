@@ -65,6 +65,7 @@ export default function AIMonitorPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [auditLog, setAuditLog] = useState<any[]>([]);
   const [showAuditLog, setShowAuditLog] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const REFRESH_INTERVAL = 30000; // 30 seconds
 
   // Mock data for demonstration
@@ -90,6 +91,7 @@ export default function AIMonitorPage() {
   );
 
   useEffect(() => {
+    setMounted(true);
     fetchAIStatus();
     fetchAuditLog();
   }, []);
@@ -364,7 +366,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
       <div className="flex items-center justify-between mb-4 text-sm">
         <div className="flex items-center gap-2 text-gray-500">
           <Clock className="w-4 h-4" />
-          Last updated: {lastRefresh.toLocaleTimeString()}
+          Last updated: {mounted ? lastRefresh.toLocaleTimeString() : '--:--:--'}
           {autoRefresh && <span className="text-green-600">(Auto-refresh ON)</span>}
         </div>
         <button
@@ -819,7 +821,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                         )}
                       </div>
                       <div className="text-right text-xs text-gray-500 whitespace-nowrap ml-4">
-                        <div>{new Date(entry.created_at).toLocaleString()}</div>
+                        <div>{mounted ? new Date(entry.created_at).toLocaleString() : '--'}</div>
                         {entry.response_time_ms && (
                           <div>{entry.response_time_ms}ms</div>
                         )}

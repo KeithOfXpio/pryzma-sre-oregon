@@ -212,7 +212,7 @@ export default function NextGenSimPage() {
           <div className="flex items-center gap-4">
             <div className="bg-white rounded-lg p-2">
               <Image
-                src="/nextgen-logo.png"
+                src="/NG_Logo_Final_RGB.svg"
                 alt="NextGen Healthcare"
                 width={120}
                 height={40}
