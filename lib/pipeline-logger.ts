@@ -134,7 +134,7 @@ export class PipelineLogger {
   }
 
   /**
-   * Core log method
+   * Core log method (fire and forget - async but doesn't block)
    */
   private log(
     eventType: EventType,
@@ -144,28 +144,26 @@ export class PipelineLogger {
     errorCode?: string | null,
     errorStack?: string | null
   ): void {
-    try {
-      pipelineLogQueries.insert.run({
-        batch_id: this.batchId,
-        run_id: this.runId,
-        event_type: eventType,
-        phase: this.currentPhase,
-        level,
-        message,
-        details: details ? JSON.stringify(details) : null,
-        error_code: errorCode || null,
-        error_stack: errorStack || null,
-        environment_mode: this.environmentMode,
-        records_processed: null,
-        records_valid: null,
-        records_rejected: null,
-        duration_ms: null,
-      });
-    } catch (err) {
+    pipelineLogQueries.insert({
+      batch_id: this.batchId,
+      run_id: this.runId,
+      event_type: eventType,
+      phase: this.currentPhase,
+      level,
+      message,
+      details: details ? JSON.stringify(details) : null,
+      error_code: errorCode || null,
+      error_stack: errorStack || null,
+      environment_mode: this.environmentMode,
+      records_processed: null,
+      records_valid: null,
+      records_rejected: null,
+      duration_ms: null,
+    }).catch(err => {
       // Fallback to console if DB logging fails
       console.error('[PipelineLogger] Failed to write log:', err);
       console.log(`[${level.toUpperCase()}] ${message}`, details);
-    }
+    });
   }
 
   /**
@@ -178,97 +176,95 @@ export class PipelineLogger {
     durationMs: number,
     stats?: { processed?: number; valid?: number; rejected?: number }
   ): void {
-    try {
-      pipelineLogQueries.insert.run({
-        batch_id: this.batchId,
-        run_id: this.runId,
-        event_type: eventType,
-        phase: this.currentPhase,
-        level,
-        message,
-        details: stats ? JSON.stringify(stats) : null,
-        error_code: null,
-        error_stack: null,
-        environment_mode: this.environmentMode,
-        records_processed: stats?.processed ?? null,
-        records_valid: stats?.valid ?? null,
-        records_rejected: stats?.rejected ?? null,
-        duration_ms: durationMs,
-      });
-    } catch (err) {
+    pipelineLogQueries.insert({
+      batch_id: this.batchId,
+      run_id: this.runId,
+      event_type: eventType,
+      phase: this.currentPhase,
+      level,
+      message,
+      details: stats ? JSON.stringify(stats) : null,
+      error_code: null,
+      error_stack: null,
+      environment_mode: this.environmentMode,
+      records_processed: stats?.processed ?? null,
+      records_valid: stats?.valid ?? null,
+      records_rejected: stats?.rejected ?? null,
+      duration_ms: durationMs,
+    }).catch(err => {
       console.error('[PipelineLogger] Failed to write completion log:', err);
-    }
+    });
   }
 }
 
 /**
  * Get all logs (recent)
  */
-export function getAllLogs(): LogEntry[] {
-  return pipelineLogQueries.getAll.all() as LogEntry[];
+export async function getAllLogs(): Promise<LogEntry[]> {
+  return pipelineLogQueries.getAll() as Promise<LogEntry[]>;
 }
 
 /**
  * Get logs by run ID
  */
-export function getLogsByRunId(runId: string): LogEntry[] {
-  return pipelineLogQueries.getByRunId.all(runId) as LogEntry[];
+export async function getLogsByRunId(runId: string): Promise<LogEntry[]> {
+  return pipelineLogQueries.getByRunId(runId) as Promise<LogEntry[]>;
 }
 
 /**
  * Get logs by batch ID
  */
-export function getLogsByBatchId(batchId: string): LogEntry[] {
-  return pipelineLogQueries.getByBatchId.all(batchId) as LogEntry[];
+export async function getLogsByBatchId(batchId: string): Promise<LogEntry[]> {
+  return pipelineLogQueries.getByBatchId(batchId) as Promise<LogEntry[]>;
 }
 
 /**
  * Get recent errors
  */
-export function getRecentErrors(): LogEntry[] {
-  return pipelineLogQueries.getRecentErrors.all() as LogEntry[];
+export async function getRecentErrors(): Promise<LogEntry[]> {
+  return pipelineLogQueries.getRecentErrors() as Promise<LogEntry[]>;
 }
 
 /**
  * Get error summary
  */
-export function getErrorSummary(): Array<{
+export async function getErrorSummary(): Promise<Array<{
   error_code: string;
   phase: string;
   count: number;
   last_occurrence: string;
-}> {
-  return pipelineLogQueries.getErrorSummary.all() as Array<{
+}>> {
+  return pipelineLogQueries.getErrorSummary() as Promise<Array<{
     error_code: string;
     phase: string;
     count: number;
     last_occurrence: string;
-  }>;
+  }>>;
 }
 
 /**
  * Get pipeline stats
  */
-export function getPipelineStats(): {
+export async function getPipelineStats(): Promise<{
   total_runs: number;
   error_count: number;
   completed_runs: number;
   avg_duration_ms: number;
-} {
-  return pipelineLogQueries.getStats.get() as {
+} | null> {
+  return pipelineLogQueries.getStats() as Promise<{
     total_runs: number;
     error_count: number;
     completed_runs: number;
     avg_duration_ms: number;
-  };
+  } | null>;
 }
 
 /**
  * Cleanup old logs
  */
-export function cleanupOldLogs(): number {
-  const result = pipelineLogQueries.cleanup.run();
-  return result.changes;
+export async function cleanupOldLogs(): Promise<number> {
+  const result = await pipelineLogQueries.cleanup();
+  return result.rowCount ?? 0;
 }
 
 /**

@@ -5,15 +5,15 @@ import { schedulerQueries, changeLogQueries } from '@/lib/db';
 // GET /api/scheduler - Get scheduler status
 export async function GET() {
   try {
-    const config = schedulerQueries.getConfig.get() as {
+    const config = await schedulerQueries.getConfig() as {
       id: number;
       enabled: boolean;
       interval_hours: number;
       last_run: string | null;
       next_run: string | null;
-    } | undefined;
+    } | null;
 
-    const pendingChanges = changeLogQueries.getUnprocessed.all();
+    const pendingChanges = await changeLogQueries.getUnprocessed();
 
     return NextResponse.json({
       enabled: config?.enabled ?? true,
@@ -51,12 +51,12 @@ export async function POST(request: NextRequest) {
       const now = new Date();
       const nextRun = new Date(now.getTime() + 2 * 60 * 60 * 1000); // 2 hours from now
 
-      schedulerQueries.updateConfig.run({
+      await schedulerQueries.updateConfig({
         enabled: true,
         interval_hours: 2,
-        last_run: now.toISOString(),
         next_run: nextRun.toISOString(),
       });
+      await schedulerQueries.updateLastRun(now.toISOString(), nextRun.toISOString());
 
       return NextResponse.json({
         success: true,
@@ -70,10 +70,9 @@ export async function POST(request: NextRequest) {
       const hours = intervalHours || 2;
       const nextRun = new Date(now.getTime() + hours * 60 * 60 * 1000);
 
-      schedulerQueries.updateConfig.run({
+      await schedulerQueries.updateConfig({
         enabled: enabled ?? true,
         interval_hours: hours,
-        last_run: now.toISOString(),
         next_run: nextRun.toISOString(),
       });
 

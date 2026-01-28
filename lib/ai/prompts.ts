@@ -25,8 +25,8 @@ generates HL7 v2.8 ADT messages, and manages the submission workflow.
 ### Technology Stack
 - **Frontend**: Next.js 14, React, TypeScript, Tailwind CSS
 - **Backend**: Next.js API Routes
-- **Database**: SQLite with better-sqlite3
-- **Integration**: HL7 v2.8 messages via Mirth Connect
+- **Database**: PostgreSQL (Railway) via pg library
+- **Integration**: HL7 v2.8 messages via Mirth Connect or Direct DBHDS API
 - **AI**: Delphi AI (Anthropic) for monitoring and assistance
 
 ### Data Flow

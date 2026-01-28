@@ -1,6 +1,6 @@
 // Spec Manager Agencies API
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query, queryOne, execute } from '@/lib/db';
 
 // GET /api/spec-manager/agencies
 export async function GET(request: NextRequest) {
@@ -9,32 +9,33 @@ export async function GET(request: NextRequest) {
     const stateCode = searchParams.get('state');
     const active = searchParams.get('active');
 
-    let query = `
+    let sql = `
       SELECT
         sa.*,
         (SELECT COUNT(*) FROM spec_documents WHERE agency_id = sa.id) as document_count,
         (SELECT COUNT(*) FROM spec_changes WHERE agency_id = sa.id AND status IN ('detected', 'reviewed')) as pending_changes,
         (SELECT COUNT(*) FROM agency_code_tables WHERE agency_id = sa.id) as code_table_count,
-        (SELECT COUNT(*) FROM url_monitors WHERE agency_id = sa.id AND enabled = 1) as active_monitors
+        (SELECT COUNT(*) FROM url_monitors WHERE agency_id = sa.id AND enabled = TRUE) as active_monitors
       FROM state_agencies sa
       WHERE 1=1
     `;
 
     const params: unknown[] = [];
+    let paramIndex = 1;
 
     if (stateCode) {
-      query += ' AND sa.state_code = ?';
+      sql += ` AND sa.state_code = $${paramIndex++}`;
       params.push(stateCode);
     }
 
     if (active !== null) {
-      query += ' AND sa.active = ?';
-      params.push(active === 'true' ? 1 : 0);
+      sql += ` AND sa.active = $${paramIndex++}`;
+      params.push(active === 'true');
     }
 
-    query += ' ORDER BY sa.state_code, sa.name';
+    sql += ' ORDER BY sa.state_code, sa.name';
 
-    const agencies = db.prepare(query).all(...params);
+    const agencies = await query(sql, params);
 
     return NextResponse.json({
       success: true,
@@ -63,13 +64,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = db.prepare(`
+    const result = await execute(`
       INSERT INTO state_agencies (
         code, name, full_name, state_code, agency_type,
         website_url, spec_url, sftp_endpoint, sftp_port,
         hl7_version, message_types, timezone, check_frequency_hours
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      RETURNING id
+    `, [
       data.code,
       data.name,
       data.full_name || null,
@@ -83,29 +85,31 @@ export async function POST(request: NextRequest) {
       JSON.stringify(data.message_types || ['A01', 'A03']),
       data.timezone || 'America/New_York',
       data.check_frequency_hours || 168
-    );
+    ]);
+
+    const newId = result.rows[0]?.id;
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
-      result.lastInsertRowid,
+      ) VALUES ($1, $2, $3, $4)
+    `, [
+      newId,
       'agency_created',
       `Created agency: ${data.name} (${data.code})`,
       data.created_by || 'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
-      data: { id: result.lastInsertRowid },
+      data: { id: newId },
       message: 'Agency created successfully',
     });
   } catch (error: unknown) {
     console.error('Error creating agency:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    if (errorMessage.includes('UNIQUE constraint failed')) {
+    if (errorMessage.includes('duplicate key') || errorMessage.includes('unique constraint')) {
       return NextResponse.json(
         { success: false, error: 'An agency with this code already exists' },
         { status: 409 }

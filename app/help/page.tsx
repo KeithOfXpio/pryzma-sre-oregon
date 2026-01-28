@@ -283,7 +283,7 @@ export default function HelpPage() {
                   <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-4 text-center">
                     <Database className="w-10 h-10 mx-auto text-blue-600 mb-2" />
                     <div className="font-bold text-black">1. EXTRACT</div>
-                    <div className="text-sm text-gray-900">Pull records from SQLite database with patient, visit, and ZAA segment data</div>
+                    <div className="text-sm text-gray-900">Pull records from PostgreSQL database with patient, visit, and ZAA segment data</div>
                   </div>
                   <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-4 text-center">
                     <Shield className="w-10 h-10 mx-auto text-yellow-600 mb-2" />
@@ -303,7 +303,7 @@ export default function HelpPage() {
                 </div>
 
                 <div className="flex items-center justify-center gap-2 mb-6">
-                  <div className="bg-gray-100 px-4 py-2 rounded-lg font-mono text-sm">SQLite DB</div>
+                  <div className="bg-gray-100 px-4 py-2 rounded-lg font-mono text-sm">PostgreSQL</div>
                   <ArrowRight className="w-5 h-5 text-gray-400" />
                   <div className="bg-gray-100 px-4 py-2 rounded-lg font-mono text-sm">Pipeline API</div>
                   <ArrowRight className="w-5 h-5 text-gray-400" />
@@ -327,7 +327,7 @@ export default function HelpPage() {
                   <ul className="space-y-2 text-sm">
                     <li><span className="font-bold">Frontend:</span> Next.js 14, React, TailwindCSS</li>
                     <li><span className="font-bold">Backend:</span> Next.js API Routes</li>
-                    <li><span className="font-bold">Database:</span> SQLite (better-sqlite3)</li>
+                    <li><span className="font-bold">Database:</span> PostgreSQL (pg)</li>
                     <li><span className="font-bold">HL7 Version:</span> 2.8</li>
                     <li><span className="font-bold">Integration:</span> Mirth Connect 4.x</li>
                     <li><span className="font-bold">Transport:</span> SFTP to DBHDS</li>

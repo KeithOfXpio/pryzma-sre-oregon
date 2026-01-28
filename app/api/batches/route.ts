@@ -13,17 +13,17 @@ export async function GET(request: NextRequest) {
 
     if (batchId) {
       // Get specific batch with errors
-      const batch = batchQueries.getByBatchId.get(batchId);
+      const batch = await batchQueries.getByBatchId(batchId);
       if (!batch) {
         return NextResponse.json({ error: 'Batch not found' }, { status: 404 });
       }
 
-      const errors = validationErrorQueries.getByBatchId.all((batch as { id: number }).id);
+      const errors = await validationErrorQueries.getByBatchId((batch as { id: number }).id);
       return NextResponse.json({ batch, errors });
     }
 
     // Get all batches
-    const batches = batchQueries.getAll.all();
+    const batches = await batchQueries.getAll();
     return NextResponse.json({ batches });
   } catch (error) {
     console.error('Error fetching batches:', error);

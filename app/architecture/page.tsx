@@ -94,7 +94,7 @@ const AI_EXPLANATIONS: Record<string, { title: string; explanation: string; keyP
     ],
   },
   database: {
-    title: 'SQLite Database Schema',
+    title: 'PostgreSQL Database Schema',
     explanation: 'The database stores all patient data, visit records, batch history, and rejection queue items. Tables are designed to mirror HL7 segment structure for efficient message generation. The schema supports the full DBHDS data model.',
     keyPoints: [
       'patients: Demographics matching PID segment',
@@ -337,7 +337,7 @@ export default function ArchitecturePage() {
                 onClick={() => handleComponentClick('database')}
               >
                 <Database className="w-8 h-8 mx-auto mb-2 text-orange-600" />
-                <div className="font-semibold text-gray-900">SQLite Database</div>
+                <div className="font-semibold text-gray-900">PostgreSQL Database</div>
                 <div className="text-xs text-gray-500">Patients, Visits, Batches, Rejections</div>
               </div>
               <div
@@ -475,7 +475,7 @@ export default function ArchitecturePage() {
             )}
             {activeLayer === 'database' && (
               <div>
-                <h3 className="font-bold text-gray-900 mb-2">SQLite Database</h3>
+                <h3 className="font-bold text-gray-900 mb-2">PostgreSQL Database</h3>
                 <p className="text-gray-600 text-sm mb-2">Core data tables:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
                   <li><strong>patients</strong> - Demographics, SSN, contact info</li>
@@ -593,11 +593,11 @@ export default function ArchitecturePage() {
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
-              <span><strong>SQLite</strong> - Database</span>
+              <span><strong>PostgreSQL</strong> - Database</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
-              <span><strong>better-sqlite3</strong> - DB Driver</span>
+              <span><strong>pg</strong> - DB Driver</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
@@ -653,7 +653,7 @@ export default function ArchitecturePage() {
             </li>
           </ul>
           <p className="text-xs text-gray-500 mt-3">
-            Note: Demo uses SQLite for portability. Production will migrate to AWS PostgreSQL with full MFA enforcement.
+            Note: Uses Railway PostgreSQL for demo. Production uses AWS RDS PostgreSQL with full MFA enforcement.
           </p>
         </div>
       </div>

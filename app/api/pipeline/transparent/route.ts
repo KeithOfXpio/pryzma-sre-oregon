@@ -1,6 +1,6 @@
 // Transparent Pipeline API - Full visibility into every step
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query } from '@/lib/db';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -479,7 +479,7 @@ export async function POST(_request: NextRequest) {
       ORDER BY p.last_name, p.first_name
     `;
 
-    const extractedRecords = db.prepare(extractQuery).all() as ExtractedRecord[];
+    const extractedRecords = await query<ExtractedRecord>(extractQuery);
     logger.info(`Extracted ${extractedRecords.length} records from database`);
 
     // Process each record
@@ -501,13 +501,15 @@ export async function POST(_request: NextRequest) {
       // BUILD HL7 (only if valid)
       let hl7Message: string | null = null;
       if (isValid) {
-        const diagnoses = db.prepare(
-          'SELECT diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type FROM diagnoses WHERE visit_id = ? ORDER BY set_id'
-        ).all(record.visit_id) as DiagnosisRecord[];
+        const diagnoses = await query<DiagnosisRecord>(
+          'SELECT diagnosis_code, diagnosis_description, diagnosis_start_date, diagnosis_type FROM diagnoses WHERE visit_id = $1 ORDER BY set_id',
+          [record.visit_id]
+        );
 
-        const insurances = db.prepare(
-          'SELECT plan_id, company_id, insurance_type, medicaid_number FROM insurances WHERE patient_id = ? ORDER BY set_id'
-        ).all(record.patient_id) as InsuranceRecord[];
+        const insurances = await query<InsuranceRecord>(
+          'SELECT plan_id, company_id, insurance_type, medicaid_number FROM insurances WHERE patient_id = $1 ORDER BY set_id',
+          [record.patient_id]
+        );
 
         hl7Message = buildHL7Message(record, diagnoses, insurances);
         validMessages.push(hl7Message);

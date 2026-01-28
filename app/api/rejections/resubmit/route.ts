@@ -1,6 +1,6 @@
 // Resubmit fixed rejections to DBHDS
 import { NextRequest, NextResponse } from 'next/server';
-import { rejectionQueueQueries, hl7MessageQueries, patientQueries, visitQueries } from '@/lib/db';
+import { rejectionQueueQueries, hl7MessageQueries } from '@/lib/db';
 
 interface Rejection {
   id: number;
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     for (const id of rejection_ids) {
       try {
         // Get the rejection record
-        const rejection = rejectionQueueQueries.getById.get(id) as Rejection | undefined;
+        const rejection = await rejectionQueueQueries.getById(id) as Rejection | null;
 
         if (!rejection) {
           results.errors.push(`Rejection ${id} not found`);
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
         const messageControlId = `RESUB-${id}-${timestamp}`;
 
         // Create a new HL7 message entry for resubmission
-        const messageResult = hl7MessageQueries.insert.run({
+        const messageResult = await hl7MessageQueries.insert({
           batch_id: rejection.batch_id,
           patient_id: rejection.patient_id,
           visit_id: rejection.visit_id,
@@ -74,16 +74,13 @@ export async function POST(request: NextRequest) {
         });
 
         // Update the rejection to track the retry
-        rejectionQueueQueries.incrementRetry.run({
+        await rejectionQueueQueries.incrementRetry({
           id: rejection.id,
-          retry_message_id: messageResult.lastInsertRowid,
+          retry_message_id: messageResult?.id,
         });
 
         // Update rejection status to indicate resubmission is queued
-        rejectionQueueQueries.updateStatus.run({
-          id: rejection.id,
-          status: 'resubmitted',
-        });
+        await rejectionQueueQueries.updateStatus(rejection.id, 'resubmitted');
 
         results.submitted++;
       } catch (err) {
@@ -110,7 +107,7 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   try {
     // Get rejections that are fixed but not yet resubmitted
-    const fixedRejections = rejectionQueueQueries.getByStatus.all('fixed');
+    const fixedRejections = await rejectionQueueQueries.getByStatus('fixed');
 
     return NextResponse.json({
       success: true,

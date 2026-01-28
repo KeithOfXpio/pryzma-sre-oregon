@@ -50,11 +50,11 @@ export async function GET(
     }
 
     // Get all messages for this batch
-    const messages = hl7MessageQueries.getByBatchId.all(batchIdNum) as Message[];
+    const messages = await hl7MessageQueries.getByBatchId(batchIdNum) as Message[];
 
     // Get ACK responses for each message
-    const messagesWithAcks = messages.map((message) => {
-      const acks = hl7AckQueries.getByMessageId.all(message.id) as AckResponse[];
+    const messagesWithAcks = await Promise.all(messages.map(async (message) => {
+      const acks = await hl7AckQueries.getByMessageId(message.id) as AckResponse[];
       const latestAck = acks.length > 0 ? acks[0] : null;
 
       return {
@@ -83,7 +83,7 @@ export async function GET(
           received_at: latestAck.received_at,
         } : null,
       };
-    });
+    }));
 
     // Calculate summary stats
     const summary = {

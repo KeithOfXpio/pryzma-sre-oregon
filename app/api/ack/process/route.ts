@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
  */
 async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectionsCreated: number }> {
   // Find the original message by control ID
-  const message = hl7MessageQueries.getByControlId.get(ack.messageControlId) as HL7Message | undefined;
+  const message = await hl7MessageQueries.getByControlId(ack.messageControlId) as HL7Message | null;
 
   if (!message) {
     console.warn(`Message not found for control ID: ${ack.messageControlId}`);
@@ -130,11 +130,12 @@ async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectio
   // Store the ACK response
   const newStatus = ack.ackType === 'accept' ? 'accepted' : 'rejected';
 
-  return runTransaction(() => {
+  return runTransaction(async () => {
     // Update message status
-    hl7MessageQueries.markAckReceived.run({
+    await hl7MessageQueries.markAckReceived({
       id: message.id,
       status: newStatus,
+      ack_code: ack.ackCode,
     });
 
     let rejectionsCreated = 0;
@@ -143,7 +144,7 @@ async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectio
       // Store each error as an ACK response and create rejection queue entries
       for (const error of ack.errors) {
         // Store ACK response
-        hl7AckQueries.insert.run({
+        await hl7AckQueries.insert({
           message_id: message.id,
           ack_code: ack.ackCode,
           ack_type: ack.ackType,
@@ -159,7 +160,7 @@ async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectio
         const fieldName = mapSegmentFieldToName(error.errorSegment, error.errorField);
         const suggestedFix = generateFixSuggestion(error);
 
-        rejectionQueueQueries.insert.run({
+        await rejectionQueueQueries.insert({
           message_id: message.id,
           batch_id: message.batch_id,
           patient_id: message.patient_id,
@@ -182,7 +183,7 @@ async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectio
       }
     } else {
       // Store successful ACK
-      hl7AckQueries.insert.run({
+      await hl7AckQueries.insert({
         message_id: message.id,
         ack_code: ack.ackCode,
         ack_type: 'accept',
@@ -201,7 +202,7 @@ async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectio
 // GET /api/ack/process - Get unprocessed ACK responses
 export async function GET() {
   try {
-    const unprocessed = hl7AckQueries.getUnprocessed.all();
+    const unprocessed = await hl7AckQueries.getUnprocessed();
 
     return NextResponse.json({
       success: true,

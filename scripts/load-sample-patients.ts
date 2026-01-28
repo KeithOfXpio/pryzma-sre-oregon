@@ -1,11 +1,18 @@
-// Pryzma SRE POC - Sample Patient Population Loader
+// Pryzma SRE POC - Sample Patient Population Loader (PostgreSQL Version)
 // Creates a mix of valid and invalid records to demonstrate validation
 
-import Database from 'better-sqlite3';
-import path from 'path';
+import { Pool } from 'pg';
 
-const DB_PATH = path.join(__dirname, '..', 'database', 'pryzma-sre.db');
-const db = new Database(DB_PATH);
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error('DATABASE_URL environment variable is required');
+  process.exit(1);
+}
+
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+});
 
 // Type definitions for sample data
 interface SampleVisit {
@@ -87,10 +94,10 @@ const samplePatients: SamplePatient[] = [
     last_name: 'Smith',
     middle_name: 'Michael',
     date_of_birth: '1985-03-15',
-    gender_code: '01A',  // Male
-    race_code: '13A',    // White
-    hispanic_origin_code: '02A', // Not Hispanic
-    military_status: '00A', // Never served
+    gender_code: '01A',
+    race_code: '13A',
+    hispanic_origin_code: '02A',
+    military_status: '00A',
     ssn: '123-45-6789',
     street_address: '123 Main Street',
     city: 'Fairfax',
@@ -134,9 +141,9 @@ const samplePatients: SamplePatient[] = [
     last_name: 'Garcia',
     middle_name: 'Elena',
     date_of_birth: '1992-07-22',
-    gender_code: '02A',  // Female
+    gender_code: '02A',
     race_code: '13A',
-    hispanic_origin_code: '01A', // Hispanic
+    hispanic_origin_code: '01A',
     military_status: '00A',
     ssn: '234-56-7890',
     street_address: '456 Oak Avenue',
@@ -157,11 +164,11 @@ const samplePatients: SamplePatient[] = [
       education_level: '14D',
       employment_status: '01A',
       prior_episodes: '01A',
-      drug_type_primary: '05A',  // Heroin
-      method_primary: '04A',     // IV
+      drug_type_primary: '05A',
+      method_primary: '04A',
       frequency_primary: '03A',
       age_first_use_primary: '04A',
-      pregnant_status: '01A',    // Yes - pregnant
+      pregnant_status: '01A',
       gender_identity: '02A',
       smi_sed_status: '02A',
       system_transaction_type: 'A',
@@ -181,9 +188,9 @@ const samplePatients: SamplePatient[] = [
     middle_name: 'Lee',
     date_of_birth: '1978-11-30',
     gender_code: '01A',
-    race_code: '12A',  // Black/African American
+    race_code: '12A',
     hispanic_origin_code: '02A',
-    military_status: '01A',  // Active duty
+    military_status: '01A',
     ssn: '345-67-8901',
     street_address: '789 Pine Road',
     city: 'Vienna',
@@ -203,11 +210,11 @@ const samplePatients: SamplePatient[] = [
       education_level: '16D',
       employment_status: '02A',
       prior_episodes: '02A',
-      drug_type_primary: '04A',  // Cocaine
+      drug_type_primary: '04A',
       method_primary: '02A',
       frequency_primary: '01A',
       age_first_use_primary: '06A',
-      pregnant_status: '96A',  // N/A male
+      pregnant_status: '96A',
       gender_identity: '01A',
       smi_sed_status: '01A',
       system_transaction_type: 'A',
@@ -228,8 +235,8 @@ const samplePatients: SamplePatient[] = [
     first_name: 'Jane',
     last_name: 'Doe',
     middle_name: '',
-    date_of_birth: null,  // MISSING - Required for A01
-    gender_code: null,    // MISSING - Required for A01
+    date_of_birth: null,
+    gender_code: null,
     race_code: null,
     hispanic_origin_code: null,
     military_status: null,
@@ -267,7 +274,7 @@ const samplePatients: SamplePatient[] = [
     gender_code: '01A',
     race_code: '13A',
     hispanic_origin_code: '02A',
-    military_status: null,  // Missing but optional - WARNING
+    military_status: null,
     ssn: null,
     street_address: '321 Elm Street',
     city: 'Reston',
@@ -280,8 +287,8 @@ const samplePatients: SamplePatient[] = [
       referral_source_code: '01A',
       admission_date: '2026-01-23',
       discharge_date: '2026-01-24',
-      discharge_status: null,  // MISSING - Required for A03
-      message_type: 'A03',     // Discharge without discharge status!
+      discharge_status: null,
+      message_type: 'A03',
     },
     zaa: {
       type_of_residence: '03A',
@@ -307,7 +314,7 @@ const samplePatients: SamplePatient[] = [
     _expect: 'INVALID - A03 missing discharge status',
   },
   {
-    consumer_id: '', // MISSING Consumer ID - Fatal
+    consumer_id: '',
     first_name: 'Test',
     last_name: 'Patient',
     middle_name: '',
@@ -345,9 +352,9 @@ const samplePatients: SamplePatient[] = [
     middle_name: 'Ann',
     date_of_birth: '1988-09-12',
     gender_code: '02A',
-    race_code: '14A',  // Asian
+    race_code: '14A',
     hispanic_origin_code: '02A',
-    military_status: '02A',  // Veteran
+    military_status: '02A',
     ssn: '456-78-9012',
     street_address: '555 Maple Drive',
     city: 'Fairfax',
@@ -367,7 +374,7 @@ const samplePatients: SamplePatient[] = [
       education_level: '18D',
       employment_status: '01A',
       prior_episodes: '00A',
-      drug_type_primary: '96A',  // None
+      drug_type_primary: '96A',
       method_primary: '96A',
       frequency_primary: '96A',
       age_first_use_primary: '96A',
@@ -391,7 +398,7 @@ const samplePatients: SamplePatient[] = [
     middle_name: 'Thomas',
     date_of_birth: '1975-12-05',
     gender_code: '01A',
-    race_code: '11A',  // American Indian
+    race_code: '11A',
     hispanic_origin_code: '02A',
     military_status: '00A',
     ssn: '567-89-0123',
@@ -406,7 +413,7 @@ const samplePatients: SamplePatient[] = [
       referral_source_code: '04A',
       admission_date: '2026-01-15',
       discharge_date: '2026-01-22',
-      discharge_status: '01A',  // Completed treatment
+      discharge_status: '01A',
       message_type: 'A03',
     },
     zaa: {
@@ -415,8 +422,8 @@ const samplePatients: SamplePatient[] = [
       education_level: '12D',
       employment_status: '02A',
       prior_episodes: '03A',
-      drug_type_primary: '03A',  // Marijuana
-      method_primary: '03A',     // Smoking
+      drug_type_primary: '03A',
+      method_primary: '03A',
       frequency_primary: '02A',
       age_first_use_primary: '03A',
       pregnant_status: '96A',
@@ -454,7 +461,7 @@ const samplePatients: SamplePatient[] = [
       visit_number: 'V2026-009',
       patient_class: 'O',
       referral_source_code: '01A',
-      admission_date: null,  // MISSING - Required
+      admission_date: null,
       message_type: 'A01',
     },
     zaa: {
@@ -480,7 +487,7 @@ const samplePatients: SamplePatient[] = [
     race_code: '13A',
     hispanic_origin_code: '01A',
     military_status: '00A',
-    ssn: null,  // Minor - no SSN
+    ssn: null,
     street_address: '999 Walnut Way',
     city: 'Fairfax',
     state: 'VA',
@@ -489,15 +496,15 @@ const samplePatients: SamplePatient[] = [
     visit: {
       visit_number: 'V2026-010',
       patient_class: 'O',
-      referral_source_code: '06A',  // School
+      referral_source_code: '06A',
       admission_date: '2026-01-24',
       message_type: 'A01',
     },
     zaa: {
       type_of_residence: '01A',
-      school_attendance: '01A',  // Full-time student
-      education_level: '08D',    // 8th grade
-      employment_status: '96A',  // N/A - minor
+      school_attendance: '01A',
+      education_level: '08D',
+      employment_status: '96A',
       prior_episodes: '00A',
       drug_type_primary: '03A',
       method_primary: '03A',
@@ -505,7 +512,7 @@ const samplePatients: SamplePatient[] = [
       age_first_use_primary: '02A',
       pregnant_status: '96A',
       gender_identity: '01A',
-      smi_sed_status: '03A',  // SED (child)
+      smi_sed_status: '03A',
       system_transaction_type: 'A',
     },
     diagnoses: [
@@ -519,7 +526,7 @@ const samplePatients: SamplePatient[] = [
   },
 ];
 
-function loadSampleData() {
+async function loadSampleData() {
   console.log('='.repeat(60));
   console.log('Loading Sample Patient Population');
   console.log('='.repeat(60));
@@ -528,148 +535,114 @@ function loadSampleData() {
   let expectedValid = 0;
   let expectedInvalid = 0;
 
-  const insertPatient = db.prepare(`
-    INSERT INTO patients (
-      consumer_id, first_name, last_name, middle_name,
-      date_of_birth, gender_code, race_code, hispanic_origin_code,
-      military_status, ssn, street_address, city, state, zip_code, phone
-    ) VALUES (
-      @consumer_id, @first_name, @last_name, @middle_name,
-      @date_of_birth, @gender_code, @race_code, @hispanic_origin_code,
-      @military_status, @ssn, @street_address, @city, @state, @zip_code, @phone
-    )
-  `);
+  const client = await pool.connect();
 
-  const insertVisit = db.prepare(`
-    INSERT INTO patient_visits (
-      patient_id, visit_number, patient_class, referral_source_code,
-      admission_date, discharge_date, discharge_status, message_type
-    ) VALUES (
-      @patient_id, @visit_number, @patient_class, @referral_source_code,
-      @admission_date, @discharge_date, @discharge_status, @message_type
-    )
-  `);
+  try {
+    await client.query('BEGIN');
 
-  const insertZaa = db.prepare(`
-    INSERT INTO zaa_segments (
-      patient_id, visit_id, type_of_residence, school_attendance,
-      education_level, employment_status, prior_episodes,
-      drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
-      drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
-      drug_type_tertiary, method_tertiary, frequency_tertiary, age_first_use_tertiary,
-      pregnant_status, gender_identity, smi_sed_status, system_transaction_type
-    ) VALUES (
-      @patient_id, @visit_id, @type_of_residence, @school_attendance,
-      @education_level, @employment_status, @prior_episodes,
-      @drug_type_primary, @method_primary, @frequency_primary, @age_first_use_primary,
-      @drug_type_secondary, @method_secondary, @frequency_secondary, @age_first_use_secondary,
-      @drug_type_tertiary, @method_tertiary, @frequency_tertiary, @age_first_use_tertiary,
-      @pregnant_status, @gender_identity, @smi_sed_status, @system_transaction_type
-    )
-  `);
-
-  const insertDiagnosis = db.prepare(`
-    INSERT INTO diagnoses (
-      patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_type
-    ) VALUES (
-      @patient_id, @visit_id, @set_id, @diagnosis_code, @diagnosis_description, @diagnosis_type
-    )
-  `);
-
-  const insertInsurance = db.prepare(`
-    INSERT INTO insurances (
-      patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number
-    ) VALUES (
-      @patient_id, @set_id, @plan_id, @company_id, @insurance_type, @medicaid_number
-    )
-  `);
-
-  const transaction = db.transaction(() => {
     for (const patient of samplePatients) {
       try {
         // Insert patient
-        const patientResult = insertPatient.run({
-          consumer_id: patient.consumer_id || null,
-          first_name: patient.first_name,
-          last_name: patient.last_name,
-          middle_name: patient.middle_name || null,
-          date_of_birth: patient.date_of_birth || null,
-          gender_code: patient.gender_code || null,
-          race_code: patient.race_code || null,
-          hispanic_origin_code: patient.hispanic_origin_code || null,
-          military_status: patient.military_status || null,
-          ssn: patient.ssn || null,
-          street_address: patient.street_address || null,
-          city: patient.city || null,
-          state: patient.state || null,
-          zip_code: patient.zip_code || null,
-          phone: patient.phone || null,
-        });
-        const patientId = Number(patientResult.lastInsertRowid);
+        const patientResult = await client.query(`
+          INSERT INTO patients (
+            consumer_id, first_name, last_name, middle_name,
+            date_of_birth, gender_code, race_code, hispanic_origin_code,
+            military_status, ssn, street_address, city, state, zip_code, phone
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+          RETURNING id
+        `, [
+          patient.consumer_id || null,
+          patient.first_name,
+          patient.last_name,
+          patient.middle_name || null,
+          patient.date_of_birth || null,
+          patient.gender_code || null,
+          patient.race_code || null,
+          patient.hispanic_origin_code || null,
+          patient.military_status || null,
+          patient.ssn || null,
+          patient.street_address || null,
+          patient.city || null,
+          patient.state || null,
+          patient.zip_code || null,
+          patient.phone || null,
+        ]);
+        const patientId = patientResult.rows[0].id;
 
         // Insert visit
-        const visitResult = insertVisit.run({
-          patient_id: patientId,
-          visit_number: patient.visit.visit_number,
-          patient_class: patient.visit.patient_class || 'O',
-          referral_source_code: patient.visit.referral_source_code || null,
-          admission_date: patient.visit.admission_date || null,
-          discharge_date: patient.visit.discharge_date || null,
-          discharge_status: patient.visit.discharge_status || null,
-          message_type: patient.visit.message_type || 'A01',
-        });
-        const visitId = Number(visitResult.lastInsertRowid);
+        const visitResult = await client.query(`
+          INSERT INTO patient_visits (
+            patient_id, visit_number, patient_class, referral_source_code,
+            admission_date, discharge_date, discharge_status, message_type
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          RETURNING id
+        `, [
+          patientId,
+          patient.visit.visit_number,
+          patient.visit.patient_class || 'O',
+          patient.visit.referral_source_code || null,
+          patient.visit.admission_date || null,
+          patient.visit.discharge_date || null,
+          patient.visit.discharge_status || null,
+          patient.visit.message_type || 'A01',
+        ]);
+        const visitId = visitResult.rows[0].id;
 
         // Insert ZAA
-        insertZaa.run({
-          patient_id: patientId,
-          visit_id: visitId,
-          type_of_residence: patient.zaa?.type_of_residence || null,
-          school_attendance: patient.zaa?.school_attendance || null,
-          education_level: patient.zaa?.education_level || null,
-          employment_status: patient.zaa?.employment_status || null,
-          prior_episodes: patient.zaa?.prior_episodes || null,
-          drug_type_primary: patient.zaa?.drug_type_primary || null,
-          method_primary: patient.zaa?.method_primary || null,
-          frequency_primary: patient.zaa?.frequency_primary || null,
-          age_first_use_primary: patient.zaa?.age_first_use_primary || null,
-          drug_type_secondary: patient.zaa?.drug_type_secondary || null,
-          method_secondary: patient.zaa?.method_secondary || null,
-          frequency_secondary: patient.zaa?.frequency_secondary || null,
-          age_first_use_secondary: patient.zaa?.age_first_use_secondary || null,
-          drug_type_tertiary: patient.zaa?.drug_type_tertiary || null,
-          method_tertiary: patient.zaa?.method_tertiary || null,
-          frequency_tertiary: patient.zaa?.frequency_tertiary || null,
-          age_first_use_tertiary: patient.zaa?.age_first_use_tertiary || null,
-          pregnant_status: patient.zaa?.pregnant_status || null,
-          gender_identity: patient.zaa?.gender_identity || null,
-          smi_sed_status: patient.zaa?.smi_sed_status || null,
-          system_transaction_type: patient.zaa?.system_transaction_type || 'A',
-        });
+        await client.query(`
+          INSERT INTO zaa_segments (
+            patient_id, visit_id, type_of_residence, school_attendance,
+            education_level, employment_status, prior_episodes,
+            drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
+            drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
+            drug_type_tertiary, method_tertiary, frequency_tertiary, age_first_use_tertiary,
+            pregnant_status, gender_identity, smi_sed_status, system_transaction_type
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+        `, [
+          patientId,
+          visitId,
+          patient.zaa?.type_of_residence || null,
+          patient.zaa?.school_attendance || null,
+          patient.zaa?.education_level || null,
+          patient.zaa?.employment_status || null,
+          patient.zaa?.prior_episodes || null,
+          patient.zaa?.drug_type_primary || null,
+          patient.zaa?.method_primary || null,
+          patient.zaa?.frequency_primary || null,
+          patient.zaa?.age_first_use_primary || null,
+          patient.zaa?.drug_type_secondary || null,
+          patient.zaa?.method_secondary || null,
+          patient.zaa?.frequency_secondary || null,
+          patient.zaa?.age_first_use_secondary || null,
+          patient.zaa?.drug_type_tertiary || null,
+          patient.zaa?.method_tertiary || null,
+          patient.zaa?.frequency_tertiary || null,
+          patient.zaa?.age_first_use_tertiary || null,
+          patient.zaa?.pregnant_status || null,
+          patient.zaa?.gender_identity || null,
+          patient.zaa?.smi_sed_status || null,
+          patient.zaa?.system_transaction_type || 'A',
+        ]);
 
         // Insert diagnoses
-        patient.diagnoses?.forEach((dx, index) => {
-          insertDiagnosis.run({
-            patient_id: patientId,
-            visit_id: visitId,
-            set_id: index + 1,
-            diagnosis_code: dx.code,
-            diagnosis_description: dx.description,
-            diagnosis_type: dx.type || 'A',
-          });
-        });
+        for (let i = 0; i < patient.diagnoses.length; i++) {
+          const dx = patient.diagnoses[i];
+          await client.query(`
+            INSERT INTO diagnoses (
+              patient_id, visit_id, set_id, diagnosis_code, diagnosis_description, diagnosis_type
+            ) VALUES ($1, $2, $3, $4, $5, $6)
+          `, [patientId, visitId, i + 1, dx.code, dx.description, dx.type || 'A']);
+        }
 
         // Insert insurances
-        patient.insurances?.forEach((ins, index) => {
-          insertInsurance.run({
-            patient_id: patientId,
-            set_id: index + 1,
-            plan_id: ins.plan_id,
-            company_id: ins.company_id,
-            insurance_type: ins.insurance_type || null,
-            medicaid_number: ins.medicaid_number || null,
-          });
-        });
+        for (let i = 0; i < patient.insurances.length; i++) {
+          const ins = patient.insurances[i];
+          await client.query(`
+            INSERT INTO insurances (
+              patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number
+            ) VALUES ($1, $2, $3, $4, $5, $6)
+          `, [patientId, i + 1, ins.plan_id, ins.company_id, ins.insurance_type || null, ins.medicaid_number || null]);
+        }
 
         loaded++;
         const isValid = patient._expect.startsWith('VALID');
@@ -683,9 +656,14 @@ function loadSampleData() {
         console.error(`Error loading ${patient.consumer_id}: ${error}`);
       }
     }
-  });
 
-  transaction();
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 
   console.log('');
   console.log('='.repeat(60));
@@ -699,8 +677,12 @@ function loadSampleData() {
   console.log('  2. Click "Run Pipeline"');
   console.log('  3. Watch the animated validation process');
   console.log('  4. Check /batches for results');
+
+  await pool.end();
 }
 
 // Run the loader
-loadSampleData();
-db.close();
+loadSampleData().catch(err => {
+  console.error('Error loading sample data:', err);
+  process.exit(1);
+});

@@ -4,7 +4,7 @@ import { writeFile, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import db from '@/lib/db';
+import { queryOne, execute } from '@/lib/db';
 
 const UPLOAD_DIR = path.join(process.cwd(), 'uploads', 'spec-documents');
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if agency exists
-    const agency = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(agencyId) as { code: string; name: string } | undefined;
+    const agency = await queryOne<{ code: string; name: string }>('SELECT * FROM state_agencies WHERE id = $1', [agencyId]);
     if (!agency) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
@@ -74,9 +74,9 @@ export async function POST(request: NextRequest) {
     const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
 
     // Check for duplicate
-    const existingDoc = db.prepare(`
-      SELECT * FROM spec_documents WHERE file_hash = ? AND agency_id = ?
-    `).get(fileHash, agencyId);
+    const existingDoc = await queryOne(`
+      SELECT * FROM spec_documents WHERE file_hash = $1 AND agency_id = $2
+    `, [fileHash, agencyId]);
 
     if (existingDoc) {
       return NextResponse.json(
@@ -96,12 +96,13 @@ export async function POST(request: NextRequest) {
     await writeFile(filePath, buffer);
 
     // Save to database
-    const result = db.prepare(`
+    const result = await execute(`
       INSERT INTO spec_documents (
         agency_id, document_type, title, version, effective_date,
         file_path, file_hash, status, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING id
+    `, [
       agencyId,
       documentType,
       title,
@@ -111,24 +112,26 @@ export async function POST(request: NextRequest) {
       fileHash,
       'pending',
       notes || null
-    );
+    ]);
+
+    const newId = result.rows[0]?.id;
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       agencyId,
       'document_uploaded',
       `Uploaded ${documentType}: ${title}`,
       'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
       data: {
-        id: result.lastInsertRowid,
+        id: newId,
         file_path: filePath,
         file_hash: fileHash,
       },

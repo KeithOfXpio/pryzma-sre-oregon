@@ -447,7 +447,7 @@ export default function DatabasePage() {
             Database Schema
           </h1>
           <p className="mt-2 text-gray-600">
-            SQLite database structure for Pryzma State Reporting Engine
+            PostgreSQL database structure for Pryzma State Reporting Engine
           </p>
         </div>
         <div className="flex gap-2">
@@ -534,8 +534,8 @@ export default function DatabasePage() {
       <div className="mt-8 bg-blue-50 rounded-xl p-6">
         <h3 className="font-bold text-blue-900 mb-2">Database Notes</h3>
         <ul className="text-sm text-blue-800 space-y-1">
-          <li>- SQLite database stored in <code className="bg-blue-100 px-1 rounded">database/pryzma.db</code></li>
-          <li>- Schema defined in <code className="bg-blue-100 px-1 rounded">database/schema.sql</code></li>
+          <li>- PostgreSQL database hosted on Railway (DATABASE_URL env var)</li>
+          <li>- Schema defined in <code className="bg-blue-100 px-1 rounded">database/schema-postgres.sql</code></li>
           <li>- All timestamps stored in UTC</li>
           <li>- Foreign key constraints enforced at application level</li>
           <li>- ZAA segment fields map directly to DBHDS specification positions (ZAA.1 through ZAA.52)</li>

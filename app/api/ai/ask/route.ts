@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getKnowledgeAssistant, setClientApiKey, clearClientApiKey, isAIEnabled } from '@/lib/ai';
 import { aiAuditLogQueries } from '@/lib/db';
 
-// Helper to log AI requests
+// Helper to log AI requests (fire and forget - don't await)
 function logAIRequest(params: {
   request_type: string;
   request_input: string;
@@ -21,16 +21,14 @@ function logAIRequest(params: {
   success: number;
   error_message: string | null;
 }) {
-  try {
-    aiAuditLogQueries.insert.run({
-      ...params,
-      user_session: null,
-      related_patient_id: null,
-      related_batch_id: null,
-    });
-  } catch (err) {
+  aiAuditLogQueries.insert({
+    ...params,
+    user_session: null,
+    related_patient_id: null,
+    related_batch_id: null,
+  }).catch(err => {
     console.error('Failed to log AI request:', err);
-  }
+  });
 }
 
 export async function POST(request: NextRequest) {

@@ -8,7 +8,7 @@ import {
   getValidationRules,
   RecordToValidate,
 } from '@/lib/validation-engine';
-import db, { patientQueries, visitQueries, zaaQueries } from '@/lib/db';
+import { patientQueries, visitQueries, zaaQueries, query, queryOne } from '@/lib/db';
 
 interface Patient {
   id: number;
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     // Option 3: Validate all pending records from database
     if (data.validate_pending === true) {
-      const pendingRecords = getPendingRecords();
+      const pendingRecords = await getPendingRecords();
       const result = validateBatch(pendingRecords);
 
       return NextResponse.json({
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
 
     // Option 4: Validate specific patient/visit IDs
     if (data.patient_id || data.visit_id) {
-      const record = getRecordFromDatabase(data.patient_id, data.visit_id);
+      const record = await getRecordFromDatabase(data.patient_id, data.visit_id);
       if (!record) {
         return NextResponse.json(
           { success: false, error: 'Patient/Visit not found' },
@@ -161,11 +161,11 @@ export async function GET() {
 /**
  * Get all pending records from the change log
  */
-function getPendingRecords(): RecordToValidate[] {
+async function getPendingRecords(): Promise<RecordToValidate[]> {
   const records: RecordToValidate[] = [];
 
   // Get unprocessed changes
-  const changes = db.prepare(`
+  const changes = await query<{ patient_id: number | null; visit_id: number | null }>(`
     SELECT DISTINCT patient_id, visit_id
     FROM (
       SELECT
@@ -173,16 +173,16 @@ function getPendingRecords(): RecordToValidate[] {
         CASE WHEN table_name = 'patient_visits' THEN record_id ELSE NULL END as visit_id
       FROM change_log
       WHERE processed = FALSE
-    )
+    ) sub
     WHERE patient_id IS NOT NULL OR visit_id IS NOT NULL
-  `).all() as { patient_id: number | null; visit_id: number | null }[];
+  `);
 
   // Also get recent visits that might need to be in next batch
-  const recentVisits = db.prepare(`
+  const recentVisits = await query<{ patient_id: number; visit_id: number }>(`
     SELECT DISTINCT patient_id, id as visit_id
     FROM patient_visits
-    WHERE admission_date >= date('now', '-7 days')
-  `).all() as { patient_id: number; visit_id: number }[];
+    WHERE admission_date >= CURRENT_DATE - INTERVAL '7 days'
+  `);
 
   // Combine and dedupe
   const seen = new Set<string>();
@@ -193,7 +193,7 @@ function getPendingRecords(): RecordToValidate[] {
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const record = getRecordFromDatabase(change.patient_id || undefined, change.visit_id || undefined);
+    const record = await getRecordFromDatabase(change.patient_id || undefined, change.visit_id || undefined);
     if (record) {
       records.push(record);
     }
@@ -205,20 +205,20 @@ function getPendingRecords(): RecordToValidate[] {
 /**
  * Build a validation record from database data
  */
-function getRecordFromDatabase(patientId?: number, visitId?: number): RecordToValidate | null {
+async function getRecordFromDatabase(patientId?: number, visitId?: number): Promise<RecordToValidate | null> {
   let patient: Patient | undefined;
   let visit: Visit | undefined;
   let zaa: ZaaSegment | undefined;
 
   if (visitId) {
-    visit = visitQueries.getById.get(visitId) as Visit | undefined;
+    visit = await visitQueries.getById(visitId) as Visit | undefined;
     if (visit) {
       patientId = visit.patient_id;
     }
   }
 
   if (patientId) {
-    patient = patientQueries.getById.get(patientId) as Patient | undefined;
+    patient = await patientQueries.getById(patientId) as Patient | undefined;
   }
 
   if (!patient) {
@@ -227,13 +227,13 @@ function getRecordFromDatabase(patientId?: number, visitId?: number): RecordToVa
 
   // Get most recent visit if not specified
   if (!visit) {
-    const visits = visitQueries.getByPatientId.all(patient.id) as Visit[];
+    const visits = await visitQueries.getByPatientId(patient.id) as Visit[];
     visit = visits[0];
   }
 
   // Get ZAA segment
   if (visit) {
-    zaa = zaaQueries.getByVisitId.get(visit.id) as ZaaSegment | undefined;
+    zaa = await zaaQueries.getByVisitId(visit.id) as ZaaSegment | undefined;
   }
 
   // Build the record for validation

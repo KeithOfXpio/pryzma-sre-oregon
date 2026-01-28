@@ -28,7 +28,7 @@ interface Batch {
 export async function GET() {
   try {
     // Get all batch schedules
-    const schedules = batchScheduleQueries.getAll.all() as BatchSchedule[];
+    const schedules = await batchScheduleQueries.getAll() as BatchSchedule[];
 
     // Calculate next run for each schedule
     const now = new Date();
@@ -50,7 +50,7 @@ export async function GET() {
     });
 
     // Get recent batches (last 10)
-    const recentBatches = batchQueries.getAll.all() as Batch[];
+    const recentBatches = await batchQueries.getAll() as Batch[];
 
     // Map batches to include schedule name based on time
     const recentRuns = recentBatches.slice(0, 10).map(batch => {
@@ -82,7 +82,7 @@ export async function GET() {
     const todayRejections = todayBatches.reduce((sum, b) => sum + (b.rejected_records || 0), 0);
 
     // Get pending records count
-    const pendingChanges = changeLogQueries.getUnprocessed.all();
+    const pendingChanges = await changeLogQueries.getUnprocessed();
 
     // Get next scheduled run
     const nextScheduled = schedulesWithNextRun
@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
 
     // Toggle a schedule enabled/disabled
     if (action === 'toggle') {
-      batchScheduleQueries.updateEnabled.run({
+      await batchScheduleQueries.updateEnabled({
         id: scheduleId,
         enabled: enabled,
       });
@@ -141,11 +141,11 @@ export async function POST(request: NextRequest) {
 
       // Update last_run for the schedule if not manual
       if (scheduleName && scheduleName !== 'manual') {
-        const schedule = (batchScheduleQueries.getAll.all() as BatchSchedule[])
-          .find(s => s.schedule_name === scheduleName);
+        const allSchedules = await batchScheduleQueries.getAll() as BatchSchedule[];
+        const schedule = allSchedules.find(s => s.schedule_name === scheduleName);
 
         if (schedule) {
-          batchScheduleQueries.updateLastRun.run({
+          await batchScheduleQueries.updateLastRun({
             id: schedule.id,
             last_run: new Date().toISOString(),
           });

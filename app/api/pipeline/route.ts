@@ -1,7 +1,9 @@
 // Pryzma SRE POC Demo - Pipeline API
 // Implements DBHDS HL7 v2.8 ADT message generation per CSB Data Business Rules V1.7
 import { NextRequest, NextResponse } from 'next/server';
-import db, {
+import {
+  query,
+  queryOne,
   batchQueries,
   validationErrorQueries,
   changeLogQueries,
@@ -531,10 +533,11 @@ export async function POST(request: NextRequest) {
     `;
 
     if (visitIds && visitIds.length > 0) {
-      recordsQuery += ` WHERE v.id IN (${visitIds.join(',')})`;
+      const placeholders = visitIds.map((_: number, i: number) => `$${i + 1}`).join(',');
+      recordsQuery += ` WHERE v.id IN (${placeholders})`;
     }
 
-    const records = db.prepare(recordsQuery).all() as PatientRecord[];
+    const records = await query<PatientRecord>(recordsQuery, visitIds || []);
 
     if (records.length === 0) {
       return NextResponse.json({
@@ -559,14 +562,16 @@ export async function POST(request: NextRequest) {
 
       if (validation.isValid) {
         // Get diagnoses for this visit
-        const diagnoses = db.prepare(
-          'SELECT * FROM diagnoses WHERE visit_id = ? ORDER BY set_id'
-        ).all(record.visit_id) as DiagnosisRecord[];
+        const diagnoses = await query<DiagnosisRecord>(
+          'SELECT * FROM diagnoses WHERE visit_id = $1 ORDER BY set_id',
+          [record.visit_id]
+        );
 
         // Get insurances for this patient
-        const insurances = db.prepare(
-          'SELECT * FROM insurances WHERE patient_id = ? ORDER BY set_id'
-        ).all(record.patient_id) as InsuranceRecord[];
+        const insurances = await query<InsuranceRecord>(
+          'SELECT * FROM insurances WHERE patient_id = $1 ORDER BY set_id',
+          [record.patient_id]
+        );
 
         // Build HL7 message
         const hl7Result = buildHL7Message(record, diagnoses, insurances);
@@ -635,9 +640,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Save batch record and track individual messages
-    runTransaction(() => {
+    await runTransaction(async () => {
       // Insert batch
-      const batchResult = batchQueries.insert.run({
+      const batchResult = await batchQueries.insert({
         batch_id: batchId,
         status: rejectedCount > 0 && validCount === 0 ? 'failed' : 'completed',
         total_records: records.length,
@@ -646,10 +651,10 @@ export async function POST(request: NextRequest) {
         hl7_file_path: hl7FilePath,
         started_at: now.toISOString(),
       });
-      const batchDbId = Number(batchResult.lastInsertRowid);
+      const batchDbId = batchResult?.id;
 
       // Update batch with completed timestamp
-      batchQueries.update.run({
+      await batchQueries.update({
         id: batchDbId,
         status: rejectedCount > 0 && validCount === 0 ? 'failed' : 'completed',
         total_records: records.length,
@@ -666,7 +671,7 @@ export async function POST(request: NextRequest) {
           ? (directResult.success ? 'accepted' : 'rejected')
           : 'pending'; // Pending if using Mirth (waiting for ACK file)
 
-        const hl7MsgResult = hl7MessageQueries.insert.run({
+        const hl7MsgResult = await hl7MessageQueries.insert({
           batch_id: batchDbId,
           patient_id: msg.record.patient_id,
           visit_id: msg.record.visit_id,
@@ -682,9 +687,9 @@ export async function POST(request: NextRequest) {
 
         // If direct submission failed, create rejection queue entry
         if (directResult && !directResult.success && directResult.errors.length > 0) {
-          const msgDbId = Number(hl7MsgResult.lastInsertRowid);
+          const msgDbId = hl7MsgResult?.id;
           for (const err of directResult.errors) {
-            rejectionQueueQueries.insert.run({
+            await rejectionQueueQueries.insert({
               message_id: msgDbId,
               batch_id: batchDbId,
               patient_id: msg.record.patient_id,
@@ -708,11 +713,9 @@ export async function POST(request: NextRequest) {
 
       // Insert validation errors and create rejection queue entries for failed records
       for (const recordErrors of allErrors) {
-        const hasFatal = recordErrors.errors.some(e => e.severity === 'FATAL');
-
         for (const error of recordErrors.errors) {
           // Store in validation_errors table
-          validationErrorQueries.insert.run({
+          await validationErrorQueries.insert({
             batch_id: batchDbId,
             patient_id: recordErrors.patient_id,
             visit_id: recordErrors.visit_id,
@@ -726,7 +729,7 @@ export async function POST(request: NextRequest) {
 
           // Create rejection queue entry for fatal errors (pre-validation failures)
           if (error.severity === 'FATAL') {
-            rejectionQueueQueries.insert.run({
+            await rejectionQueueQueries.insert({
               message_id: null, // No message created for failed records
               batch_id: batchDbId,
               patient_id: recordErrors.patient_id,
@@ -749,7 +752,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Mark change log entries as processed
-      changeLogQueries.markAllProcessed.run();
+      await changeLogQueries.markAllProcessed();
 
       return { batchDbId };
     });
@@ -789,21 +792,21 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   try {
     // Get pending changes count
-    const pendingChanges = db.prepare(
+    const pendingChanges = await queryOne<{ count: string }>(
       'SELECT COUNT(*) as count FROM change_log WHERE processed = FALSE'
-    ).get() as { count: number };
+    );
 
     // Get last batch
-    const lastBatch = db.prepare(
+    const lastBatch = await queryOne(
       'SELECT * FROM batches ORDER BY created_at DESC LIMIT 1'
-    ).get();
+    );
 
     // Get current submission mode
     const submissionMode = getSubmissionMode();
     const envMode = getEnvironmentMode();
 
     return NextResponse.json({
-      pendingRecords: pendingChanges.count,
+      pendingRecords: parseInt(pendingChanges?.count || '0'),
       lastBatch,
       submissionMode: getSubmissionModeLabel(submissionMode),
       submissionConfig: {

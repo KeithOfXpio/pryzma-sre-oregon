@@ -8,7 +8,7 @@ import { getErrorAnalyzer, ValidationError, isAIEnabled } from '@/lib/ai';
 import { aiAuditLogQueries } from '@/lib/db';
 
 // Helper to log AI requests for compliance audit
-function logAIRequest(params: {
+async function logAIRequest(params: {
   request_type: string;
   request_input: string;
   response_summary: string | null;
@@ -18,11 +18,11 @@ function logAIRequest(params: {
   tokens_output: number | null;
   response_time_ms: number | null;
   ip_address: string | null;
-  success: number;
+  success: boolean;
   error_message: string | null;
 }) {
   try {
-    aiAuditLogQueries.insert.run({
+    await aiAuditLogQueries.insert({
       ...params,
       user_session: null,
       related_patient_id: null,
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
     const analysis = await analyzer.analyzeError(error);
 
     // Log successful request - advisory only, no data changes
-    logAIRequest({
+    await logAIRequest({
       request_type: 'error_analysis',
       request_input: inputSummary.substring(0, 500),
       response_summary: `${analysis.rootCause} - Fix in ${analysis.nextgenInstructions?.screen || 'NextGen'}`.substring(0, 200),
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
       tokens_output: null,
       response_time_ms: Date.now() - startTime,
       ip_address: ip,
-      success: 1,
+      success: true,
       error_message: null,
     });
 
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
     console.error('Error in analyze-error API:', err);
 
     // Log failed request
-    logAIRequest({
+    await logAIRequest({
       request_type: 'error_analysis',
       request_input: 'error',
       response_summary: null,
@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
       tokens_output: null,
       response_time_ms: Date.now() - startTime,
       ip_address: ip,
-      success: 0,
+      success: false,
       error_message: String(err),
     });
 
@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
     const quickFix = await analyzer.getQuickFix(errorCode, fieldValue);
 
     // Log successful request
-    logAIRequest({
+    await logAIRequest({
       request_type: 'quick_fix',
       request_input: `Quick fix for ${errorCode}${fieldValue ? ` (value: ${fieldValue})` : ''}`,
       response_summary: quickFix?.substring(0, 200) + '...' || 'Quick fix generated',
@@ -171,7 +171,7 @@ export async function GET(request: NextRequest) {
       tokens_output: null,
       response_time_ms: Date.now() - startTime,
       ip_address: ip,
-      success: 1,
+      success: true,
       error_message: null,
     });
 
@@ -184,7 +184,7 @@ export async function GET(request: NextRequest) {
     console.error('Error getting quick fix:', err);
 
     // Log failed request
-    logAIRequest({
+    await logAIRequest({
       request_type: 'quick_fix',
       request_input: `Quick fix for ${errorCode}`,
       response_summary: null,
@@ -194,7 +194,7 @@ export async function GET(request: NextRequest) {
       tokens_output: null,
       response_time_ms: Date.now() - startTime,
       ip_address: ip,
-      success: 0,
+      success: false,
       error_message: String(err),
     });
 

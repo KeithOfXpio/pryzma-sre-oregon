@@ -14,15 +14,15 @@ export async function GET(request: NextRequest) {
 
     let entries;
     if (type) {
-      entries = aiAuditLogQueries.getByType.all(type);
+      entries = await aiAuditLogQueries.getByType(type);
     } else if (filter === 'all') {
-      entries = aiAuditLogQueries.getAll.all();
+      entries = await aiAuditLogQueries.getAll();
     } else {
-      entries = aiAuditLogQueries.getRecent.all();
+      entries = await aiAuditLogQueries.getRecent();
     }
 
     // Get stats
-    const stats = aiAuditLogQueries.getStats.all();
+    const stats = await aiAuditLogQueries.getStats();
 
     return NextResponse.json({
       success: true,

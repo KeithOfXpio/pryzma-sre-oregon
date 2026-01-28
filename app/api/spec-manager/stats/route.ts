@@ -1,48 +1,48 @@
 // Spec Manager Stats API
 import { NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 
 export async function GET() {
   try {
     // Get total and active agencies
-    const agencyStats = db.prepare(`
+    const agencyStats = await queryOne<{ total: number; active: number }>(`
       SELECT
         COUNT(*) as total,
-        SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) as active
+        SUM(CASE WHEN active = TRUE THEN 1 ELSE 0 END) as active
       FROM state_agencies
-    `).get() as { total: number; active: number };
+    `);
 
     // Get pending and breaking changes
-    const changeStats = db.prepare(`
+    const changeStats = await queryOne<{ pending: number; breaking: number }>(`
       SELECT
         COUNT(*) as pending,
         SUM(CASE WHEN severity = 'breaking' THEN 1 ELSE 0 END) as breaking
       FROM spec_changes
       WHERE status IN ('detected', 'reviewed')
-    `).get() as { pending: number; breaking: number };
+    `);
 
     // Get documents uploaded this month
-    const docStats = db.prepare(`
+    const docStats = await queryOne<{ count: number }>(`
       SELECT COUNT(*) as count
       FROM spec_documents
-      WHERE created_at >= date('now', 'start of month')
-    `).get() as { count: number };
+      WHERE created_at >= date_trunc('month', CURRENT_DATE)
+    `);
 
     // Get active URL monitors
-    const monitorStats = db.prepare(`
+    const monitorStats = await queryOne<{ count: number }>(`
       SELECT COUNT(*) as count
       FROM url_monitors
-      WHERE enabled = 1
-    `).get() as { count: number };
+      WHERE enabled = TRUE
+    `);
 
     // Get last check time
-    const lastCheck = db.prepare(`
+    const lastCheck = await queryOne<{ last_check: string | null }>(`
       SELECT MAX(last_check) as last_check
       FROM url_monitors
-    `).get() as { last_check: string | null };
+    `);
 
     // Get recent changes
-    const recentChanges = db.prepare(`
+    const recentChanges = await query(`
       SELECT
         sc.id,
         sc.change_type,
@@ -57,17 +57,17 @@ export async function GET() {
       WHERE sc.status IN ('detected', 'reviewed')
       ORDER BY sc.created_at DESC
       LIMIT 10
-    `).all();
+    `);
 
     // Get agencies with stats
-    const agencies = db.prepare(`
+    const agencies = await query(`
       SELECT
         sa.*,
         (SELECT COUNT(*) FROM spec_documents WHERE agency_id = sa.id) as document_count,
         (SELECT COUNT(*) FROM spec_changes WHERE agency_id = sa.id AND status IN ('detected', 'reviewed')) as pending_changes
       FROM state_agencies sa
       ORDER BY sa.state_code, sa.name
-    `).all();
+    `);
 
     return NextResponse.json({
       success: true,

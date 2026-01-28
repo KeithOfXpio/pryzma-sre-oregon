@@ -1,6 +1,6 @@
 // Spec Manager Documents API
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query, queryOne, execute } from '@/lib/db';
 
 // GET /api/spec-manager/documents
 export async function GET(request: NextRequest) {
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status');
     const docType = searchParams.get('type');
 
-    let query = `
+    let sql = `
       SELECT
         sd.*,
         sa.code as agency_code,
@@ -22,25 +22,26 @@ export async function GET(request: NextRequest) {
     `;
 
     const params: unknown[] = [];
+    let paramIndex = 1;
 
     if (agencyId) {
-      query += ' AND sd.agency_id = ?';
+      sql += ` AND sd.agency_id = $${paramIndex++}`;
       params.push(agencyId);
     }
 
     if (status) {
-      query += ' AND sd.status = ?';
+      sql += ` AND sd.status = $${paramIndex++}`;
       params.push(status);
     }
 
     if (docType) {
-      query += ' AND sd.document_type = ?';
+      sql += ` AND sd.document_type = $${paramIndex++}`;
       params.push(docType);
     }
 
-    query += ' ORDER BY sd.created_at DESC';
+    sql += ' ORDER BY sd.created_at DESC';
 
-    const documents = db.prepare(query).all(...params);
+    const documents = await query(sql, params);
 
     return NextResponse.json({
       success: true,
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if agency exists
-    const agency = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(data.agency_id) as { name: string } | undefined;
+    const agency = await queryOne<{ name: string }>('SELECT * FROM state_agencies WHERE id = $1', [data.agency_id]);
     if (!agency) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
@@ -78,12 +79,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = db.prepare(`
+    const result = await execute(`
       INSERT INTO spec_documents (
         agency_id, document_type, title, version, effective_date,
         file_path, file_hash, source_url, status, notes, extracted_text
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING id
+    `, [
       data.agency_id,
       data.document_type,
       data.title,
@@ -95,23 +97,25 @@ export async function POST(request: NextRequest) {
       data.status || 'pending',
       data.notes || null,
       data.extracted_text || null
-    );
+    ]);
+
+    const newId = result.rows[0]?.id;
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       data.agency_id,
       'document_uploaded',
       `Uploaded document: ${data.title}`,
       data.uploaded_by || 'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
-      data: { id: result.lastInsertRowid },
+      data: { id: newId },
       message: 'Document created successfully',
     });
   } catch (error) {

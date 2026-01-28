@@ -13,11 +13,11 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",
     "@hookform/resolvers": "^5.2.2",
-    "better-sqlite3": "^12.6.2",
     "framer-motion": "^12.29.0",
     "lucide-react": "^0.563.0",
     "next": "14.2.35",
     "node-schedule": "^2.1.1",
+    "pg": "^8.17.2",
     "react": "^18",
     "react-dom": "^18",
     "react-hook-form": "^7.71.1",
@@ -25,9 +25,9 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20",
     "@types/node-schedule": "^2.1.8",
+    "@types/pg": "^8.16.0",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "concurrently": "^9.2.1",

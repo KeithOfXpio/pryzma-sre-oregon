@@ -30,9 +30,9 @@ export async function POST(request: NextRequest) {
     const { runId, includeAI = true } = body;
 
     // Get log data
-    const recentErrors = getRecentErrors();
-    const errorSummary = getErrorSummary();
-    const stats = getPipelineStats();
+    const recentErrors = await getRecentErrors();
+    const errorSummary = await getErrorSummary();
+    const stats = await getPipelineStats();
 
     // Basic analysis (always available)
     const basicAnalysis = {
@@ -96,8 +96,8 @@ function groupErrorsByPhase(errors: LogEntry[]): Record<string, number> {
  */
 async function analyzeLogsWithAI(
   errors: LogEntry[],
-  errorSummary: Array<{ error_code: string; phase: string; count: number }>,
-  stats: { total_runs: number; error_count: number; completed_runs: number; avg_duration_ms: number }
+  errorSummary: Array<{ error_code: string; phase: string; count: number; last_occurrence: string }>,
+  stats: { total_runs: number; error_count: number; completed_runs: number; avg_duration_ms: number } | null
 ): Promise<LogAnalysis> {
   const analyzer = getErrorAnalyzer();
 
@@ -120,10 +120,10 @@ ${JSON.stringify(errorContext, null, 2)}
 ${JSON.stringify(errorSummary, null, 2)}
 
 ### Pipeline Statistics
-- Total runs: ${stats.total_runs}
-- Errors: ${stats.error_count}
-- Completed: ${stats.completed_runs}
-- Avg duration: ${stats.avg_duration_ms}ms
+- Total runs: ${stats?.total_runs ?? 0}
+- Errors: ${stats?.error_count ?? 0}
+- Completed: ${stats?.completed_runs ?? 0}
+- Avg duration: ${stats?.avg_duration_ms ?? 0}ms
 
 ### Request
 Analyze these pipeline logs and provide:
@@ -161,7 +161,7 @@ Focus on actionable insights that will help operators fix issues.
       })),
       rootCauses: response.commonMistakes || [],
       recommendations: response.nextgenInstructions?.steps || [],
-      healthScore: calculateHealthScore(stats, errors.length),
+      healthScore: calculateHealthScore(stats ?? { total_runs: 0, error_count: 0, completed_runs: 0 }, errors.length),
     };
   } catch (error) {
     // Return basic analysis if AI fails
@@ -175,7 +175,7 @@ Focus on actionable insights that will help operators fix issues.
       })),
       rootCauses: ['Unable to determine - AI analysis unavailable'],
       recommendations: ['Review error logs manually', 'Check database connectivity', 'Verify data integrity'],
-      healthScore: calculateHealthScore(stats, errors.length),
+      healthScore: calculateHealthScore(stats ?? { total_runs: 0, error_count: 0, completed_runs: 0 }, errors.length),
     };
   }
 }
@@ -187,7 +187,7 @@ function calculateHealthScore(
   stats: { total_runs: number; error_count: number; completed_runs: number },
   recentErrorCount: number
 ): number {
-  if (stats.total_runs === 0) return 100;
+  if (!stats || stats.total_runs === 0) return 100;
 
   const completionRate = stats.completed_runs / stats.total_runs;
   const errorRate = stats.error_count / stats.total_runs;

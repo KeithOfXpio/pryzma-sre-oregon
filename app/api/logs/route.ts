@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 
     // Get pipeline stats
     if (stats) {
-      const pipelineStats = getPipelineStats();
+      const pipelineStats = await getPipelineStats();
       return NextResponse.json({
         success: true,
         stats: pipelineStats,
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     // Get error summary
     if (summary) {
-      const errorSummary = getErrorSummary();
+      const errorSummary = await getErrorSummary();
       return NextResponse.json({
         success: true,
         errorSummary,
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
 
     // Get logs by run ID
     if (runId) {
-      const logs = getLogsByRunId(runId);
+      const logs = await getLogsByRunId(runId);
       return NextResponse.json({
         success: true,
         runId,
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
 
     // Get logs by batch ID
     if (batchId) {
-      const logs = getLogsByBatchId(batchId);
+      const logs = await getLogsByBatchId(batchId);
       return NextResponse.json({
         success: true,
         batchId,
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
 
     // Get recent errors only
     if (errorsOnly) {
-      const errors = getRecentErrors();
+      const errors = await getRecentErrors();
       return NextResponse.json({
         success: true,
         errors,
@@ -83,8 +83,8 @@ export async function GET(request: NextRequest) {
     }
 
     // Get all recent logs
-    const logs = getAllLogs();
-    const pipelineStats = getPipelineStats();
+    const logs = await getAllLogs();
+    const pipelineStats = await getPipelineStats();
 
     return NextResponse.json({
       success: true,
@@ -102,11 +102,11 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * DELETE /api/logs - Cleanup old logs (30+ days)
+ * DELETE /api/logs - Cleanup old logs (90+ days)
  */
 export async function DELETE() {
   try {
-    const deletedCount = cleanupOldLogs();
+    const deletedCount = await cleanupOldLogs();
     return NextResponse.json({
       success: true,
       message: `Cleaned up ${deletedCount} old log entries`,

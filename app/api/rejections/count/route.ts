@@ -4,13 +4,13 @@ import { rejectionStatsQueries } from '@/lib/db';
 
 export async function GET() {
   try {
-    const summary = rejectionStatsQueries.getSummary.get() as {
+    const summary = await rejectionStatsQueries.getSummary() as {
       total: number;
       pending: number;
       in_progress: number;
       fixed: number;
       dismissed: number;
-    };
+    } | null;
 
     return NextResponse.json({
       pending: summary?.pending || 0,

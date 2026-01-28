@@ -36,24 +36,26 @@ export async function GET(request: NextRequest) {
 
     // Return summary stats only
     if (summary) {
-      const summaryData = rejectionStatsQueries.getSummary.get() as {
-        total: number;
-        pending: number;
-        in_progress: number;
-        fixed: number;
-        dismissed: number;
-      };
-      const categoryBreakdown = rejectionStatsQueries.getCategoryBreakdown.all() as {
-        error_category: string;
-        total: number;
-        pending: number;
-      }[];
-      const fieldBreakdown = rejectionStatsQueries.getFieldBreakdown.all() as {
-        error_field: string;
-        error_segment: string;
-        total: number;
-        pending: number;
-      }[];
+      const [summaryData, categoryBreakdown, fieldBreakdown] = await Promise.all([
+        rejectionStatsQueries.getSummary() as Promise<{
+          total: number;
+          pending: number;
+          in_progress: number;
+          fixed: number;
+          dismissed: number;
+        } | null>,
+        rejectionStatsQueries.getCategoryBreakdown() as Promise<{
+          error_category: string;
+          total: number;
+          pending: number;
+        }[]>,
+        rejectionStatsQueries.getFieldBreakdown() as Promise<{
+          error_field: string;
+          error_segment: string;
+          total: number;
+          pending: number;
+        }[]>,
+      ]);
 
       return NextResponse.json({
         success: true,
@@ -68,15 +70,15 @@ export async function GET(request: NextRequest) {
     let rejections: Rejection[] = [];
 
     if (patientId) {
-      rejections = rejectionQueueQueries.getByPatientId.all(patientId) as Rejection[];
+      rejections = await rejectionQueueQueries.getByPatientId(patientId) as Rejection[];
     } else if (batchId) {
-      rejections = rejectionQueueQueries.getByBatchId.all(batchId) as Rejection[];
+      rejections = await rejectionQueueQueries.getByBatchId(batchId) as Rejection[];
     } else if (category) {
-      rejections = rejectionQueueQueries.getByCategory.all(category) as Rejection[];
+      rejections = await rejectionQueueQueries.getByCategory(category) as Rejection[];
     } else if (status) {
-      rejections = rejectionQueueQueries.getByStatus.all(status) as Rejection[];
+      rejections = await rejectionQueueQueries.getByStatus(status) as Rejection[];
     } else {
-      rejections = rejectionQueueQueries.getPending.all() as Rejection[];
+      rejections = await rejectionQueueQueries.getPending() as Rejection[];
     }
 
     // Parse JSON fields
@@ -120,7 +122,7 @@ export async function POST(request: NextRequest) {
       priority = 1; // Medium priority
     }
 
-    const result = rejectionQueueQueries.insert.run({
+    const result = await rejectionQueueQueries.insert({
       message_id: data.message_id || null,
       batch_id: data.batch_id,
       patient_id: data.patient_id || null,
@@ -141,7 +143,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: { id: result.lastInsertRowid },
+      data: { id: result?.id },
       message: 'Rejection created successfully',
     });
   } catch (error) {
@@ -166,7 +168,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Check if rejection exists
-    const existing = rejectionQueueQueries.getById.get(data.id);
+    const existing = await rejectionQueueQueries.getById(data.id);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Rejection not found' },
@@ -184,7 +186,7 @@ export async function PUT(request: NextRequest) {
         );
       }
 
-      rejectionQueueQueries.markFixed.run({
+      await rejectionQueueQueries.markFixed({
         id: data.id,
         fixed_value: data.fixed_value,
         fixed_by: data.fixed_by || 'system',
@@ -200,7 +202,7 @@ export async function PUT(request: NextRequest) {
     }
 
     if (data.action === 'dismiss') {
-      rejectionQueueQueries.markDismissed.run({
+      await rejectionQueueQueries.markDismissed({
         id: data.id,
         dismissed_reason: data.dismissed_reason || 'No reason provided',
         dismissed_by: data.dismissed_by || 'system',
@@ -213,7 +215,7 @@ export async function PUT(request: NextRequest) {
     }
 
     if (data.action === 'assign') {
-      rejectionQueueQueries.assignTo.run({
+      await rejectionQueueQueries.assignTo({
         id: data.id,
         assigned_to: data.assigned_to,
       });
@@ -225,7 +227,7 @@ export async function PUT(request: NextRequest) {
     }
 
     if (data.action === 'note') {
-      rejectionQueueQueries.addNote.run({
+      await rejectionQueueQueries.addNote({
         id: data.id,
         notes: data.notes,
       });
@@ -238,10 +240,7 @@ export async function PUT(request: NextRequest) {
 
     // Generic status update
     if (data.status) {
-      rejectionQueueQueries.updateStatus.run({
-        id: data.id,
-        status: data.status,
-      });
+      await rejectionQueueQueries.updateStatus(data.id, data.status);
 
       return NextResponse.json({
         success: true,

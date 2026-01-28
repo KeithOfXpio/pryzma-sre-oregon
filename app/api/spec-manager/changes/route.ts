@@ -1,6 +1,6 @@
 // Spec Manager Changes API
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query, queryOne, execute } from '@/lib/db';
 
 // GET /api/spec-manager/changes
 export async function GET(request: NextRequest) {
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status');
     const severity = searchParams.get('severity');
 
-    let query = `
+    let sql = `
       SELECT
         sc.*,
         sa.code as agency_code,
@@ -24,30 +24,31 @@ export async function GET(request: NextRequest) {
     `;
 
     const params: unknown[] = [];
+    let paramIndex = 1;
 
     if (agencyId) {
-      query += ' AND sc.agency_id = ?';
+      sql += ` AND sc.agency_id = $${paramIndex++}`;
       params.push(agencyId);
     }
 
     if (status) {
       if (status === 'pending') {
-        query += ' AND sc.status IN (?, ?)';
+        sql += ` AND sc.status IN ($${paramIndex++}, $${paramIndex++})`;
         params.push('detected', 'reviewed');
       } else {
-        query += ' AND sc.status = ?';
+        sql += ` AND sc.status = $${paramIndex++}`;
         params.push(status);
       }
     }
 
     if (severity) {
-      query += ' AND sc.severity = ?';
+      sql += ` AND sc.severity = $${paramIndex++}`;
       params.push(severity);
     }
 
-    query += ' ORDER BY sc.created_at DESC';
+    sql += ' ORDER BY sc.created_at DESC';
 
-    const changes = db.prepare(query).all(...params);
+    const changes = await query(sql, params);
 
     return NextResponse.json({
       success: true,
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if agency exists
-    const agency = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(data.agency_id) as { name: string } | undefined;
+    const agency = await queryOne<{ name: string }>('SELECT * FROM state_agencies WHERE id = $1', [data.agency_id]);
     if (!agency) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
@@ -85,13 +86,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = db.prepare(`
+    const result = await execute(`
       INSERT INTO spec_changes (
         agency_id, document_id, change_type, severity, description,
         old_value, new_value, technical_impact, implementation_notes,
         status, detected_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING id
+    `, [
       data.agency_id,
       data.document_id || null,
       data.change_type,
@@ -103,23 +105,25 @@ export async function POST(request: NextRequest) {
       data.implementation_notes || null,
       data.status || 'detected',
       data.detected_by || 'manual'
-    );
+    ]);
+
+    const newId = result.rows[0]?.id;
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       data.agency_id,
       'change_detected',
       `${data.severity.toUpperCase()} change detected: ${data.description.substring(0, 100)}`,
       data.created_by || 'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
-      data: { id: result.lastInsertRowid },
+      data: { id: newId },
       message: 'Change recorded successfully',
     });
   } catch (error) {
@@ -144,7 +148,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Check if change exists
-    const existing = db.prepare('SELECT * FROM spec_changes WHERE id = ?').get(data.id) as { agency_id: number; description: string; status: string } | undefined;
+    const existing = await queryOne<{ agency_id: number; description: string; status: string }>('SELECT * FROM spec_changes WHERE id = $1', [data.id]);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Change not found' },
@@ -152,17 +156,17 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    db.prepare(`
+    await execute(`
       UPDATE spec_changes SET
-        status = COALESCE(?, status),
-        implementation_notes = COALESCE(?, implementation_notes),
-        reviewed_by = COALESCE(?, reviewed_by),
-        reviewed_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE reviewed_at END,
-        implemented_by = COALESCE(?, implemented_by),
-        implemented_at = CASE WHEN ? = 'implemented' THEN CURRENT_TIMESTAMP ELSE implemented_at END,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
+        status = COALESCE($1, status),
+        implementation_notes = COALESCE($2, implementation_notes),
+        reviewed_by = COALESCE($3, reviewed_by),
+        reviewed_at = CASE WHEN $4 IS NOT NULL THEN NOW() ELSE reviewed_at END,
+        implemented_by = COALESCE($5, implemented_by),
+        implemented_at = CASE WHEN $6 = 'implemented' THEN NOW() ELSE implemented_at END,
+        updated_at = NOW()
+      WHERE id = $7
+    `, [
       data.status,
       data.implementation_notes,
       data.reviewed_by,
@@ -170,20 +174,20 @@ export async function PUT(request: NextRequest) {
       data.implemented_by,
       data.status,
       data.id
-    );
+    ]);
 
     // Log status changes
     if (data.status && data.status !== existing.status) {
-      db.prepare(`
+      await execute(`
         INSERT INTO implementation_history (
           agency_id, action_type, description, performed_by
-        ) VALUES (?, ?, ?, ?)
-      `).run(
+        ) VALUES ($1, $2, $3, $4)
+      `, [
         existing.agency_id,
         `change_${data.status}`,
         `Change status updated to ${data.status}: ${existing.description.substring(0, 100)}`,
         data.updated_by || 'system'
-      );
+      ]);
     }
 
     return NextResponse.json({

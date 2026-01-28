@@ -1,6 +1,6 @@
 // Spec Manager Code Tables API
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query, queryOne, execute } from '@/lib/db';
 
 // GET /api/spec-manager/code-tables
 export async function GET(request: NextRequest) {
@@ -12,12 +12,12 @@ export async function GET(request: NextRequest) {
 
     if (tableId) {
       // Get specific table with its values
-      const table = db.prepare(`
+      const table = await queryOne(`
         SELECT act.*, sa.code as agency_code, sa.name as agency_name
         FROM agency_code_tables act
         JOIN state_agencies sa ON act.agency_id = sa.id
-        WHERE act.id = ?
-      `).get(tableId);
+        WHERE act.id = $1
+      `, [tableId]);
 
       if (!table) {
         return NextResponse.json(
@@ -26,11 +26,11 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      const values = db.prepare(`
+      const values = await query(`
         SELECT * FROM agency_code_values
-        WHERE code_table_id = ?
+        WHERE code_table_id = $1
         ORDER BY sort_order, code
-      `).all(tableId);
+      `, [tableId]);
 
       return NextResponse.json({
         success: true,
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get all tables (optionally filtered by agency)
-    let query = `
+    let sql = `
       SELECT
         act.*,
         sa.code as agency_code,
@@ -52,26 +52,29 @@ export async function GET(request: NextRequest) {
     `;
 
     const params: unknown[] = [];
+    let paramIndex = 1;
 
     if (agencyId) {
-      query += ' AND act.agency_id = ?';
+      sql += ` AND act.agency_id = $${paramIndex++}`;
       params.push(agencyId);
     }
 
-    query += ' ORDER BY sa.state_code, act.table_name';
+    sql += ' ORDER BY sa.state_code, act.table_name';
 
-    const tables = db.prepare(query).all(...params);
+    const tables = await query<{ id: number }>(sql, params);
 
     // Optionally include values for each table
     if (includeValues) {
-      const tablesWithValues = (tables as { id: number }[]).map((table) => {
-        const values = db.prepare(`
-          SELECT * FROM agency_code_values
-          WHERE code_table_id = ?
-          ORDER BY sort_order, code
-        `).all(table.id);
-        return { ...table, values };
-      });
+      const tablesWithValues = await Promise.all(
+        tables.map(async (table) => {
+          const values = await query(`
+            SELECT * FROM agency_code_values
+            WHERE code_table_id = $1
+            ORDER BY sort_order, code
+          `, [table.id]);
+          return { ...table, values };
+        })
+      );
 
       return NextResponse.json({
         success: true,
@@ -108,7 +111,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if agency exists
-    const agency = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(data.agency_id) as { name: string } | undefined;
+    const agency = await queryOne<{ name: string }>('SELECT * FROM state_agencies WHERE id = $1', [data.agency_id]);
     if (!agency) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
@@ -117,12 +120,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Create code table
-    const result = db.prepare(`
+    const result = await execute(`
       INSERT INTO agency_code_tables (
         agency_id, table_name, description, hl7_segment, hl7_field,
         hl7_table_id, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id
+    `, [
       data.agency_id,
       data.table_name,
       data.description || null,
@@ -130,41 +134,40 @@ export async function POST(request: NextRequest) {
       data.hl7_field || null,
       data.hl7_table_id || null,
       data.status || 'active'
-    );
+    ]);
 
-    const tableId = result.lastInsertRowid;
+    const tableId = result.rows[0]?.id;
 
     // Add values if provided
     if (data.values && Array.isArray(data.values)) {
-      const insertValue = db.prepare(`
-        INSERT INTO agency_code_values (
-          code_table_id, code, display, description, sort_order, active
-        ) VALUES (?, ?, ?, ?, ?, ?)
-      `);
-
-      data.values.forEach((value: { code: string; display: string; description?: string; sort_order?: number; active?: boolean }, index: number) => {
-        insertValue.run(
+      for (let index = 0; index < data.values.length; index++) {
+        const value = data.values[index];
+        await execute(`
+          INSERT INTO agency_code_values (
+            code_table_id, code, display, description, sort_order, active
+          ) VALUES ($1, $2, $3, $4, $5, $6)
+        `, [
           tableId,
           value.code,
           value.display,
           value.description || null,
           value.sort_order ?? index,
-          value.active !== false ? 1 : 0
-        );
-      });
+          value.active !== false
+        ]);
+      }
     }
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       data.agency_id,
       'code_table_created',
       `Created code table: ${data.table_name}`,
       data.created_by || 'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -174,7 +177,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     console.error('Error creating code table:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    if (errorMessage.includes('UNIQUE constraint failed')) {
+    if (errorMessage.includes('duplicate key') || errorMessage.includes('unique constraint')) {
       return NextResponse.json(
         { success: false, error: 'A code table with this name already exists for this agency' },
         { status: 409 }
@@ -200,7 +203,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Check if table exists
-    const existing = db.prepare('SELECT * FROM agency_code_tables WHERE id = ?').get(data.id) as { agency_id: number; table_name: string } | undefined;
+    const existing = await queryOne<{ agency_id: number; table_name: string }>('SELECT * FROM agency_code_tables WHERE id = $1', [data.id]);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Code table not found' },
@@ -210,17 +213,17 @@ export async function PUT(request: NextRequest) {
 
     // Update table metadata
     if (data.table_name || data.description !== undefined || data.status) {
-      db.prepare(`
+      await execute(`
         UPDATE agency_code_tables SET
-          table_name = COALESCE(?, table_name),
-          description = COALESCE(?, description),
-          hl7_segment = COALESCE(?, hl7_segment),
-          hl7_field = COALESCE(?, hl7_field),
-          hl7_table_id = COALESCE(?, hl7_table_id),
-          status = COALESCE(?, status),
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(
+          table_name = COALESCE($1, table_name),
+          description = COALESCE($2, description),
+          hl7_segment = COALESCE($3, hl7_segment),
+          hl7_field = COALESCE($4, hl7_field),
+          hl7_table_id = COALESCE($5, hl7_table_id),
+          status = COALESCE($6, status),
+          updated_at = NOW()
+        WHERE id = $7
+      `, [
         data.table_name,
         data.description,
         data.hl7_segment,
@@ -228,44 +231,43 @@ export async function PUT(request: NextRequest) {
         data.hl7_table_id,
         data.status,
         data.id
-      );
+      ]);
     }
 
     // Replace all values if provided
     if (data.values && Array.isArray(data.values)) {
       // Delete existing values
-      db.prepare('DELETE FROM agency_code_values WHERE code_table_id = ?').run(data.id);
+      await execute('DELETE FROM agency_code_values WHERE code_table_id = $1', [data.id]);
 
       // Insert new values
-      const insertValue = db.prepare(`
-        INSERT INTO agency_code_values (
-          code_table_id, code, display, description, sort_order, active
-        ) VALUES (?, ?, ?, ?, ?, ?)
-      `);
-
-      data.values.forEach((value: { code: string; display: string; description?: string; sort_order?: number; active?: boolean }, index: number) => {
-        insertValue.run(
+      for (let index = 0; index < data.values.length; index++) {
+        const value = data.values[index];
+        await execute(`
+          INSERT INTO agency_code_values (
+            code_table_id, code, display, description, sort_order, active
+          ) VALUES ($1, $2, $3, $4, $5, $6)
+        `, [
           data.id,
           value.code,
           value.display,
           value.description || null,
           value.sort_order ?? index,
-          value.active !== false ? 1 : 0
-        );
-      });
+          value.active !== false
+        ]);
+      }
     }
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       existing.agency_id,
       'code_table_updated',
       `Updated code table: ${data.table_name || existing.table_name}`,
       data.updated_by || 'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -294,7 +296,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if table exists
-    const existing = db.prepare('SELECT * FROM agency_code_tables WHERE id = ?').get(tableId) as { agency_id: number; table_name: string } | undefined;
+    const existing = await queryOne<{ agency_id: number; table_name: string }>('SELECT * FROM agency_code_tables WHERE id = $1', [tableId]);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Code table not found' },
@@ -303,22 +305,22 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Delete values first (cascade)
-    db.prepare('DELETE FROM agency_code_values WHERE code_table_id = ?').run(tableId);
+    await execute('DELETE FROM agency_code_values WHERE code_table_id = $1', [tableId]);
 
     // Delete table
-    db.prepare('DELETE FROM agency_code_tables WHERE id = ?').run(tableId);
+    await execute('DELETE FROM agency_code_tables WHERE id = $1', [tableId]);
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       existing.agency_id,
       'code_table_deleted',
       `Deleted code table: ${existing.table_name}`,
       'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,

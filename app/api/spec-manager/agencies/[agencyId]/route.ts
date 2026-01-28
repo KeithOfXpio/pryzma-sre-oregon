@@ -1,6 +1,6 @@
 // Spec Manager Single Agency API
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { query, queryOne, execute } from '@/lib/db';
 
 interface RouteParams {
   params: Promise<{ agencyId: string }>;
@@ -11,16 +11,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { agencyId } = await params;
 
-    const agency = db.prepare(`
+    const agency = await queryOne(`
       SELECT
         sa.*,
         (SELECT COUNT(*) FROM spec_documents WHERE agency_id = sa.id) as document_count,
         (SELECT COUNT(*) FROM spec_changes WHERE agency_id = sa.id AND status IN ('detected', 'reviewed')) as pending_changes,
         (SELECT COUNT(*) FROM agency_code_tables WHERE agency_id = sa.id) as code_table_count,
-        (SELECT COUNT(*) FROM url_monitors WHERE agency_id = sa.id AND enabled = 1) as active_monitors
+        (SELECT COUNT(*) FROM url_monitors WHERE agency_id = sa.id AND enabled = TRUE) as active_monitors
       FROM state_agencies sa
-      WHERE sa.id = ?
-    `).get(agencyId);
+      WHERE sa.id = $1
+    `, [agencyId]);
 
     if (!agency) {
       return NextResponse.json(
@@ -30,40 +30,40 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     // Get contacts
-    const contacts = db.prepare(`
+    const contacts = await query(`
       SELECT * FROM state_agency_contacts
-      WHERE agency_id = ?
+      WHERE agency_id = $1
       ORDER BY contact_type, name
-    `).all(agencyId);
+    `, [agencyId]);
 
     // Get recent documents
-    const documents = db.prepare(`
+    const documents = await query(`
       SELECT * FROM spec_documents
-      WHERE agency_id = ?
+      WHERE agency_id = $1
       ORDER BY created_at DESC
       LIMIT 10
-    `).all(agencyId);
+    `, [agencyId]);
 
     // Get code tables
-    const codeTables = db.prepare(`
+    const codeTables = await query(`
       SELECT * FROM agency_code_tables
-      WHERE agency_id = ?
+      WHERE agency_id = $1
       ORDER BY table_name
-    `).all(agencyId);
+    `, [agencyId]);
 
     // Get pending changes
-    const changes = db.prepare(`
+    const changes = await query(`
       SELECT * FROM spec_changes
-      WHERE agency_id = ? AND status IN ('detected', 'reviewed')
+      WHERE agency_id = $1 AND status IN ('detected', 'reviewed')
       ORDER BY created_at DESC
-    `).all(agencyId);
+    `, [agencyId]);
 
     // Get URL monitors
-    const monitors = db.prepare(`
+    const monitors = await query(`
       SELECT * FROM url_monitors
-      WHERE agency_id = ?
+      WHERE agency_id = $1
       ORDER BY created_at DESC
-    `).all(agencyId);
+    `, [agencyId]);
 
     return NextResponse.json({
       success: true,
@@ -92,7 +92,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const data = await request.json();
 
     // Check if agency exists
-    const existing = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(agencyId) as { name: string } | undefined;
+    const existing = await queryOne<{ name: string }>('SELECT * FROM state_agencies WHERE id = $1', [agencyId]);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
@@ -100,25 +100,25 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    db.prepare(`
+    await execute(`
       UPDATE state_agencies SET
-        code = COALESCE(?, code),
-        name = COALESCE(?, name),
-        full_name = COALESCE(?, full_name),
-        state_code = COALESCE(?, state_code),
-        agency_type = COALESCE(?, agency_type),
-        website_url = ?,
-        spec_url = ?,
-        sftp_endpoint = ?,
-        sftp_port = COALESCE(?, sftp_port),
-        hl7_version = COALESCE(?, hl7_version),
-        message_types = COALESCE(?, message_types),
-        timezone = COALESCE(?, timezone),
-        check_frequency_hours = COALESCE(?, check_frequency_hours),
-        active = COALESCE(?, active),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
+        code = COALESCE($1, code),
+        name = COALESCE($2, name),
+        full_name = COALESCE($3, full_name),
+        state_code = COALESCE($4, state_code),
+        agency_type = COALESCE($5, agency_type),
+        website_url = $6,
+        spec_url = $7,
+        sftp_endpoint = $8,
+        sftp_port = COALESCE($9, sftp_port),
+        hl7_version = COALESCE($10, hl7_version),
+        message_types = COALESCE($11, message_types),
+        timezone = COALESCE($12, timezone),
+        check_frequency_hours = COALESCE($13, check_frequency_hours),
+        active = COALESCE($14, active),
+        updated_at = NOW()
+      WHERE id = $15
+    `, [
       data.code,
       data.name,
       data.full_name,
@@ -132,21 +132,21 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       data.message_types ? JSON.stringify(data.message_types) : null,
       data.timezone,
       data.check_frequency_hours,
-      data.active !== undefined ? (data.active ? 1 : 0) : null,
+      data.active !== undefined ? data.active : null,
       agencyId
-    );
+    ]);
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       agencyId,
       'agency_updated',
       `Updated agency: ${data.name || existing.name}`,
       data.updated_by || 'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -167,7 +167,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const { agencyId } = await params;
 
     // Check if agency exists
-    const existing = db.prepare('SELECT * FROM state_agencies WHERE id = ?').get(agencyId) as { name: string } | undefined;
+    const existing = await queryOne<{ name: string }>('SELECT * FROM state_agencies WHERE id = $1', [agencyId]);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Agency not found' },
@@ -176,21 +176,21 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     }
 
     // Soft delete - just mark as inactive
-    db.prepare(`
-      UPDATE state_agencies SET active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-    `).run(agencyId);
+    await execute(`
+      UPDATE state_agencies SET active = FALSE, updated_at = NOW() WHERE id = $1
+    `, [agencyId]);
 
     // Log to implementation history
-    db.prepare(`
+    await execute(`
       INSERT INTO implementation_history (
         agency_id, action_type, description, performed_by
-      ) VALUES (?, ?, ?, ?)
-    `).run(
+      ) VALUES ($1, $2, $3, $4)
+    `, [
       agencyId,
       'agency_deactivated',
       `Deactivated agency: ${existing.name}`,
       'system'
-    );
+    ]);
 
     return NextResponse.json({
       success: true,

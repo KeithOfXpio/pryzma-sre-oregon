@@ -22,7 +22,7 @@ export async function GET(
     }
 
     // Get patient
-    const patient = patientQueries.getById.get(patientId);
+    const patient = await patientQueries.getById(patientId);
 
     if (!patient) {
       return NextResponse.json(
@@ -32,12 +32,12 @@ export async function GET(
     }
 
     // Get visits
-    const visits = visitQueries.getByPatientId.all(patientId);
+    const visits = await visitQueries.getByPatientId(patientId);
 
     // Get rejections for this patient
     let rejections: unknown[] = [];
     try {
-      rejections = rejectionQueueQueries.getByPatientId.all(patientId) as unknown[];
+      rejections = await rejectionQueueQueries.getByPatientId(patientId) as unknown[];
     } catch {
       // Rejections table may not have data yet
       console.log('No rejections found for patient:', patientId);

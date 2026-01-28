@@ -1,6 +1,8 @@
 // Pryzma SRE POC Demo - Admissions API
 import { NextRequest, NextResponse } from 'next/server';
-import db, {
+import {
+  query,
+  queryOne,
   patientQueries,
   visitQueries,
   zaaQueries,
@@ -33,38 +35,23 @@ export async function GET(request: NextRequest) {
 
     // If id is provided, return single patient with all details
     if (patientId) {
-      const patient = db.prepare(`SELECT * FROM patients WHERE id = ?`).get(patientId);
+      const patient = await patientQueries.getById(parseInt(patientId));
       if (!patient) {
         return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
       }
 
       // Get latest visit for this patient
-      const visit = db.prepare(`
-        SELECT * FROM patient_visits
-        WHERE patient_id = ?
-        ORDER BY created_at DESC
-        LIMIT 1
-      `).get(patientId);
+      const visits = await visitQueries.getByPatientId(parseInt(patientId));
+      const visit = visits[0] || null;
 
       // Get ZAA segment
-      const zaa = visit ? db.prepare(`
-        SELECT * FROM zaa_segments
-        WHERE patient_id = ? AND visit_id = ?
-      `).get(patientId, (visit as { id: number }).id) : null;
+      const zaa = visit ? await zaaQueries.getByVisitId((visit as { id: number }).id) : null;
 
       // Get diagnoses
-      const diagnoses = visit ? db.prepare(`
-        SELECT * FROM diagnoses
-        WHERE patient_id = ? AND visit_id = ?
-        ORDER BY set_id
-      `).all(patientId, (visit as { id: number }).id) : [];
+      const diagnoses = visit ? await diagnosisQueries.getByVisitId((visit as { id: number }).id) : [];
 
       // Get insurances
-      const insurances = db.prepare(`
-        SELECT * FROM insurances
-        WHERE patient_id = ?
-        ORDER BY set_id
-      `).all(patientId);
+      const insurances = await insuranceQueries.getByPatientId(parseInt(patientId));
 
       return NextResponse.json({
         patient,
@@ -80,7 +67,7 @@ export async function GET(request: NextRequest) {
     const offset = parseInt(searchParams.get('offset') || '0');
 
     // Get patients with their latest visit message type
-    const patients = db.prepare(`
+    const patients = await query(`
       SELECT
         p.id,
         p.consumer_id,
@@ -95,11 +82,11 @@ export async function GET(request: NextRequest) {
         ) as message_type
       FROM patients p
       ORDER BY p.last_name, p.first_name
-      LIMIT ? OFFSET ?
-    `).all(limit, offset);
+      LIMIT $1 OFFSET $2
+    `, [limit, offset]);
 
     // Also get admissions with full visit data
-    const admissions = db.prepare(`
+    const admissions = await query(`
       SELECT
         v.id as visit_id,
         v.visit_number,
@@ -122,15 +109,16 @@ export async function GET(request: NextRequest) {
       FROM patient_visits v
       JOIN patients p ON v.patient_id = p.id
       ORDER BY v.created_at DESC
-      LIMIT ? OFFSET ?
-    `).all(limit, offset);
+      LIMIT $1 OFFSET $2
+    `, [limit, offset]);
 
-    const total = db.prepare(`SELECT COUNT(*) as count FROM patients`).get() as { count: number };
+    const totalResult = await queryOne<{ count: string }>('SELECT COUNT(*) as count FROM patients');
+    const total = parseInt(totalResult?.count || '0');
 
     return NextResponse.json({
       patients,
       admissions,
-      total: total.count,
+      total,
       limit,
       offset,
     });
@@ -148,13 +136,13 @@ export async function POST(request: NextRequest) {
   try {
     const data = await request.json();
 
-    const result = runTransaction(() => {
+    const result = await runTransaction(async () => {
       // 1. Insert or update patient
       let patientId: number;
-      const existingPatient = patientQueries.getByConsumerId.get(data.consumer_id) as { id: number } | undefined;
+      const existingPatient = await patientQueries.getByConsumerId(data.consumer_id) as { id: number } | null;
 
       if (existingPatient) {
-        patientQueries.update.run({
+        await patientQueries.update({
           id: existingPatient.id,
           consumer_id: data.consumer_id,
           first_name: data.first_name,
@@ -176,7 +164,7 @@ export async function POST(request: NextRequest) {
         });
         patientId = existingPatient.id;
       } else {
-        const insertResult = patientQueries.insert.run({
+        const insertResult = await patientQueries.insert({
           consumer_id: data.consumer_id,
           first_name: data.first_name,
           last_name: data.last_name,
@@ -195,11 +183,11 @@ export async function POST(request: NextRequest) {
           phone: data.phone || null,
           email: data.email || null,
         });
-        patientId = Number(insertResult.lastInsertRowid);
+        patientId = insertResult?.id;
       }
 
       // 2. Insert visit
-      const visitResult = visitQueries.insert.run({
+      const visitResult = await visitQueries.insert({
         patient_id: patientId,
         visit_number: data.visit_number,
         patient_class: data.patient_class || 'O',
@@ -209,10 +197,10 @@ export async function POST(request: NextRequest) {
         discharge_status: data.discharge_status || null,
         message_type: data.message_type || 'A01',
       });
-      const visitId = Number(visitResult.lastInsertRowid);
+      const visitId = visitResult?.id;
 
       // 3. Insert ZAA segment
-      zaaQueries.insert.run({
+      await zaaQueries.insert({
         patient_id: patientId,
         visit_id: visitId,
         type_of_residence: data.type_of_residence || null,
@@ -242,9 +230,10 @@ export async function POST(request: NextRequest) {
 
       // 4. Insert diagnoses
       if (data.diagnoses && Array.isArray(data.diagnoses)) {
-        data.diagnoses.forEach((dx: DiagnosisFormData, index: number) => {
+        for (let index = 0; index < data.diagnoses.length; index++) {
+          const dx = data.diagnoses[index] as DiagnosisFormData;
           if (dx.diagnosis_code) {
-            diagnosisQueries.insert.run({
+            await diagnosisQueries.insert({
               patient_id: patientId,
               visit_id: visitId,
               set_id: index + 1,
@@ -255,17 +244,18 @@ export async function POST(request: NextRequest) {
               diagnosis_type: dx.diagnosis_type || 'A',
             });
           }
-        });
+        }
       }
 
       // 5. Insert insurances
       if (data.insurances && Array.isArray(data.insurances)) {
         // First delete existing insurances for this patient
-        insuranceQueries.deleteByPatientId.run(patientId);
+        await insuranceQueries.deleteByPatientId(patientId);
 
-        data.insurances.forEach((ins: InsuranceFormData, index: number) => {
+        for (let index = 0; index < data.insurances.length; index++) {
+          const ins = data.insurances[index] as InsuranceFormData;
           if (ins.plan_id || ins.company_id) {
-            insuranceQueries.insert.run({
+            await insuranceQueries.insert({
               patient_id: patientId,
               set_id: index + 1,
               plan_id: ins.plan_id || '',
@@ -274,7 +264,7 @@ export async function POST(request: NextRequest) {
               medicaid_number: ins.medicaid_number || null,
             });
           }
-        });
+        }
       }
 
       return { patientId, visitId };
