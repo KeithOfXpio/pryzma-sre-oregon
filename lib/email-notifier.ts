@@ -1,10 +1,9 @@
 // Pryzma SRE - Email Notifier
-// Sends preflight fix file notifications to clinicians and supervisors
+// Sends preflight summary notifications to clinicians and supervisors
+// NOTE: Emails contain NO PHI - only summary counts and secure dashboard links
+// Fix files with patient data are accessed via authenticated dashboard only
 
 import nodemailer from 'nodemailer';
-import type Mail from 'nodemailer/lib/mailer';
-import fs from 'fs';
-import path from 'path';
 
 // Configuration from environment
 const SMTP_CONFIG = {
@@ -99,24 +98,14 @@ export async function sendPreflightEmail(data: PreflightEmailData): Promise<Emai
     const htmlContent = buildEmailHtml(data, hoursRemaining);
     const textContent = buildEmailText(data, hoursRemaining);
 
-    // Build attachments
-    const attachments: Mail.Attachment[] = [];
-    if (data.fixFilePath && fs.existsSync(data.fixFilePath)) {
-      attachments.push({
-        filename: path.basename(data.fixFilePath),
-        path: data.fixFilePath,
-        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-    }
-
-    // Send email
+    // NOTE: No attachments - fix files contain PHI and must be accessed via secure dashboard
+    // Send email with summary only (no PHI)
     const info = await transporter.sendMail({
       from: EMAIL_FROM,
       to: recipients.join(', '),
       subject,
       text: textContent,
       html: htmlContent,
-      attachments,
     });
 
     // Log preview URL if using ethereal
@@ -207,14 +196,15 @@ function buildEmailHtml(data: PreflightEmailData, hoursRemaining: number): strin
     ${data.fatalErrors > 0 ? `
     <h2>How to Fix Errors</h2>
     <ol>
-      <li>Open the attached Excel file (or download from the dashboard)</li>
+      <li>Log in to the Pryzma dashboard using the link below</li>
+      <li>Download the fix file from the Pre-flight page</li>
       <li>Review each error in the "Validation Errors" tab</li>
       <li>Enter corrected values in the green "Corrected Value" column</li>
-      <li>Use the dropdown menus when available</li>
-      <li>Upload the corrected file via NextGen, SFTP, or the dashboard</li>
+      <li>Upload the corrected file via the dashboard</li>
     </ol>
 
     <p><strong>Note:</strong> Records with unfixed fatal errors will NOT be submitted today and will be held until the next business day.</p>
+    <p style="font-size: 12px; color: #666;"><em>For security, fix files containing patient information are only available through the authenticated dashboard.</em></p>
     ` : `
     <p class="success">✅ All records passed validation and are ready for the 3pm DBHDS submission.</p>
     `}
@@ -260,12 +250,15 @@ function buildEmailText(data: PreflightEmailData, hoursRemaining: number): strin
       `DEADLINE: ${hoursRemaining} hours remaining (${new Date(data.scheduledSubmission).toLocaleString()})`,
       '',
       'How to Fix:',
-      '1. Open the attached Excel file',
-      '2. Review errors in the "Validation Errors" tab',
-      '3. Enter corrections in the "Corrected Value" column',
-      '4. Upload via NextGen, SFTP, or dashboard',
+      '1. Log in to the Pryzma dashboard using the link below',
+      '2. Download the fix file from the Pre-flight page',
+      '3. Review errors in the "Validation Errors" tab',
+      '4. Enter corrections in the "Corrected Value" column',
+      '5. Upload the corrected file via the dashboard',
       '',
       'Records with unfixed fatal errors will be held until the next day.',
+      '',
+      '(Fix files with patient info are only available via authenticated dashboard)',
     );
   } else {
     lines.push('All records passed validation and are ready for submission.');
