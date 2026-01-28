@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Users,
   FileText,
@@ -388,6 +389,30 @@ export default function Dashboard() {
       }`}>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
           <div>
+            {/* Logo - NextGen for Admin, CSB for User */}
+            <div className="mb-4">
+              {isAdmin ? (
+                <div className="bg-white rounded-lg px-4 py-2 inline-block">
+                  <Image
+                    src="/NG_Logo_Final_RGB.svg"
+                    alt="NextGen Healthcare"
+                    width={180}
+                    height={40}
+                    className="h-10 w-auto"
+                  />
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg px-3 py-2 inline-block">
+                  <Image
+                    src="/CSB-logo.png"
+                    alt="Fairfax-Falls Church CSB"
+                    width={200}
+                    height={60}
+                    className="h-14 w-auto"
+                  />
+                </div>
+              )}
+            </div>
             {!isAdmin && (
               <div className="flex items-center gap-2 mb-3">
                 <Building2 className="w-6 h-6" />
