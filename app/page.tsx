@@ -15,7 +15,9 @@ import {
   HelpCircle,
   X,
   Bot,
+  Building2,
 } from 'lucide-react';
+import { useRole } from '@/lib/role-context';
 
 // AI Explainer content - instant explanations for demo
 const EXPLAINERS: Record<string, { title: string; explanation: string; details?: string[] }> = {
@@ -250,6 +252,8 @@ export default function Dashboard() {
   const [activeExplainer, setActiveExplainer] = useState<string | null>(null);
   const [explainerMode, setExplainerMode] = useState(false);
 
+  const { isAdmin, currentAgency } = useRole();
+
   // Show explainer for a term (only if explainer mode is on)
   function showExplainer(term: string, e?: React.MouseEvent) {
     if (!explainerMode) return;
@@ -326,23 +330,37 @@ export default function Dashboard() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Hero Section */}
-      <div className="bg-gradient-to-r from-blue-600 to-blue-800 rounded-xl shadow-lg p-8 mb-8 text-white">
+      <div className={`rounded-xl shadow-lg p-8 mb-8 text-white ${
+        isAdmin
+          ? 'bg-gradient-to-r from-blue-600 to-blue-800'
+          : 'bg-gradient-to-r from-green-600 to-green-800'
+      }`}>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
           <div>
+            {!isAdmin && (
+              <div className="flex items-center gap-2 mb-3">
+                <Building2 className="w-6 h-6" />
+                <span className="bg-white/20 px-4 py-1.5 rounded-full text-sm font-bold border border-white/30">
+                  {currentAgency.code} {currentAgency.name}
+                </span>
+              </div>
+            )}
             <h1 className="text-3xl font-bold mb-2">
-              Pryzma State Reporting Engine
+              {isAdmin ? 'Pryzma State Reporting Engine' : 'Your Agency Dashboard'}
             </h1>
-            <p className="text-blue-100 text-lg mb-4">
-              Virginia DBHDS ADT Submission - Fairfax-Falls Church CSB (23A)
+            <p className={`text-lg mb-4 ${isAdmin ? 'text-blue-100' : 'text-green-100'}`}>
+              {isAdmin
+                ? 'Virginia DBHDS ADT Submission - Fairfax-Falls Church CSB (23A)'
+                : 'Virginia DBHDS State Reporting - Daily Operations'}
             </p>
             <div className="flex flex-wrap gap-2">
-              <span className="bg-blue-900/50 px-3 py-1 rounded-full text-sm">
+              <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
                 HL7 v2.8
               </span>
-              <span className="bg-blue-900/50 px-3 py-1 rounded-full text-sm">
+              <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
                 ADT: A01, A03, A05, A08
               </span>
-              <span className="bg-blue-900/50 px-3 py-1 rounded-full text-sm">
+              <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
                 70+ Validation Rules
               </span>
             </div>
@@ -353,22 +371,37 @@ export default function Dashboard() {
               className={`flex items-center gap-2 px-6 py-3 rounded-lg font-semibold transition-colors ${
                 explainerMode
                   ? 'bg-yellow-400 text-yellow-900 hover:bg-yellow-300'
-                  : 'bg-blue-900/50 text-white hover:bg-blue-900/70'
+                  : isAdmin
+                    ? 'bg-blue-900/50 text-white hover:bg-blue-900/70'
+                    : 'bg-green-900/50 text-white hover:bg-green-900/70'
               }`}
             >
               <Bot className="w-5 h-5" />
               {explainerMode ? 'AI Guide: ON' : 'AI Guide: OFF'}
             </button>
+            {!isAdmin && stats?.recentErrors && stats.recentErrors > 0 ? (
+              <Link
+                href="/rejections"
+                className="flex items-center gap-2 bg-red-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-600 transition-colors animate-pulse"
+              >
+                <AlertTriangle className="w-5 h-5" />
+                {stats.recentErrors} Rejections Need Fixes
+              </Link>
+            ) : null}
             <Link
               href="/admission"
-              className="flex items-center gap-2 bg-white text-blue-700 px-6 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-colors"
+              className={`flex items-center gap-2 bg-white px-6 py-3 rounded-lg font-semibold transition-colors ${
+                isAdmin ? 'text-blue-700 hover:bg-blue-50' : 'text-green-700 hover:bg-green-50'
+              }`}
             >
               <FileText className="w-5 h-5" />
               New CSB Admission
             </Link>
             <Link
               href="/pipeline"
-              className="flex items-center gap-2 bg-blue-900/50 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-900/70 transition-colors"
+              className={`flex items-center gap-2 text-white px-6 py-3 rounded-lg font-semibold transition-colors ${
+                isAdmin ? 'bg-blue-900/50 hover:bg-blue-900/70' : 'bg-green-900/50 hover:bg-green-900/70'
+              }`}
             >
               <PlayCircle className="w-5 h-5" />
               Run Pipeline
@@ -452,12 +485,49 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* User Mode: Prominent Rejections Alert */}
+      {!isAdmin && stats?.recentErrors && stats.recentErrors > 0 && (
+        <div className="bg-red-50 border-2 border-red-200 rounded-xl shadow-lg p-6 mb-8">
+          <div className="flex items-start gap-4">
+            <div className="bg-red-500 p-3 rounded-lg">
+              <AlertTriangle className="w-8 h-8 text-white" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-xl font-bold text-red-800 mb-1">
+                Rejections Needing Your Attention
+              </h2>
+              <p className="text-red-700 mb-4">
+                You have <span className="font-bold">{stats.recentErrors} records</span> that were rejected by DBHDS and need corrections in NextGen.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/rejections"
+                  className="flex items-center gap-2 bg-red-600 text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-red-700 transition-colors"
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  View Rejections
+                </Link>
+                <Link
+                  href="/ai-monitor"
+                  className="flex items-center gap-2 bg-purple-600 text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-purple-700 transition-colors"
+                >
+                  <Bot className="w-4 h-4" />
+                  Get AI Fix Instructions
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Recent Batches and Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Recent Batches */}
         <div className="bg-white rounded-xl shadow-lg p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold text-black">Recent Batches</h2>
+            <h2 className="text-xl font-bold text-black">
+              {isAdmin ? 'Recent Batches' : 'Your Recent Batches'}
+            </h2>
             <Link
               href="/batches"
               className="text-blue-600 hover:text-blue-800 text-sm font-medium"
@@ -506,7 +576,9 @@ export default function Dashboard() {
 
         {/* Quick Actions */}
         <div className="bg-white rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-bold text-black mb-4">Quick Actions</h2>
+          <h2 className="text-xl font-bold text-black mb-4">
+            {isAdmin ? 'Quick Actions' : 'Your Daily Tasks'}
+          </h2>
           <div className="space-y-3">
             <Link
               href="/admission"
@@ -613,10 +685,15 @@ export default function Dashboard() {
       </div>
 
       {/* DBHDS Requirements Summary */}
-      <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
+      <div className={`mt-8 rounded-xl shadow-lg p-6 ${
+        !isAdmin ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'
+      }`}>
         <h2 className="text-xl font-bold text-black mb-4 flex items-center gap-2">
-          DBHDS Reporting Requirements
+          {isAdmin ? 'DBHDS Reporting Requirements' : 'Understanding State Reporting'}
           {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any item for details)</span>}
+          {!isAdmin && !explainerMode && (
+            <span className="text-xs bg-blue-600 text-white px-2 py-1 rounded-full font-normal">Training Reference</span>
+          )}
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
