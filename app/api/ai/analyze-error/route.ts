@@ -4,14 +4,45 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getErrorAnalyzer, ValidationError } from '@/lib/ai';
+import { getErrorAnalyzer, ValidationError, isAIEnabled } from '@/lib/ai';
+import { aiAuditLogQueries } from '@/lib/db';
+
+// Helper to log AI requests for compliance audit
+function logAIRequest(params: {
+  request_type: string;
+  request_input: string;
+  response_summary: string | null;
+  action_taken: string;
+  model_used: string | null;
+  tokens_input: number | null;
+  tokens_output: number | null;
+  response_time_ms: number | null;
+  ip_address: string | null;
+  success: number;
+  error_message: string | null;
+}) {
+  try {
+    aiAuditLogQueries.insert.run({
+      ...params,
+      user_session: null,
+      related_patient_id: null,
+      related_batch_id: null,
+    });
+  } catch (err) {
+    console.error('Failed to log AI request:', err);
+  }
+}
 
 export async function POST(request: NextRequest) {
+  const startTime = Date.now();
+  const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+
   try {
     const body = await request.json();
 
     // Support either errorId (fetch from DB) or direct error object
     let error: ValidationError;
+    let inputSummary = '';
 
     if (body.error) {
       // Direct error object provided
@@ -27,6 +58,7 @@ export async function POST(request: NextRequest) {
         consumerId: body.error.consumerId || body.error.consumer_id,
         messageType: body.error.messageType || body.error.message_type,
       };
+      inputSummary = `Error: ${error.ruleId} - ${error.field}: ${error.errorMessage}`;
     } else if (body.ruleId || body.rule_id) {
       // Error details provided directly in body
       error = {
@@ -40,6 +72,19 @@ export async function POST(request: NextRequest) {
         consumerId: body.consumerId,
         messageType: body.messageType,
       };
+      inputSummary = `Error: ${error.ruleId} - ${error.field}: ${error.errorMessage}`;
+    } else if (body.errorCode || body.description) {
+      // Support AI monitor format (errorCode, description, affectedPatients)
+      error = {
+        ruleId: body.errorCode || 'UNKNOWN',
+        segment: 'PID',
+        field: body.errorCode?.split('-')[0] || 'unknown',
+        currentValue: '',
+        errorMessage: body.description || 'Validation error',
+        severity: 'FATAL',
+        patientName: body.affectedPatients?.[0] || undefined,
+      };
+      inputSummary = `Error: ${error.ruleId} - ${body.description} (${body.affectedPatients?.length || 0} patients)`;
     } else {
       return NextResponse.json(
         { error: 'Must provide either an error object or error details' },
@@ -50,6 +95,21 @@ export async function POST(request: NextRequest) {
     const analyzer = getErrorAnalyzer();
     const analysis = await analyzer.analyzeError(error);
 
+    // Log successful request - advisory only, no data changes
+    logAIRequest({
+      request_type: 'error_analysis',
+      request_input: inputSummary.substring(0, 500),
+      response_summary: analysis.nextgenFixInstructions?.substring(0, 200) + '...' || 'Fix instructions generated',
+      action_taken: 'none',  // Advisory only - no data changes
+      model_used: 'claude-sonnet-4-20250514',
+      tokens_input: analysis.tokensUsed || null,
+      tokens_output: null,
+      response_time_ms: Date.now() - startTime,
+      ip_address: ip,
+      success: 1,
+      error_message: null,
+    });
+
     return NextResponse.json({
       success: true,
       analysis,
@@ -58,6 +118,22 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     console.error('Error in analyze-error API:', err);
+
+    // Log failed request
+    logAIRequest({
+      request_type: 'error_analysis',
+      request_input: 'error',
+      response_summary: null,
+      action_taken: 'none',
+      model_used: null,
+      tokens_input: null,
+      tokens_output: null,
+      response_time_ms: Date.now() - startTime,
+      ip_address: ip,
+      success: 0,
+      error_message: String(err),
+    });
+
     return NextResponse.json(
       { error: 'Failed to analyze error', details: String(err) },
       { status: 500 }
@@ -67,6 +143,8 @@ export async function POST(request: NextRequest) {
 
 // GET method for quick fix suggestions
 export async function GET(request: NextRequest) {
+  const startTime = Date.now();
+  const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
   const searchParams = request.nextUrl.searchParams;
   const errorCode = searchParams.get('errorCode') || searchParams.get('ruleId');
   const fieldValue = searchParams.get('value') || '';
@@ -82,6 +160,21 @@ export async function GET(request: NextRequest) {
     const analyzer = getErrorAnalyzer();
     const quickFix = await analyzer.getQuickFix(errorCode, fieldValue);
 
+    // Log successful request
+    logAIRequest({
+      request_type: 'quick_fix',
+      request_input: `Quick fix for ${errorCode}${fieldValue ? ` (value: ${fieldValue})` : ''}`,
+      response_summary: quickFix?.substring(0, 200) + '...' || 'Quick fix generated',
+      action_taken: 'none',
+      model_used: 'claude-sonnet-4-20250514',
+      tokens_input: null,
+      tokens_output: null,
+      response_time_ms: Date.now() - startTime,
+      ip_address: ip,
+      success: 1,
+      error_message: null,
+    });
+
     return NextResponse.json({
       success: true,
       errorCode,
@@ -89,6 +182,22 @@ export async function GET(request: NextRequest) {
     });
   } catch (err) {
     console.error('Error getting quick fix:', err);
+
+    // Log failed request
+    logAIRequest({
+      request_type: 'quick_fix',
+      request_input: `Quick fix for ${errorCode}`,
+      response_summary: null,
+      action_taken: 'none',
+      model_used: null,
+      tokens_input: null,
+      tokens_output: null,
+      response_time_ms: Date.now() - startTime,
+      ip_address: ip,
+      success: 0,
+      error_message: String(err),
+    });
+
     return NextResponse.json(
       { error: 'Failed to get quick fix' },
       { status: 500 }
