@@ -1,0 +1,55 @@
+{
+  "errors": [
+    {
+      "id": 1,
+      "context": "/scheduler - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 2,
+      "context": "/scheduler - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 3,
+      "context": "/pipeline - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 4,
+      "context": "/pipeline - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 5,
+      "context": "/batches - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 6,
+      "context": "/batches - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 7,
+      "context": "/rejections - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 8,
+      "context": "/rejections - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 9,
+      "context": "/rejections - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "id": 10,
+      "context": "/rejections - Console",
+      "error": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    }
+  ],
+  "total": 10
+}

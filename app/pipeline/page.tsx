@@ -1869,7 +1869,7 @@ export default function PipelinePage() {
                   className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2"
                 >
                   <Play className="w-4 h-4" />
-                  Process {scanResults.recordsDetected} Records
+                  Process {scanResults?.recordsDetected} Records
                 </button>
               )}
             </div>
