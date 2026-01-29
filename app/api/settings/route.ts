@@ -9,8 +9,65 @@ import {
   setEnvironmentMode,
   getEnvironmentModeLabel,
   getEnvironmentModeColor,
+  getEnvironmentModeDescription,
   EnvironmentMode,
 } from '@/lib/dbhds-client';
+
+// In-memory schedule storage (in production, would be in database)
+interface ScheduleConfig {
+  preflightEnabled: boolean;
+  preflightTime: string; // HH:MM format
+  productionEnabled: boolean;
+  productionTime: string; // HH:MM format
+  lastPreflightRun: string | null;
+  lastProductionRun: string | null;
+  nextPreflightRun: string | null;
+  nextProductionRun: string | null;
+}
+
+let scheduleConfig: ScheduleConfig = {
+  preflightEnabled: true,
+  preflightTime: '11:00',
+  productionEnabled: true,
+  productionTime: '15:00',
+  lastPreflightRun: null,
+  lastProductionRun: null,
+  nextPreflightRun: null,
+  nextProductionRun: null,
+};
+
+// Calculate next run time
+function calculateNextRun(timeStr: string): string {
+  const [hours, minutes] = timeStr.split(':').map(Number);
+  const now = new Date();
+  const next = new Date();
+  next.setHours(hours, minutes, 0, 0);
+
+  // If time has passed today, schedule for tomorrow
+  if (next <= now) {
+    next.setDate(next.getDate() + 1);
+  }
+
+  return next.toISOString();
+}
+
+// Update next run times
+function updateNextRuns() {
+  if (scheduleConfig.preflightEnabled) {
+    scheduleConfig.nextPreflightRun = calculateNextRun(scheduleConfig.preflightTime);
+  } else {
+    scheduleConfig.nextPreflightRun = null;
+  }
+
+  if (scheduleConfig.productionEnabled) {
+    scheduleConfig.nextProductionRun = calculateNextRun(scheduleConfig.productionTime);
+  } else {
+    scheduleConfig.nextProductionRun = null;
+  }
+}
+
+// Initialize next runs
+updateNextRuns();
 
 /**
  * GET /api/settings - Get current runtime settings
@@ -24,13 +81,14 @@ export async function GET() {
       settings: {
         environmentMode,
         environmentModeLabel: getEnvironmentModeLabel(),
+        environmentModeDescription: getEnvironmentModeDescription(),
         environmentModeColor: getEnvironmentModeColor(),
         availableModes: [
-          { value: 'demo', label: 'Demo Mode', description: 'Simulated progress, no real DBHDS submission', icon: '🎭' },
-          { value: 'test', label: 'Test Mode', description: 'Real submission to DBHDS test endpoint', icon: '🧪' },
-          { value: 'production', label: 'Production', description: 'Real submission to DBHDS production', icon: '🚀' },
+          { value: 'preflight', label: 'Preflight Mode', description: 'Validate only - no submission to DBHDS', icon: '🔍' },
+          { value: 'production', label: 'Production Mode', description: 'Submit to DBHDS production', icon: '🚀' },
         ],
       },
+      schedule: scheduleConfig,
     });
   } catch (err) {
     console.error('Error getting settings:', err);
@@ -47,11 +105,11 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { environmentMode } = body;
+    const { environmentMode, schedule } = body;
 
-    // Validate environment mode
+    // Update environment mode
     if (environmentMode) {
-      const validModes: EnvironmentMode[] = ['demo', 'test', 'production'];
+      const validModes: EnvironmentMode[] = ['preflight', 'production'];
       if (!validModes.includes(environmentMode)) {
         return NextResponse.json(
           { error: `Invalid environment mode: ${environmentMode}. Valid: ${validModes.join(', ')}` },
@@ -75,14 +133,37 @@ export async function POST(request: NextRequest) {
       console.log(`[Settings] Environment mode changed to: ${environmentMode}`);
     }
 
+    // Update schedule
+    if (schedule) {
+      if (typeof schedule.preflightEnabled === 'boolean') {
+        scheduleConfig.preflightEnabled = schedule.preflightEnabled;
+      }
+      if (schedule.preflightTime && /^\d{2}:\d{2}$/.test(schedule.preflightTime)) {
+        scheduleConfig.preflightTime = schedule.preflightTime;
+      }
+      if (typeof schedule.productionEnabled === 'boolean') {
+        scheduleConfig.productionEnabled = schedule.productionEnabled;
+      }
+      if (schedule.productionTime && /^\d{2}:\d{2}$/.test(schedule.productionTime)) {
+        scheduleConfig.productionTime = schedule.productionTime;
+      }
+
+      updateNextRuns();
+      console.log(`[Settings] Schedule updated:`, scheduleConfig);
+    }
+
     return NextResponse.json({
       success: true,
       settings: {
         environmentMode: getEnvironmentMode(),
         environmentModeLabel: getEnvironmentModeLabel(),
+        environmentModeDescription: getEnvironmentModeDescription(),
         environmentModeColor: getEnvironmentModeColor(),
       },
-      message: `Environment mode set to ${getEnvironmentModeLabel()}`,
+      schedule: scheduleConfig,
+      message: environmentMode
+        ? `Environment mode set to ${getEnvironmentModeLabel()}`
+        : 'Settings updated successfully',
     });
   } catch (err) {
     console.error('Error updating settings:', err);

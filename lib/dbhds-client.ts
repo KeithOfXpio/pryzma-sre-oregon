@@ -366,10 +366,10 @@ export function getSubmissionModeLabel(mode: SubmissionMode): string {
 }
 
 // =============================================================================
-// Environment Mode Helper (Demo vs Test vs Production)
+// Environment Mode Helper (Preflight vs Production)
 // =============================================================================
 
-export type EnvironmentMode = 'demo' | 'test' | 'production';
+export type EnvironmentMode = 'preflight' | 'production';
 
 // Runtime override for environment mode (allows GUI switching without redeploy)
 let runtimeEnvironmentMode: EnvironmentMode | null = null;
@@ -381,46 +381,58 @@ export function getEnvironmentMode(): EnvironmentMode {
   }
   // Fall back to environment variable
   const mode = process.env.PRYZMA_ENV_MODE?.toLowerCase();
-  if (mode === 'test' || mode === 'production') {
-    return mode;
+  if (mode === 'production') {
+    return 'production';
   }
-  return 'demo'; // Default to demo mode for safety
+  return 'preflight'; // Default to preflight mode for safety
 }
 
 export function setEnvironmentMode(mode: EnvironmentMode): void {
   runtimeEnvironmentMode = mode;
+  console.log(`[Environment] Mode changed to: ${mode}`);
 }
 
 export function clearEnvironmentModeOverride(): void {
   runtimeEnvironmentMode = null;
 }
 
-export function isDemoMode(): boolean {
-  return getEnvironmentMode() === 'demo';
-}
-
-export function isTestMode(): boolean {
-  return getEnvironmentMode() === 'test';
+export function isPreflightMode(): boolean {
+  return getEnvironmentMode() === 'preflight';
 }
 
 export function isProductionMode(): boolean {
   return getEnvironmentMode() === 'production';
 }
 
+// Legacy aliases for backward compatibility
+export function isDemoMode(): boolean {
+  return isPreflightMode();
+}
+
+export function isTestMode(): boolean {
+  return false; // No longer used
+}
+
 export function getEnvironmentModeLabel(): string {
   const mode = getEnvironmentMode();
   switch (mode) {
-    case 'demo': return 'Demo Mode (No Real Submission)';
-    case 'test': return 'Test Mode (DBHDS Test Environment)';
-    case 'production': return 'Production Mode (DBHDS Live)';
+    case 'preflight': return 'Preflight Mode';
+    case 'production': return 'Production Mode';
+  }
+}
+
+export function getEnvironmentModeDescription(): string {
+  const mode = getEnvironmentMode();
+  switch (mode) {
+    case 'preflight': return 'Validate only - no submission to DBHDS';
+    case 'production': return 'Submit to DBHDS production';
   }
 }
 
 export function getEnvironmentModeColor(): string {
   const mode = getEnvironmentMode();
   switch (mode) {
-    case 'demo': return 'orange';
-    case 'test': return 'blue';
+    case 'preflight': return 'blue';
     case 'production': return 'green';
   }
 }

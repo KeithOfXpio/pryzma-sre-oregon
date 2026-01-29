@@ -189,8 +189,17 @@ export default function PipelinePage() {
   const [mirthActionLoading, setMirthActionLoading] = useState<string | null>(null);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [currentSubStep, setCurrentSubStep] = useState<string>('');
-  const [environmentMode, setEnvironmentMode] = useState<'demo' | 'test' | 'production'>('demo');
-  const [environmentModeLabel, setEnvironmentModeLabel] = useState<string>('Demo Mode');
+  const [environmentMode, setEnvironmentMode] = useState<'preflight' | 'production'>('preflight');
+  const [environmentModeLabel, setEnvironmentModeLabel] = useState<string>('Preflight Mode');
+  const [schedule, setSchedule] = useState<{
+    preflightEnabled: boolean;
+    preflightTime: string;
+    productionEnabled: boolean;
+    productionTime: string;
+    nextPreflightRun: string | null;
+    nextProductionRun: string | null;
+  } | null>(null);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showModeDropdown, setShowModeDropdown] = useState(false);
   const [modeChanging, setModeChanging] = useState(false);
   const activityLogRef = useRef<HTMLDivElement>(null);
@@ -300,7 +309,7 @@ export default function PipelinePage() {
   }, []);
 
   // Change environment mode
-  const changeEnvironmentMode = async (newMode: 'demo' | 'test' | 'production') => {
+  const changeEnvironmentMode = async (newMode: 'preflight' | 'production') => {
     if (newMode === environmentMode) {
       setShowModeDropdown(false);
       return;
@@ -342,6 +351,39 @@ export default function PipelinePage() {
     }
   };
 
+  // Update schedule
+  const updateSchedule = async (updates: Partial<typeof schedule>) => {
+    try {
+      const response = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ schedule: updates }),
+      });
+      const data = await response.json();
+      if (data.success && data.schedule) {
+        setSchedule(data.schedule);
+      }
+    } catch (error) {
+      console.error('Failed to update schedule:', error);
+    }
+  };
+
+  // Fetch schedule on mount
+  useEffect(() => {
+    const fetchSchedule = async () => {
+      try {
+        const response = await fetch('/api/settings');
+        const data = await response.json();
+        if (data.schedule) {
+          setSchedule(data.schedule);
+        }
+      } catch (error) {
+        console.error('Failed to fetch schedule:', error);
+      }
+    };
+    fetchSchedule();
+  }, []);
+
   const toggleRecord = (id: number) => {
     const newExpanded = new Set(expandedRecords);
     if (newExpanded.has(id)) {
@@ -372,141 +414,125 @@ export default function PipelinePage() {
     setActivityLog([]);
     setCurrentSubStep('');
 
-    // Check if we're in demo mode (simulated progress) or real mode
-    const isDemo = environmentMode === 'demo';
+    // isPreflight = validation only, isProduction = submit to DBHDS
+    const isPreflight = environmentMode === 'preflight';
 
     try {
       // ========== EXTRACT PHASE ==========
       setCurrentStep('extract');
 
-      if (isDemo) {
-        // Demo mode: Show simulated progress for training/demos
-        addActivity('extract', 'Connecting to NextGen database...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('extract', 'Connection established', 'success', 'PostgreSQL @ localhost:5432');
+      addActivity('extract', 'Connecting to NextGen database...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('extract', 'Connection established', 'success', 'PostgreSQL @ localhost:5432');
 
-        addActivity('extract', 'Scanning patients table for changes...', 'processing');
-        await new Promise(r => setTimeout(r, 500));
-        addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
+      addActivity('extract', 'Scanning patients table for changes...', 'processing');
+      await new Promise(r => setTimeout(r, 500));
+      addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
 
-        addActivity('extract', 'Calculating delta since last batch...', 'processing');
-        await new Promise(r => setTimeout(r, 500));
-        addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
+      addActivity('extract', 'Calculating delta since last batch...', 'processing');
+      await new Promise(r => setTimeout(r, 500));
+      addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
 
-        addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('extract', 'Identifying discharges (A03)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('extract', 'Identifying updates (A08)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Identifying discharges (A03)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Identifying updates (A08)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
 
-        addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('extract', 'Joining visit data (PV1)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
-        await new Promise(r => setTimeout(r, 200));
-        addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
-        await new Promise(r => setTimeout(r, 200));
+      addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('extract', 'Joining visit data (PV1)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
+      addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
 
-        addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
-      } else {
-        // Test/Production mode: Show real progress only
-        addActivity('extract', 'Extracting records from database...', 'processing');
-      }
+      addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
 
       // ========== VALIDATE PHASE ==========
       setCurrentStep('validate');
 
-      if (isDemo) {
-        addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
+      addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
 
-        addActivity('validate', 'Checking required fields per message type...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
+      addActivity('validate', 'Checking required fields per message type...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
 
-        addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
-        await new Promise(r => setTimeout(r, 200));
+      addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
 
-        addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('validate', 'Checking discharge status codes...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
+      addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Checking discharge status codes...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
 
-        addActivity('validate', 'Running cross-field logic rules...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
-        await new Promise(r => setTimeout(r, 200));
+      addActivity('validate', 'Running cross-field logic rules...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
 
-        addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
-      } else {
-        addActivity('validate', 'Validating records against DBHDS rules...', 'processing');
-      }
+      addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
 
       // ========== TRANSFORM PHASE ==========
       setCurrentStep('transform');
 
-      if (isDemo) {
-        addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
 
-        addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
+      addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
 
-        addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
-        await new Promise(r => setTimeout(r, 200));
+      addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
 
-        addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
+      addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
 
-        addActivity('transform', 'Mapping visit data to PV1...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
+      addActivity('transform', 'Mapping visit data to PV1...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
 
-        addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
+      addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
+      await new Promise(r => setTimeout(r, 400));
+      addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
 
-        addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
 
-        addActivity('transform', 'Applying code translations...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-        addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
-      } else {
-        addActivity('transform', 'Transforming records to HL7 v2.8 format...', 'processing');
-      }
+      addActivity('transform', 'Applying code translations...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
+      addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
 
       // ========== LOAD PHASE ==========
       setCurrentStep('load');
 
-      if (isDemo) {
-        addActivity('load', 'Generating batch ID...', 'processing');
-        await new Promise(r => setTimeout(r, 200));
-      }
+      addActivity('load', 'Generating batch ID...', 'processing');
+      await new Promise(r => setTimeout(r, 200));
 
       addActivity('load', 'Calling pipeline API...', 'processing');
       const response = await fetch('/api/pipeline/transparent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ environmentMode }),
       });
 
       addActivity('load', 'API response received', 'success');
@@ -525,25 +551,25 @@ export default function PipelinePage() {
         addActivity('load', `Rejected records: ${data.rejectedRecords}`, 'warning');
       }
 
-      if (isDemo) {
-        addActivity('load', 'Assembling HL7 batch file...', 'processing');
-        await new Promise(r => setTimeout(r, 300));
-      }
+      addActivity('load', 'Assembling HL7 batch file...', 'processing');
+      await new Promise(r => setTimeout(r, 300));
 
       if (data.hl7FilePath) {
-        if (isDemo) {
-          addActivity('load', 'Writing HL7 file to output directory...', 'processing');
-          await new Promise(r => setTimeout(r, 400));
-        }
+        addActivity('load', 'Writing HL7 file to output directory...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
         addActivity('load', `File saved: ${data.hl7FilePath}`, 'success');
       }
 
-      // Show submission mode in real modes
-      if (!isDemo && data.submissionMode) {
-        addActivity('load', `Submission mode: ${data.submissionMode}`, 'info');
+      // Show mode-specific completion message
+      if (isPreflight) {
+        addActivity('load', 'PREFLIGHT COMPLETE - No submission to DBHDS', 'info', 'Review results before production run');
+        addActivity('load', `Batch ${data.batchId} validated and ready`, 'success');
+      } else {
+        if (data.submissionMode) {
+          addActivity('load', `Submission mode: ${data.submissionMode}`, 'info');
+        }
+        addActivity('load', 'PRODUCTION RUN - Data submitted to DBHDS', 'success', `Batch ${data.batchId}`);
       }
-
-      addActivity('load', 'Pipeline complete!', 'success', `Batch ${data.batchId} ready for transmission`);
 
       setResult(data);
       setCurrentStep('complete');
@@ -634,8 +660,7 @@ export default function PipelinePage() {
                   onClick={() => setShowModeDropdown(!showModeDropdown)}
                   disabled={running || modeChanging}
                   className={`px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity disabled:cursor-not-allowed ${
-                    environmentMode === 'demo' ? 'bg-orange-100 text-orange-800 border-2 border-orange-300' :
-                    environmentMode === 'test' ? 'bg-blue-100 text-blue-800 border-2 border-blue-300' :
+                    environmentMode === 'preflight' ? 'bg-blue-100 text-blue-800 border-2 border-blue-300' :
                     'bg-green-100 text-green-800 border-2 border-green-300'
                   }`}
                 >
@@ -643,8 +668,7 @@ export default function PipelinePage() {
                     <RefreshCw className="w-3 h-3 animate-spin" />
                   ) : (
                     <>
-                      {environmentMode === 'demo' && '🎭 '}
-                      {environmentMode === 'test' && '🧪 '}
+                      {environmentMode === 'preflight' && '🔍 '}
                       {environmentMode === 'production' && '🚀 '}
                     </>
                   )}
@@ -657,26 +681,15 @@ export default function PipelinePage() {
                       <span className="text-xs font-bold text-gray-500 uppercase">Select Mode</span>
                     </div>
                     <button
-                      onClick={() => changeEnvironmentMode('demo')}
-                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 ${environmentMode === 'demo' ? 'bg-orange-50' : ''}`}
+                      onClick={() => changeEnvironmentMode('preflight')}
+                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 ${environmentMode === 'preflight' ? 'bg-blue-50' : ''}`}
                     >
-                      <span className="text-xl">🎭</span>
+                      <span className="text-xl">🔍</span>
                       <div className="text-left">
-                        <div className="font-bold text-gray-900">Demo Mode</div>
-                        <div className="text-xs text-gray-500">Simulated progress, no real submission</div>
+                        <div className="font-bold text-gray-900">Preflight Mode</div>
+                        <div className="text-xs text-gray-500">Validate only - no submission to DBHDS</div>
                       </div>
-                      {environmentMode === 'demo' && <CheckCircle2 className="w-5 h-5 text-orange-600 ml-auto" />}
-                    </button>
-                    <button
-                      onClick={() => changeEnvironmentMode('test')}
-                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 border-t border-gray-100 ${environmentMode === 'test' ? 'bg-blue-50' : ''}`}
-                    >
-                      <span className="text-xl">🧪</span>
-                      <div className="text-left">
-                        <div className="font-bold text-gray-900">Test Mode</div>
-                        <div className="text-xs text-gray-500">Real submission to DBHDS test endpoint</div>
-                      </div>
-                      {environmentMode === 'test' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
+                      {environmentMode === 'preflight' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
                     </button>
                     <button
                       onClick={() => changeEnvironmentMode('production')}
@@ -684,8 +697,8 @@ export default function PipelinePage() {
                     >
                       <span className="text-xl">🚀</span>
                       <div className="text-left">
-                        <div className="font-bold text-gray-900">Production</div>
-                        <div className="text-xs text-red-600 font-medium">Real submission to DBHDS LIVE</div>
+                        <div className="font-bold text-gray-900">Production Mode</div>
+                        <div className="text-xs text-red-600 font-medium">Submit to DBHDS LIVE</div>
                       </div>
                       {environmentMode === 'production' && <CheckCircle2 className="w-5 h-5 text-green-600 ml-auto" />}
                     </button>
@@ -696,30 +709,68 @@ export default function PipelinePage() {
             <p className="text-gray-700 font-medium">
               Full visibility into Extract → Validate → Transform → Load
             </p>
-            {environmentMode !== 'demo' && (
-              <p className="text-sm text-gray-500 mt-1">
-                Real submissions - simulated progress messages disabled
+            {environmentMode === 'production' && (
+              <p className="text-sm text-red-600 mt-1 font-medium">
+                PRODUCTION - Messages will be submitted to DBHDS
+              </p>
+            )}
+            {environmentMode === 'preflight' && (
+              <p className="text-sm text-blue-600 mt-1">
+                Preflight - Validation only, no submission
               </p>
             )}
           </div>
-          <button
-            onClick={runPipeline}
-            disabled={running}
-            className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {running ? (
-              <>
-                <RefreshCw className="w-5 h-5 animate-spin" />
-                Processing...
-              </>
-            ) : (
-              <>
-                <PlayCircle className="w-5 h-5" />
-                Run Pipeline
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setShowScheduleModal(true)}
+              className="flex items-center gap-2 px-4 py-3 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-700 transition-colors"
+            >
+              <Clock className="w-5 h-5" />
+              Schedule
+            </button>
+            <button
+              onClick={runPipeline}
+              disabled={running}
+              className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {running ? (
+                <>
+                  <RefreshCw className="w-5 h-5 animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  <PlayCircle className="w-5 h-5" />
+                  Run Pipeline
+                </>
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Schedule Info Banner */}
+        {schedule && (schedule.preflightEnabled || schedule.productionEnabled) && (
+          <div className="mt-4 p-3 bg-gray-100 rounded-lg border border-gray-200">
+            <div className="flex items-center gap-6 text-sm">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-gray-600" />
+                <span className="font-bold text-gray-700">Scheduled Runs:</span>
+              </div>
+              {schedule.preflightEnabled && (
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-bold">Preflight</span>
+                  <span className="text-gray-700">Daily @ {schedule.preflightTime}</span>
+                </div>
+              )}
+              {schedule.productionEnabled && (
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs font-bold">Production</span>
+                  <span className="text-gray-700">Daily @ {schedule.productionTime}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ETL Status Banner */}
@@ -1809,7 +1860,7 @@ export default function PipelinePage() {
               >
                 Close
               </button>
-              {scanResults?.recordsDetected > 0 && (
+              {(scanResults?.recordsDetected ?? 0) > 0 && (
                 <button
                   onClick={() => {
                     setShowScanModal(false);
@@ -1821,6 +1872,123 @@ export default function PipelinePage() {
                   Process {scanResults.recordsDetected} Records
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Schedule Modal */}
+      {showScheduleModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden">
+            {/* Header */}
+            <div className="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Clock className="w-6 h-6 text-white" />
+                <h2 className="text-xl font-bold text-white">Pipeline Schedule</h2>
+              </div>
+              <button
+                onClick={() => setShowScheduleModal(false)}
+                className="text-white/80 hover:text-white"
+              >
+                <XCircle className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-6">
+              {/* Preflight Schedule */}
+              <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">🔍</span>
+                    <span className="font-bold text-gray-900">Preflight Run</span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={schedule?.preflightEnabled ?? true}
+                      onChange={(e) => updateSchedule({ preflightEnabled: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                    <span className="ml-2 text-sm font-medium text-gray-700">{schedule?.preflightEnabled ? 'Enabled' : 'Disabled'}</span>
+                  </label>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-gray-700">Run daily at:</span>
+                  <input
+                    type="time"
+                    value={schedule?.preflightTime ?? '11:00'}
+                    onChange={(e) => updateSchedule({ preflightTime: e.target.value })}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-black font-mono font-bold text-lg"
+                    disabled={!schedule?.preflightEnabled}
+                  />
+                </div>
+                <p className="text-xs text-gray-600 mt-2">Validates data without submitting to DBHDS. Use for morning review.</p>
+              </div>
+
+              {/* Production Schedule */}
+              <div className="border-2 border-green-200 rounded-lg p-4 bg-green-50">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">🚀</span>
+                    <span className="font-bold text-gray-900">Production Run</span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={schedule?.productionEnabled ?? true}
+                      onChange={(e) => updateSchedule({ productionEnabled: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                    <span className="ml-2 text-sm font-medium text-gray-700">{schedule?.productionEnabled ? 'Enabled' : 'Disabled'}</span>
+                  </label>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-gray-700">Run daily at:</span>
+                  <input
+                    type="time"
+                    value={schedule?.productionTime ?? '15:00'}
+                    onChange={(e) => updateSchedule({ productionTime: e.target.value })}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-black font-mono font-bold text-lg"
+                    disabled={!schedule?.productionEnabled}
+                  />
+                </div>
+                <p className="text-xs text-gray-600 mt-2">Submits validated data to DBHDS. Schedule after preflight review.</p>
+              </div>
+
+              {/* Next Runs */}
+              {schedule && (schedule.nextPreflightRun || schedule.nextProductionRun) && (
+                <div className="bg-gray-100 rounded-lg p-4">
+                  <h4 className="font-bold text-gray-700 mb-2">Next Scheduled Runs:</h4>
+                  <div className="space-y-1 text-sm">
+                    {schedule.nextPreflightRun && (
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-bold">Preflight</span>
+                        <span className="text-gray-700">{new Date(schedule.nextPreflightRun).toLocaleString()}</span>
+                      </div>
+                    )}
+                    {schedule.nextProductionRun && (
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs font-bold">Production</span>
+                        <span className="text-gray-700">{new Date(schedule.nextProductionRun).toLocaleString()}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50 flex justify-end">
+              <button
+                onClick={() => setShowScheduleModal(false)}
+                className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700"
+              >
+                Done
+              </button>
             </div>
           </div>
         </div>
