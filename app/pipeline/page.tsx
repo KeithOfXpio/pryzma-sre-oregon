@@ -1736,43 +1736,43 @@ export default function PipelinePage() {
               ) : scanResults ? (
                 <div className="space-y-6">
                   {/* Summary */}
-                  <div className={`rounded-lg p-4 ${scanResults.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                  <div className={`rounded-lg p-4 ${scanResults?.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
                     <div className="flex items-center gap-3 mb-2">
-                      {scanResults.success ? (
+                      {scanResults?.success ? (
                         <CheckCircle2 className="w-6 h-6 text-green-600" />
                       ) : (
                         <XCircle className="w-6 h-6 text-red-600" />
                       )}
-                      <span className="font-bold text-lg text-black">{scanResults.message}</span>
+                      <span className="font-bold text-lg text-black">{scanResults?.message}</span>
                     </div>
                     <div className="flex items-center gap-6 text-sm text-gray-700">
-                      <span>Duration: {scanResults.durationMs}ms</span>
-                      {scanResults.scanDetails && (
-                        <span>Tables scanned: {scanResults.scanDetails.tablesScanned}</span>
+                      <span>Duration: {scanResults?.durationMs}ms</span>
+                      {scanResults?.scanDetails && (
+                        <span>Tables scanned: {scanResults?.scanDetails?.tablesScanned}</span>
                       )}
                     </div>
                   </div>
 
                   {/* Message Type Breakdown */}
-                  {scanResults.recordsDetected > 0 && (
+                  {(scanResults?.recordsDetected ?? 0) > 0 && (
                     <div className="grid grid-cols-3 gap-4">
                       <div className="bg-blue-100 rounded-lg p-4 text-center">
-                        <div className="text-3xl font-bold text-blue-700">{scanResults.a01Count}</div>
+                        <div className="text-3xl font-bold text-blue-700">{scanResults?.a01Count}</div>
                         <div className="text-sm font-medium text-blue-700">A01 Admissions</div>
                       </div>
                       <div className="bg-orange-100 rounded-lg p-4 text-center">
-                        <div className="text-3xl font-bold text-orange-700">{scanResults.a03Count}</div>
+                        <div className="text-3xl font-bold text-orange-700">{scanResults?.a03Count}</div>
                         <div className="text-sm font-medium text-orange-700">A03 Discharges</div>
                       </div>
                       <div className="bg-purple-100 rounded-lg p-4 text-center">
-                        <div className="text-3xl font-bold text-purple-700">{scanResults.a08Count}</div>
+                        <div className="text-3xl font-bold text-purple-700">{scanResults?.a08Count}</div>
                         <div className="text-sm font-medium text-purple-700">A08 Updates</div>
                       </div>
                     </div>
                   )}
 
                   {/* Tables Scanned */}
-                  {scanResults.scanDetails?.tables && (
+                  {scanResults?.scanDetails?.tables && (
                     <div>
                       <h3 className="font-bold text-black mb-3 flex items-center gap-2">
                         <Database className="w-5 h-5 text-gray-600" />
@@ -1789,7 +1789,7 @@ export default function PipelinePage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-200">
-                            {scanResults.scanDetails.tables.map((table, idx) => (
+                            {scanResults?.scanDetails?.tables?.map((table, idx) => (
                               <tr key={idx} className={table.changes > 0 ? 'bg-yellow-50' : ''}>
                                 <td className="p-3">
                                   <div className="font-mono text-xs text-gray-700">{table.table}</div>
@@ -1812,11 +1812,11 @@ export default function PipelinePage() {
                   )}
 
                   {/* Changed Records */}
-                  {scanResults.scanDetails?.changedRecords && scanResults.scanDetails.changedRecords.length > 0 && (
+                  {scanResults?.scanDetails?.changedRecords && (scanResults?.scanDetails?.changedRecords?.length ?? 0) > 0 && (
                     <div>
                       <h3 className="font-bold text-black mb-3 flex items-center gap-2">
                         <FileText className="w-5 h-5 text-gray-600" />
-                        Records Requiring Submission ({scanResults.scanDetails.changedRecords.length})
+                        Records Requiring Submission ({scanResults?.scanDetails?.changedRecords?.length})
                       </h3>
                       <div className="border border-gray-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">
                         <table className="w-full text-sm">
@@ -1828,7 +1828,7 @@ export default function PipelinePage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-200">
-                            {scanResults.scanDetails.changedRecords.map((record, idx) => (
+                            {scanResults?.scanDetails?.changedRecords?.map((record, idx) => (
                               <tr key={idx}>
                                 <td className="p-3 font-mono text-gray-700">{record.id}</td>
                                 <td className="p-3 text-center">
