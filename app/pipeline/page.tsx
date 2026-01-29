@@ -929,7 +929,6 @@ export default function PipelinePage() {
                 { id: 'validate', label: 'VALIDATION RESULTS', icon: Shield },
                 { id: 'transform', label: 'TRANSFORM MAPPING', icon: Code },
                 { id: 'hl7', label: 'HL7 OUTPUT', icon: FileText },
-                { id: 'mirth', label: 'MIRTH CONNECT', icon: Radio },
               ].map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -1427,18 +1426,6 @@ export default function PipelinePage() {
               <div className="font-bold text-black">LOAD</div>
               <div className="text-sm text-gray-900">HL7 output</div>
             </div>
-          </div>
-          <div className="mt-6 pt-6 border-t border-gray-200">
-            <button
-              onClick={() => {
-                setSelectedTab('mirth');
-                if (!mirthData) fetchMirthData();
-              }}
-              className="flex items-center gap-2 px-6 py-3 bg-orange-600 text-white font-bold rounded-lg hover:bg-orange-700 mx-auto"
-            >
-              <Radio className="w-5 h-5" />
-              Monitor Mirth Channels
-            </button>
           </div>
         </div>
       )}
