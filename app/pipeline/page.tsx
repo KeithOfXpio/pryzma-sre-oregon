@@ -198,6 +198,21 @@ export default function PipelinePage() {
   const [etlStatus, setEtlStatus] = useState<ETLStatus | null>(null);
   const [etlLoading, setEtlLoading] = useState(false);
   const [etlScanning, setEtlScanning] = useState(false);
+  const [scanResults, setScanResults] = useState<{
+    success: boolean;
+    recordsDetected: number;
+    a01Count: number;
+    a03Count: number;
+    a08Count: number;
+    durationMs: number;
+    message: string;
+    scanDetails?: {
+      tablesScanned: number;
+      tables: Array<{ table: string; query: string; records: number; changes: number; duration: number }>;
+      changedRecords: Array<{ id: number; type: string; reason: string }>;
+    };
+  } | null>(null);
+  const [showScanModal, setShowScanModal] = useState(false);
 
   // Auto-scroll activity log to bottom when new entries are added
   useEffect(() => {
@@ -240,15 +255,27 @@ export default function PipelinePage() {
   // Run manual ETL scan
   const runEtlScan = async () => {
     setEtlScanning(true);
+    setScanResults(null);
+    setShowScanModal(true);
     try {
       const response = await fetch('/api/etl/scan', { method: 'POST' });
       const data = await response.json();
+      setScanResults(data);
       if (data.success) {
         // Refresh status after scan
         await fetchEtlStatus();
       }
     } catch (error) {
       console.error('ETL scan failed:', error);
+      setScanResults({
+        success: false,
+        recordsDetected: 0,
+        a01Count: 0,
+        a03Count: 0,
+        a08Count: 0,
+        durationMs: 0,
+        message: 'Scan failed: ' + String(error),
+      });
     } finally {
       setEtlScanning(false);
     }
@@ -1626,6 +1653,176 @@ export default function PipelinePage() {
               <p className="text-gray-900">Click Refresh to load Mirth channel data</p>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ETL Scan Results Modal */}
+      {showScanModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Database className="w-6 h-6 text-white" />
+                <h2 className="text-xl font-bold text-white">NextGen Database Scan</h2>
+              </div>
+              <button
+                onClick={() => setShowScanModal(false)}
+                className="text-white/80 hover:text-white"
+              >
+                <XCircle className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-auto p-6">
+              {etlScanning && !scanResults ? (
+                <div className="text-center py-8">
+                  <RefreshCw className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
+                  <p className="text-lg font-bold text-black mb-2">Scanning NextGen Database...</p>
+                  <p className="text-gray-600">Querying tables for changes since last sync</p>
+                </div>
+              ) : scanResults ? (
+                <div className="space-y-6">
+                  {/* Summary */}
+                  <div className={`rounded-lg p-4 ${scanResults.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                    <div className="flex items-center gap-3 mb-2">
+                      {scanResults.success ? (
+                        <CheckCircle2 className="w-6 h-6 text-green-600" />
+                      ) : (
+                        <XCircle className="w-6 h-6 text-red-600" />
+                      )}
+                      <span className="font-bold text-lg text-black">{scanResults.message}</span>
+                    </div>
+                    <div className="flex items-center gap-6 text-sm text-gray-700">
+                      <span>Duration: {scanResults.durationMs}ms</span>
+                      {scanResults.scanDetails && (
+                        <span>Tables scanned: {scanResults.scanDetails.tablesScanned}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Message Type Breakdown */}
+                  {scanResults.recordsDetected > 0 && (
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="bg-blue-100 rounded-lg p-4 text-center">
+                        <div className="text-3xl font-bold text-blue-700">{scanResults.a01Count}</div>
+                        <div className="text-sm font-medium text-blue-700">A01 Admissions</div>
+                      </div>
+                      <div className="bg-orange-100 rounded-lg p-4 text-center">
+                        <div className="text-3xl font-bold text-orange-700">{scanResults.a03Count}</div>
+                        <div className="text-sm font-medium text-orange-700">A03 Discharges</div>
+                      </div>
+                      <div className="bg-purple-100 rounded-lg p-4 text-center">
+                        <div className="text-3xl font-bold text-purple-700">{scanResults.a08Count}</div>
+                        <div className="text-sm font-medium text-purple-700">A08 Updates</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tables Scanned */}
+                  {scanResults.scanDetails?.tables && (
+                    <div>
+                      <h3 className="font-bold text-black mb-3 flex items-center gap-2">
+                        <Database className="w-5 h-5 text-gray-600" />
+                        Tables Scanned
+                      </h3>
+                      <div className="border border-gray-200 rounded-lg overflow-hidden">
+                        <table className="w-full text-sm">
+                          <thead className="bg-gray-100">
+                            <tr>
+                              <th className="text-left p-3 font-bold text-black">Table</th>
+                              <th className="text-right p-3 font-bold text-black">Records</th>
+                              <th className="text-right p-3 font-bold text-black">Changes</th>
+                              <th className="text-right p-3 font-bold text-black">Time</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-200">
+                            {scanResults.scanDetails.tables.map((table, idx) => (
+                              <tr key={idx} className={table.changes > 0 ? 'bg-yellow-50' : ''}>
+                                <td className="p-3">
+                                  <div className="font-mono text-xs text-gray-700">{table.table}</div>
+                                </td>
+                                <td className="p-3 text-right text-gray-700">{table.records.toLocaleString()}</td>
+                                <td className="p-3 text-right">
+                                  {table.changes > 0 ? (
+                                    <span className="font-bold text-orange-600">{table.changes}</span>
+                                  ) : (
+                                    <span className="text-gray-400">0</span>
+                                  )}
+                                </td>
+                                <td className="p-3 text-right text-gray-500">{table.duration}ms</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Changed Records */}
+                  {scanResults.scanDetails?.changedRecords && scanResults.scanDetails.changedRecords.length > 0 && (
+                    <div>
+                      <h3 className="font-bold text-black mb-3 flex items-center gap-2">
+                        <FileText className="w-5 h-5 text-gray-600" />
+                        Records Requiring Submission ({scanResults.scanDetails.changedRecords.length})
+                      </h3>
+                      <div className="border border-gray-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">
+                        <table className="w-full text-sm">
+                          <thead className="bg-gray-100 sticky top-0">
+                            <tr>
+                              <th className="text-left p-3 font-bold text-black">Patient ID</th>
+                              <th className="text-center p-3 font-bold text-black">Type</th>
+                              <th className="text-left p-3 font-bold text-black">Reason</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-200">
+                            {scanResults.scanDetails.changedRecords.map((record, idx) => (
+                              <tr key={idx}>
+                                <td className="p-3 font-mono text-gray-700">{record.id}</td>
+                                <td className="p-3 text-center">
+                                  <span className={`px-2 py-1 rounded text-xs font-bold ${
+                                    record.type === 'A01' ? 'bg-blue-100 text-blue-700' :
+                                    record.type === 'A03' ? 'bg-orange-100 text-orange-700' :
+                                    'bg-purple-100 text-purple-700'
+                                  }`}>
+                                    {record.type}
+                                  </span>
+                                </td>
+                                <td className="p-3 text-gray-700">{record.reason}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50 flex justify-end gap-3">
+              <button
+                onClick={() => setShowScanModal(false)}
+                className="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300"
+              >
+                Close
+              </button>
+              {scanResults?.recordsDetected > 0 && (
+                <button
+                  onClick={() => {
+                    setShowScanModal(false);
+                    runPipeline();
+                  }}
+                  className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2"
+                >
+                  <Play className="w-4 h-4" />
+                  Process {scanResults.recordsDetected} Records
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
