@@ -81,6 +81,19 @@ export function getDbPool(): Pool {
   return getPool();
 }
 
+// Check if database is available (for graceful degradation)
+export async function isDatabaseAvailable(): Promise<boolean> {
+  try {
+    const pool = getPool();
+    const client = await pool.connect();
+    await client.query('SELECT 1');
+    client.release();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Run a transaction with automatic commit/rollback
 export async function runTransaction<T>(fn: () => Promise<T>): Promise<T> {
   const pool = getPool();

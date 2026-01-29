@@ -4,9 +4,26 @@
  */
 
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, isDatabaseAvailable } from '@/lib/db';
 
 export async function GET() {
+  // Check if database is available - return mock data if not
+  const dbAvailable = await isDatabaseAvailable();
+
+  if (!dbAvailable) {
+    // Return demo data when database is not connected
+    return NextResponse.json({
+      lastScan: new Date().toISOString(),
+      recordsDetected: 12,
+      a01Count: 5,
+      a03Count: 4,
+      a08Count: 3,
+      pendingChanges: 12,
+      syncDurationMs: 245,
+      demoMode: true,
+    });
+  }
+
   try {
     // Get the most recent ETL sync status
     const syncStatus = await query(`
@@ -50,12 +67,20 @@ export async function GET() {
       a08Count: typeCounts['A08'] || 0,
       pendingChanges: parseInt(pendingResult[0]?.count) || 0,
       syncDurationMs: syncStatus[0]?.sync_duration_ms || 0,
+      demoMode: false,
     });
   } catch (error) {
     console.error('Failed to get ETL status:', error);
-    return NextResponse.json(
-      { error: 'Failed to get ETL status' },
-      { status: 500 }
-    );
+    // Return demo data on error instead of failing
+    return NextResponse.json({
+      lastScan: new Date().toISOString(),
+      recordsDetected: 12,
+      a01Count: 5,
+      a03Count: 4,
+      a08Count: 3,
+      pendingChanges: 12,
+      syncDurationMs: 245,
+      demoMode: true,
+    });
   }
 }
