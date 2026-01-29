@@ -13,6 +13,9 @@ import {
   CheckCircle2,
   Clock,
   Sparkles,
+  Loader2,
+  Zap,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface Document {
@@ -49,12 +52,26 @@ const STATUS_OPTIONS = [
   { value: 'archived', label: 'Archived' },
 ];
 
+interface AnalysisResult {
+  documentId: number;
+  counts: {
+    total: number;
+    engineFixable: number;
+    nextgenRequired: number;
+    documentationOnly: number;
+  };
+}
+
 export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [analyzingId, setAnalyzingId] = useState<number | null>(null);
+  const [analysisResults, setAnalysisResults] = useState<Record<number, AnalysisResult>>({});
+  const [showAnalysisModal, setShowAnalysisModal] = useState(false);
+  const [currentAnalysis, setCurrentAnalysis] = useState<AnalysisResult | null>(null);
 
   useEffect(() => {
     fetchDocuments();
@@ -76,6 +93,38 @@ export default function DocumentsPage() {
       console.error('Failed to fetch documents:', error);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function analyzeDocument(docId: number) {
+    setAnalyzingId(docId);
+    try {
+      const response = await fetch('/api/spec-manager/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ documentId: docId }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const result: AnalysisResult = {
+          documentId: docId,
+          counts: data.counts,
+        };
+        setAnalysisResults(prev => ({ ...prev, [docId]: result }));
+        setCurrentAnalysis(result);
+        setShowAnalysisModal(true);
+        // Refresh documents to show updated status
+        fetchDocuments();
+      } else {
+        const error = await response.json();
+        alert(`Analysis failed: ${error.error || 'Unknown error'}`);
+      }
+    } catch (error) {
+      console.error('Failed to analyze document:', error);
+      alert('Failed to analyze document. Please try again.');
+    } finally {
+      setAnalyzingId(null);
     }
   }
 
@@ -103,6 +152,12 @@ export default function DocumentsPage() {
         return (
           <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">
             <Sparkles className="w-3 h-3" /> Processing
+          </span>
+        );
+      case 'analyzed':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-bold">
+            <Zap className="w-3 h-3" /> Analyzed
           </span>
         );
       case 'archived':
@@ -295,10 +350,16 @@ export default function DocumentsPage() {
                         </button>
                       )}
                       <button
-                        className="p-2 hover:bg-purple-100 rounded-lg"
-                        title="Process with AI"
+                        onClick={() => analyzeDocument(doc.id)}
+                        disabled={analyzingId === doc.id}
+                        className="p-2 hover:bg-purple-100 rounded-lg disabled:opacity-50"
+                        title={doc.status === 'analyzed' ? 'Re-analyze with AI' : 'Analyze with AI'}
                       >
-                        <Sparkles className="w-4 h-4 text-purple-600" />
+                        {analyzingId === doc.id ? (
+                          <Loader2 className="w-4 h-4 text-purple-600 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-4 h-4 text-purple-600" />
+                        )}
                       </button>
                     </div>
                   </td>
@@ -318,8 +379,67 @@ export default function DocumentsPage() {
             </span>
             <span>
               Pending Review: {documents.filter(d => d.status === 'pending').length} |
+              Analyzed: {documents.filter(d => d.status === 'analyzed').length} |
               Active: {documents.filter(d => d.status === 'active').length}
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Analysis Results Modal */}
+      {showAnalysisModal && currentAnalysis && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full mx-4 overflow-hidden">
+            <div className="bg-purple-600 px-6 py-4 flex items-center gap-3">
+              <Sparkles className="w-6 h-6 text-white" />
+              <h2 className="text-xl font-bold text-white">Analysis Complete</h2>
+            </div>
+            <div className="p-6">
+              <p className="text-gray-800 mb-4">
+                AI analysis has detected the following changes in the document:
+              </p>
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div className="bg-gray-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-black">{currentAnalysis.counts.total}</div>
+                  <div className="text-sm text-gray-600">Total Changes</div>
+                </div>
+                <div className="bg-green-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-green-700">{currentAnalysis.counts.engineFixable}</div>
+                  <div className="text-sm text-green-700">Auto-Fixable</div>
+                </div>
+                <div className="bg-orange-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-orange-700">{currentAnalysis.counts.nextgenRequired}</div>
+                  <div className="text-sm text-orange-700">NextGen Required</div>
+                </div>
+                <div className="bg-blue-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-blue-700">{currentAnalysis.counts.documentationOnly}</div>
+                  <div className="text-sm text-blue-700">Documentation Only</div>
+                </div>
+              </div>
+              {currentAnalysis.counts.nextgenRequired > 0 && (
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-4 flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 text-orange-600 flex-shrink-0 mt-0.5" />
+                  <div className="text-sm text-orange-800">
+                    <strong>{currentAnalysis.counts.nextgenRequired} changes</strong> require NextGen EHR updates.
+                    These have been flagged for manual review.
+                  </div>
+                </div>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setShowAnalysisModal(false)}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300"
+                >
+                  Close
+                </button>
+                <Link
+                  href="/spec-manager/changes"
+                  className="px-4 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700"
+                >
+                  Review Changes
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       )}

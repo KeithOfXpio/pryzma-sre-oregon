@@ -16,6 +16,10 @@ import {
   FileText,
   Wrench,
   Send,
+  Zap,
+  ExternalLink,
+  Loader2,
+  Settings,
 } from 'lucide-react';
 
 interface Change {
@@ -38,6 +42,8 @@ interface Change {
   reviewed_by: string | null;
   reviewed_at: string | null;
   created_at: string;
+  change_category: string | null;
+  affected_field: string | null;
 }
 
 const SEVERITY_OPTIONS = [
@@ -50,23 +56,35 @@ const SEVERITY_OPTIONS = [
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
+  { value: 'detected', label: 'Detected' },
   { value: 'pending', label: 'Pending Review' },
   { value: 'reviewed', label: 'Reviewed' },
   { value: 'implemented', label: 'Implemented' },
+  { value: 'nextgen_flagged', label: 'NextGen Flagged' },
   { value: 'dismissed', label: 'Dismissed' },
+];
+
+const CATEGORY_OPTIONS = [
+  { value: '', label: 'All Categories' },
+  { value: 'engine_fixable', label: 'Engine Fixable' },
+  { value: 'nextgen_required', label: 'NextGen Required' },
+  { value: 'documentation_only', label: 'Documentation Only' },
 ];
 
 export default function ChangesPage() {
   const [changes, setChanges] = useState<Change[]>([]);
   const [loading, setLoading] = useState(true);
   const [severityFilter, setSeverityFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('pending');
+  const [statusFilter, setStatusFilter] = useState('detected');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [updating, setUpdating] = useState<number | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   useEffect(() => {
     fetchChanges();
-  }, [severityFilter, statusFilter]);
+  }, [severityFilter, statusFilter, categoryFilter]);
 
   async function fetchChanges() {
     setLoading(true);
@@ -74,17 +92,59 @@ export default function ChangesPage() {
       let url = '/api/spec-manager/changes?';
       if (severityFilter) url += `severity=${severityFilter}&`;
       if (statusFilter) url += `status=${statusFilter}&`;
+      if (categoryFilter) url += `category=${categoryFilter}&`;
 
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         setChanges(data.data || []);
+        setSelectedIds([]);
       }
     } catch (error) {
       console.error('Failed to fetch changes:', error);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function applySelectedChanges() {
+    if (selectedIds.length === 0) return;
+
+    setApplying(true);
+    try {
+      const response = await fetch('/api/spec-manager/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ changeIds: selectedIds }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        alert(`Applied ${result.counts.applied} changes successfully. ${result.counts.failed} failed, ${result.counts.nextgenFlagged} flagged for NextGen.`);
+        fetchChanges();
+      } else {
+        const error = await response.json();
+        alert(`Failed to apply changes: ${error.error}`);
+      }
+    } catch (error) {
+      console.error('Failed to apply changes:', error);
+      alert('Failed to apply changes. Please try again.');
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  function toggleSelectChange(id: number) {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  }
+
+  function selectAllEngineFixable() {
+    const engineFixableIds = changes
+      .filter(c => c.change_category === 'engine_fixable' && c.status === 'detected')
+      .map(c => c.id);
+    setSelectedIds(engineFixableIds);
   }
 
   async function updateChangeStatus(changeId: number, newStatus: string) {
@@ -155,6 +215,12 @@ export default function ChangesPage() {
             <Wrench className="w-3 h-3" /> Implemented
           </span>
         );
+      case 'nextgen_flagged':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-xs font-bold">
+            <ExternalLink className="w-3 h-3" /> NextGen
+          </span>
+        );
       case 'dismissed':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-bold">
@@ -170,8 +236,35 @@ export default function ChangesPage() {
     }
   };
 
+  const getCategoryBadge = (category: string | null) => {
+    switch (category) {
+      case 'engine_fixable':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
+            <Zap className="w-3 h-3" /> Auto-Fix
+          </span>
+        );
+      case 'nextgen_required':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-xs font-bold">
+            <ExternalLink className="w-3 h-3" /> NextGen
+          </span>
+        );
+      case 'documentation_only':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">
+            <FileText className="w-3 h-3" /> Docs Only
+          </span>
+        );
+      default:
+        return null;
+    }
+  };
+
   const breakingCount = changes.filter(c => c.severity === 'breaking').length;
   const majorCount = changes.filter(c => c.severity === 'major').length;
+  const engineFixableCount = changes.filter(c => c.change_category === 'engine_fixable').length;
+  const nextgenRequiredCount = changes.filter(c => c.change_category === 'nextgen_required').length;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -199,45 +292,83 @@ export default function ChangesPage() {
         {/* Summary Stats */}
         <div className="flex items-center gap-6 mt-4 pt-4 border-t-2 border-gray-200">
           <div className="flex items-center gap-2">
+            <Zap className="w-5 h-5 text-green-600" />
+            <span className="text-black font-bold">{engineFixableCount}</span>
+            <span className="text-gray-600">Auto-Fixable</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ExternalLink className="w-5 h-5 text-orange-600" />
+            <span className="text-black font-bold">{nextgenRequiredCount}</span>
+            <span className="text-gray-600">NextGen Required</span>
+          </div>
+          <div className="flex items-center gap-2">
             <XCircle className="w-5 h-5 text-red-600" />
             <span className="text-black font-bold">{breakingCount}</span>
             <span className="text-gray-600">Breaking</span>
           </div>
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-orange-600" />
-            <span className="text-black font-bold">{majorCount}</span>
-            <span className="text-gray-600">Major</span>
-          </div>
-          <div className="flex items-center gap-2">
             <Clock className="w-5 h-5 text-purple-600" />
             <span className="text-black font-bold">{changes.length}</span>
-            <span className="text-gray-600">Total Pending</span>
+            <span className="text-gray-600">Total</span>
           </div>
         </div>
       </div>
 
       {/* Filters */}
       <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
-        <div className="flex items-center gap-4">
-          <Filter className="w-5 h-5 text-gray-500" />
-          <select
-            value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value)}
-            className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
-          >
-            {SEVERITY_OPTIONS.map(opt => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
-          >
-            {STATUS_OPTIONS.map(opt => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Filter className="w-5 h-5 text-gray-500" />
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+            >
+              {CATEGORY_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <select
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+              className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+            >
+              {SEVERITY_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+            >
+              {STATUS_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+          {engineFixableCount > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={selectAllEngineFixable}
+                className="px-3 py-2 text-sm bg-gray-100 text-gray-700 font-bold rounded-lg hover:bg-gray-200"
+              >
+                Select All Auto-Fixable ({engineFixableCount})
+              </button>
+              <button
+                onClick={applySelectedChanges}
+                disabled={applying || selectedIds.length === 0}
+                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {applying ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Settings className="w-4 h-4" />
+                )}
+                Apply Selected ({selectedIds.length})
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -272,7 +403,20 @@ export default function ChangesPage() {
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
+                    {change.change_category === 'engine_fixable' && change.status === 'detected' && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(change.id)}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          toggleSelectChange(change.id);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-5 h-5 rounded border-2 border-gray-300 text-green-600 focus:ring-green-500"
+                      />
+                    )}
                     {getSeverityBadge(change.severity)}
+                    {getCategoryBadge(change.change_category)}
                     <div>
                       <h3 className="font-bold text-black">{change.description}</h3>
                       <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
@@ -282,6 +426,12 @@ export default function ChangesPage() {
                         </span>
                         <span className="text-gray-400">•</span>
                         <span>{change.change_type}</span>
+                        {change.affected_field && (
+                          <>
+                            <span className="text-gray-400">•</span>
+                            <span className="font-mono text-xs bg-gray-100 px-1 rounded">{change.affected_field}</span>
+                          </>
+                        )}
                         <span className="text-gray-400">•</span>
                         <span>{new Date(change.created_at).toLocaleDateString()}</span>
                       </div>
