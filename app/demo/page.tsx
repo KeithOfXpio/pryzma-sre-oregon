@@ -526,27 +526,72 @@ export default function DemoPage() {
               ))}
             </div>
 
-            {/* Action Buttons */}
+            {/* XLS Fix File Download */}
             {!allFixesApplied && (
-              <div className="bg-gradient-to-r from-purple-500/20 to-blue-500/20 border border-purple-500/30 rounded-xl p-6">
+              <div className="bg-gradient-to-r from-green-500/20 to-blue-500/20 border border-green-500/30 rounded-xl p-6 mb-6">
                 <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-                  <div>
-                    <h4 className="text-white font-bold mb-1">Export Report for NextGen Team</h4>
-                    <p className="text-slate-400 text-sm">Staff will correct these errors in the EHR, then re-run preflight</p>
+                  <div className="flex items-center gap-4">
+                    <div className="w-16 h-16 bg-green-600 rounded-xl flex items-center justify-center">
+                      <FileText className="w-8 h-8 text-white" />
+                    </div>
+                    <div>
+                      <h4 className="text-white font-bold text-lg">DBHDS_FixFile_PF-20250203.xlsx</h4>
+                      <p className="text-slate-400 text-sm">Excel file with all errors + valid values for each field</p>
+                      <p className="text-green-400 text-xs mt-1">3 errors | 1 patient | Generated just now</p>
+                    </div>
                   </div>
-                  <div className="flex gap-3">
-                    <button
-                      onClick={applyAllFixes}
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white font-bold rounded-xl hover:from-purple-500 hover:to-blue-500 transition-all"
-                    >
-                      <FileText className="w-5 h-5" />
-                      Simulate EHR Fixes
-                    </button>
+                  <button
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white font-bold rounded-xl hover:bg-green-500 transition-all"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Download Fix File
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Workflow Next Steps */}
+            {!allFixesApplied && (
+              <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-6">
+                <h4 className="text-white font-bold mb-4 flex items-center gap-2">
+                  <Clock className="w-5 h-5 text-orange-400" />
+                  Next Steps for Staff
+                </h4>
+                <div className="grid md:grid-cols-3 gap-4 text-sm">
+                  <div className="flex items-start gap-3">
+                    <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center text-white font-bold text-xs">1</div>
+                    <div>
+                      <div className="text-white font-medium">Download the XLS file</div>
+                      <div className="text-slate-400">Open in Excel to see all errors</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center text-white font-bold text-xs">2</div>
+                    <div>
+                      <div className="text-white font-medium">Fix in NextGen</div>
+                      <div className="text-slate-400">Look up each patient, correct the field</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center text-white font-bold text-xs">3</div>
+                    <div>
+                      <div className="text-white font-medium">Next ETL picks it up</div>
+                      <div className="text-slate-400">Automatically re-validates at next run</div>
+                    </div>
                   </div>
                 </div>
-                <p className="text-xs text-slate-500 mt-3 text-center">
-                  (In production, this report would be emailed to your NextGen admin team)
-                </p>
+                <div className="mt-4 pt-4 border-t border-slate-700">
+                  <button
+                    onClick={applyAllFixes}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-500 transition-all text-sm"
+                  >
+                    <Zap className="w-4 h-4" />
+                    Simulate: Staff Fixed in NextGen
+                  </button>
+                  <span className="text-slate-500 text-xs ml-3">(Demo only - shows what happens after EHR corrections)</span>
+                </div>
               </div>
             )}
 
