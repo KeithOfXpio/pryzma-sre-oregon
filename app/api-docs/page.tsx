@@ -107,6 +107,62 @@ const apiSections: ApiSection[] = [
           'HL7 files are written to the output directory for Mirth',
         ],
       },
+      {
+        method: 'POST',
+        path: '/api/pipeline/preflight',
+        description: 'Run pre-flight validation without submitting. Generates XLSX fix file for staff to correct errors in NextGen.',
+        response: {
+          description: 'Pre-flight validation results',
+          example: `{
+  "success": true,
+  "preflightId": "PF-20260126-110000",
+  "totalRecords": 15,
+  "validRecords": 12,
+  "errorRecords": 3,
+  "errors": [
+    {
+      "patient_id": 1,
+      "consumer_id": "CSB-12345",
+      "patient_name": "John Smith",
+      "error_code": "PID-0801",
+      "error_field": "gender_code",
+      "error_message": "Invalid gender code",
+      "current_value": "X",
+      "priority": "FATAL"
+    }
+  ],
+  "fixFileGenerated": true,
+  "fixFilePath": "/output/DBHDS_FixFile_PF-20260126-110000_20260126.xlsx"
+}`,
+        },
+        notes: [
+          'Validates all pending records without generating HL7 or submitting',
+          'Generates XLSX fix file with all errors for staff to review',
+          'Staff must fix errors in NextGen EHR - fixes cannot be made directly in Pryzma',
+          'Part of 11am preflight → 3pm submission workflow',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/pipeline/fix-file',
+        description: 'Download the XLSX fix file for a preflight batch. Contains errors with valid values for NextGen correction.',
+        response: {
+          description: 'XLSX file download (Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet)',
+          example: `// Returns XLSX file with three worksheets:
+// 1. "Validation Errors" - All errors with patient IDs, fields, current values, valid values
+// 2. "Summary" - Stats: total errors, FATAL count, WARNING count, affected patients
+// 3. "Instructions" - How to fix errors in NextGen EHR
+
+// Query parameters:
+?id=PF-20260126-110000  // Required: preflight batch ID`,
+        },
+        notes: [
+          'Fix file contains PHI - should be downloaded on secure workstation only',
+          '"Valid Values" column shows dropdown of acceptable DBHDS codes',
+          'Staff looks up patients in NextGen and corrects the indicated fields',
+          'Next ETL run will automatically pick up corrections',
+        ],
+      },
     ],
   },
   {

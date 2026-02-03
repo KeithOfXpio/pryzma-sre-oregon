@@ -216,7 +216,7 @@ export default function PreflightDashboard() {
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Pre-flight Dashboard</h1>
-            <p className="text-gray-600 mt-1">
+            <p className="text-gray-700 mt-1">
               11am validation | 3pm submission to DBHDS
             </p>
           </div>
@@ -248,32 +248,32 @@ export default function PreflightDashboard() {
           <>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
               <div className="bg-white rounded-lg shadow p-6">
-                <div className="text-sm font-medium text-gray-500 mb-1">Pre-flight ID</div>
-                <div className="text-lg font-semibold text-gray-900">{batch.preflight_id}</div>
-                <div className="text-sm text-gray-500 mt-2">
+                <div className="text-sm font-semibold text-gray-700 mb-1">Pre-flight ID</div>
+                <div className="text-lg font-bold text-gray-900">{batch.preflight_id}</div>
+                <div className="text-sm text-gray-700 mt-2">
                   {new Date(batch.created_at).toLocaleString()}
                 </div>
               </div>
 
               <div className="bg-white rounded-lg shadow p-6">
-                <div className="text-sm font-medium text-gray-500 mb-1">Submission Deadline</div>
-                <div className="text-lg font-semibold text-orange-600">{timeRemaining}</div>
-                <div className="text-sm text-gray-500 mt-2">
+                <div className="text-sm font-semibold text-gray-700 mb-1">Submission Deadline</div>
+                <div className="text-lg font-bold text-orange-600">{timeRemaining}</div>
+                <div className="text-sm text-gray-700 mt-2">
                   {new Date(batch.scheduled_submission_time).toLocaleTimeString()}
                 </div>
               </div>
 
               <div className="bg-white rounded-lg shadow p-6">
-                <div className="text-sm font-medium text-gray-500 mb-1">Total Records</div>
+                <div className="text-sm font-semibold text-gray-700 mb-1">Total Records</div>
                 <div className="text-3xl font-bold text-gray-900">{batch.total_records}</div>
-                <div className="flex gap-4 mt-2 text-sm">
+                <div className="flex gap-4 mt-2 text-sm font-medium">
                   <span className="text-green-600">{batch.valid_records} valid</span>
                   <span className="text-red-600">{batch.error_records} errors</span>
                 </div>
               </div>
 
               <div className="bg-white rounded-lg shadow p-6">
-                <div className="text-sm font-medium text-gray-500 mb-1">Fix Progress</div>
+                <div className="text-sm font-semibold text-gray-700 mb-1">Fix Progress</div>
                 <div className="text-3xl font-bold text-blue-600">{progress?.percentFixed || 0}%</div>
                 <div className="w-full bg-gray-200 rounded-full h-2 mt-3">
                   <div
@@ -341,10 +341,10 @@ export default function PreflightDashboard() {
                       <div key={type} className="flex items-center gap-3">
                         <div className={`w-3 h-3 rounded-full bg-${statusColor}-500`}></div>
                         <div>
-                          <div className="font-medium capitalize">
+                          <div className="font-semibold text-gray-900 capitalize">
                             {type.replace('_', ' ')}
                           </div>
-                          <div className="text-sm text-gray-500">
+                          <div className="text-sm text-gray-700">
                             {status === 'sent' && notification?.sent_at
                               ? new Date(notification.sent_at).toLocaleTimeString()
                               : status}
@@ -370,16 +370,16 @@ export default function PreflightDashboard() {
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full">
-                    <thead className="bg-gray-50">
+                    <thead className="bg-gray-100">
                       <tr>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priority</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Patient</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Visit</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Field</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Current Value</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Error</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Priority</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Patient</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Visit</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Field</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Current Value</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Error</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
@@ -395,20 +395,20 @@ export default function PreflightDashboard() {
                             </span>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="font-medium">{err.consumer_id}</div>
-                            <div className="text-sm text-gray-500">
+                            <div className="font-semibold text-gray-900">{err.consumer_id}</div>
+                            <div className="text-sm text-gray-700">
                               {err.last_name}, {err.first_name}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-sm">{err.visit_number}</td>
+                          <td className="px-4 py-3 text-sm text-gray-900">{err.visit_number}</td>
                           <td className="px-4 py-3">
-                            <div className="font-mono text-sm">{err.error_field}</div>
-                            <div className="text-xs text-gray-500">{err.error_segment}</div>
+                            <div className="font-mono text-sm text-gray-900">{err.error_field}</div>
+                            <div className="text-xs text-gray-700">{err.error_segment}</div>
                           </td>
-                          <td className="px-4 py-3 text-sm font-mono">
+                          <td className="px-4 py-3 text-sm font-mono text-gray-900">
                             {err.original_value || '(empty)'}
                           </td>
-                          <td className="px-4 py-3 text-sm max-w-xs truncate" title={err.error_message}>
+                          <td className="px-4 py-3 text-sm text-gray-800 max-w-xs truncate" title={err.error_message}>
                             {err.error_message}
                           </td>
                           <td className="px-4 py-3">
@@ -442,11 +442,11 @@ export default function PreflightDashboard() {
                   </table>
                 </div>
                 {errors.length > 50 && (
-                  <div className="px-6 py-4 border-t border-gray-200 text-sm text-gray-500">
+                  <div className="px-6 py-4 border-t border-gray-200 text-sm text-gray-700">
                     Showing 50 of {errors.length} errors.{' '}
                     <a
                       href={`/api/pipeline/fix-file?id=${batch.preflight_id}`}
-                      className="text-blue-600 hover:text-blue-800"
+                      className="text-blue-600 hover:text-blue-800 font-medium"
                     >
                       Download full fix file
                     </a>
@@ -471,17 +471,17 @@ export default function PreflightDashboard() {
                   >
                     <div className="flex justify-between items-center">
                       <div>
-                        <div className="font-medium text-gray-900">{b.preflight_id}</div>
-                        <div className="text-sm text-gray-500">
+                        <div className="font-semibold text-gray-900">{b.preflight_id}</div>
+                        <div className="text-sm text-gray-700">
                           {new Date(b.created_at).toLocaleString()}
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="flex gap-4 text-sm">
+                        <div className="flex gap-4 text-sm font-medium">
                           <span className="text-green-600">{b.valid_records} valid</span>
                           <span className="text-red-600">{b.error_records} errors</span>
                         </div>
-                        <div className={`text-xs mt-1 ${
+                        <div className={`text-xs mt-1 font-medium ${
                           b.status === 'all_clean' ? 'text-green-600' : 'text-orange-600'
                         }`}>
                           {b.status.replace('_', ' ')}
@@ -492,7 +492,7 @@ export default function PreflightDashboard() {
                 ))}
               </div>
             ) : (
-              <div className="px-6 py-12 text-center text-gray-500">
+              <div className="px-6 py-12 text-center text-gray-700">
                 No pre-flight batches found for today.
                 <button
                   onClick={handleRunPreflight}
@@ -511,25 +511,25 @@ export default function PreflightDashboard() {
                     <div className="text-2xl font-bold text-gray-900">
                       {data.summary.total_batches}
                     </div>
-                    <div className="text-xs text-gray-500">Batches Today</div>
+                    <div className="text-xs font-medium text-gray-600">Batches Today</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold text-gray-900">
                       {data.summary.total_records}
                     </div>
-                    <div className="text-xs text-gray-500">Total Records</div>
+                    <div className="text-xs font-medium text-gray-600">Total Records</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold text-green-600">
                       {data.summary.total_valid}
                     </div>
-                    <div className="text-xs text-gray-500">Valid</div>
+                    <div className="text-xs font-medium text-gray-600">Valid</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold text-red-600">
                       {data.pendingErrorCount || 0}
                     </div>
-                    <div className="text-xs text-gray-500">Pending Errors</div>
+                    <div className="text-xs font-medium text-gray-600">Pending Errors</div>
                   </div>
                 </div>
               </div>
