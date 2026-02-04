@@ -156,7 +156,17 @@ export default function TrainingPage() {
     // Load progress from localStorage
     const saved = localStorage.getItem('pryzma_training_progress');
     if (saved) {
-      setProgress(JSON.parse(saved));
+      try {
+        const parsed = JSON.parse(saved);
+        // Handle both old format (array) and new format (object with modules property)
+        if (Array.isArray(parsed)) {
+          setProgress(parsed);
+        } else if (parsed && Array.isArray(parsed.modules)) {
+          setProgress(parsed.modules);
+        }
+      } catch (e) {
+        console.error('Failed to parse training progress:', e);
+      }
     }
   }, []);
 
