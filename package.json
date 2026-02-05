@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "scheduler": "npx ts-node scheduler/scheduler.ts",
-    "all": "concurrently \"npm run dev\" \"npm run scheduler\""
+    "all": "concurrently \"npm run dev\" \"npm run scheduler\"",
+    "seed:agencies": "npx ts-node scripts/seed-agencies.ts",
+    "seed:v21": "npx ts-node scripts/seed-v21-spec-changes.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",
