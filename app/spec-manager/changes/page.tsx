@@ -20,6 +20,8 @@ import {
   ExternalLink,
   Loader2,
   Settings,
+  Download,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 interface Change {
@@ -44,6 +46,7 @@ interface Change {
   created_at: string;
   change_category: string | null;
   affected_field: string | null;
+  days_old: number;
 }
 
 const SEVERITY_OPTIONS = [
@@ -71,20 +74,77 @@ const CATEGORY_OPTIONS = [
   { value: 'documentation_only', label: 'Documentation Only' },
 ];
 
+const AGE_OPTIONS = [
+  { value: '', label: 'All Ages' },
+  { value: 'new', label: 'New (< 1 day)' },
+  { value: 'recent', label: 'Recent (1-3 days)' },
+  { value: 'week', label: 'This Week (4-7 days)' },
+  { value: 'old', label: 'Old (> 7 days)' },
+  { value: 'stale', label: 'Stale (> 14 days)' },
+];
+
 export default function ChangesPage() {
   const [changes, setChanges] = useState<Change[]>([]);
   const [loading, setLoading] = useState(true);
   const [severityFilter, setSeverityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('detected');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [ageFilter, setAgeFilter] = useState('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [updating, setUpdating] = useState<number | null>(null);
   const [applying, setApplying] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [exportingNextGen, setExportingNextGen] = useState(false);
+  const [nextgenStats, setNextgenStats] = useState<{ total: number; breaking: number; major: number; stale: number } | null>(null);
 
   useEffect(() => {
     fetchChanges();
-  }, [severityFilter, statusFilter, categoryFilter]);
+    fetchNextGenStats();
+  }, [severityFilter, statusFilter, categoryFilter, ageFilter]);
+
+  async function fetchNextGenStats() {
+    try {
+      const response = await fetch('/api/spec-manager/nextgen-export');
+      if (response.ok) {
+        const data = await response.json();
+        setNextgenStats(data.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch NextGen stats:', error);
+    }
+  }
+
+  async function exportToNextGen() {
+    setExportingNextGen(true);
+    try {
+      const response = await fetch('/api/spec-manager/nextgen-export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exportAll: true }),
+      });
+
+      if (response.ok) {
+        // Download the file
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `NextGen_EHR_Impact_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        a.remove();
+      } else {
+        const error = await response.json();
+        alert(`Failed to export: ${error.error}`);
+      }
+    } catch (error) {
+      console.error('Failed to export to NextGen:', error);
+      alert('Failed to generate NextGen export. Please try again.');
+    } finally {
+      setExportingNextGen(false);
+    }
+  }
 
   async function fetchChanges() {
     setLoading(true);
@@ -97,7 +157,24 @@ export default function ChangesPage() {
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
-        setChanges(data.data || []);
+        let filteredChanges = data.data || [];
+
+        // Apply age filter client-side
+        if (ageFilter) {
+          filteredChanges = filteredChanges.filter((c: Change) => {
+            const days = c.days_old;
+            switch (ageFilter) {
+              case 'new': return days < 1;
+              case 'recent': return days >= 1 && days <= 3;
+              case 'week': return days >= 4 && days <= 7;
+              case 'old': return days > 7 && days <= 14;
+              case 'stale': return days > 14;
+              default: return true;
+            }
+          });
+        }
+
+        setChanges(filteredChanges);
         setSelectedIds([]);
       }
     } catch (error) {
@@ -261,6 +338,40 @@ export default function ChangesPage() {
     }
   };
 
+  const getAgeBadge = (daysOld: number) => {
+    if (daysOld < 1) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
+          <Clock className="w-3 h-3" /> NEW
+        </span>
+      );
+    } else if (daysOld <= 3) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">
+          <Clock className="w-3 h-3" /> {daysOld}d
+        </span>
+      );
+    } else if (daysOld <= 7) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-bold">
+          <Clock className="w-3 h-3" /> {daysOld}d
+        </span>
+      );
+    } else if (daysOld <= 14) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-xs font-bold">
+          <AlertTriangle className="w-3 h-3" /> {daysOld}d
+        </span>
+      );
+    } else {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs font-bold">
+          <AlertTriangle className="w-3 h-3" /> {daysOld}d STALE
+        </span>
+      );
+    }
+  };
+
   const breakingCount = changes.filter(c => c.severity === 'breaking').length;
   const majorCount = changes.filter(c => c.severity === 'major').length;
   const engineFixableCount = changes.filter(c => c.change_category === 'engine_fixable').length;
@@ -290,27 +401,50 @@ export default function ChangesPage() {
         </div>
 
         {/* Summary Stats */}
-        <div className="flex items-center gap-6 mt-4 pt-4 border-t-2 border-gray-200">
-          <div className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-green-600" />
-            <span className="text-black font-bold">{engineFixableCount}</span>
-            <span className="text-gray-600">Auto-Fixable</span>
+        <div className="flex items-center justify-between mt-4 pt-4 border-t-2 border-gray-200">
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-2">
+              <Zap className="w-5 h-5 text-green-600" />
+              <span className="text-black font-bold">{engineFixableCount}</span>
+              <span className="text-gray-600">Auto-Fixable</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <ExternalLink className="w-5 h-5 text-orange-600" />
+              <span className="text-black font-bold">{nextgenRequiredCount}</span>
+              <span className="text-gray-600">NextGen Required</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <XCircle className="w-5 h-5 text-red-600" />
+              <span className="text-black font-bold">{breakingCount}</span>
+              <span className="text-gray-600">Breaking</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Clock className="w-5 h-5 text-purple-600" />
+              <span className="text-black font-bold">{changes.length}</span>
+              <span className="text-gray-600">Total</span>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <ExternalLink className="w-5 h-5 text-orange-600" />
-            <span className="text-black font-bold">{nextgenRequiredCount}</span>
-            <span className="text-gray-600">NextGen Required</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <XCircle className="w-5 h-5 text-red-600" />
-            <span className="text-black font-bold">{breakingCount}</span>
-            <span className="text-gray-600">Breaking</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-purple-600" />
-            <span className="text-black font-bold">{changes.length}</span>
-            <span className="text-gray-600">Total</span>
-          </div>
+
+          {/* NextGen Export Button */}
+          {nextgenStats && nextgenStats.total > 0 && (
+            <button
+              onClick={exportToNextGen}
+              disabled={exportingNextGen}
+              className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white font-bold rounded-lg hover:bg-orange-700 disabled:opacity-50"
+            >
+              {exportingNextGen ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-4 h-4" />
+              )}
+              Export to NextGen ({nextgenStats.total})
+              {nextgenStats.breaking > 0 && (
+                <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full ml-1">
+                  {nextgenStats.breaking} BREAKING
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -343,6 +477,15 @@ export default function ChangesPage() {
               className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
             >
               {STATUS_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <select
+              value={ageFilter}
+              onChange={(e) => setAgeFilter(e.target.value)}
+              className="px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+            >
+              {AGE_OPTIONS.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
@@ -417,6 +560,7 @@ export default function ChangesPage() {
                     )}
                     {getSeverityBadge(change.severity)}
                     {getCategoryBadge(change.change_category)}
+                    {getAgeBadge(change.days_old)}
                     <div>
                       <h3 className="font-bold text-black">{change.description}</h3>
                       <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
@@ -451,6 +595,30 @@ export default function ChangesPage() {
               {/* Expanded Details */}
               {expandedId === change.id && (
                 <div className="border-t-2 border-gray-200 p-4 bg-gray-50">
+                  {/* NextGen EHR Impact Banner */}
+                  {change.change_category === 'nextgen_required' && (
+                    <div className="mb-4 p-4 bg-orange-50 border-l-4 border-orange-500 rounded-r-lg">
+                      <div className="flex items-start gap-3">
+                        <ExternalLink className="w-6 h-6 text-orange-600 flex-shrink-0 mt-0.5" />
+                        <div>
+                          <h4 className="font-bold text-orange-800 text-lg">NextGen EHR Update Required</h4>
+                          <p className="text-orange-700 text-sm mt-1">
+                            This change requires modifications in NextGen EHR forms, fields, or validation rules.
+                            Use the &quot;Export to NextGen&quot; button above to generate a detailed requirements document.
+                          </p>
+                          {change.affected_field && (
+                            <div className="mt-2 flex items-center gap-2">
+                              <span className="text-orange-700 font-medium">Affected Field:</span>
+                              <span className="font-mono text-sm bg-orange-100 text-orange-900 px-2 py-1 rounded">
+                                {change.affected_field}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-6">
                     <div>
                       <h4 className="font-bold text-black mb-2">Change Details</h4>
@@ -485,16 +653,22 @@ export default function ChangesPage() {
                     <div>
                       {change.technical_impact && (
                         <div className="mb-4">
-                          <h4 className="font-bold text-black mb-2">Technical Impact</h4>
-                          <p className="text-gray-800 text-sm bg-white rounded p-3 border border-gray-200">
+                          <h4 className="font-bold text-black mb-2 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-red-500" />
+                            Technical Impact
+                          </h4>
+                          <p className="text-gray-800 text-sm bg-red-50 rounded p-3 border border-red-200">
                             {change.technical_impact}
                           </p>
                         </div>
                       )}
                       {change.implementation_notes && (
                         <div>
-                          <h4 className="font-bold text-black mb-2">Implementation Notes</h4>
-                          <p className="text-gray-800 text-sm bg-white rounded p-3 border border-gray-200">
+                          <h4 className="font-bold text-black mb-2 flex items-center gap-2">
+                            <Wrench className="w-4 h-4 text-blue-500" />
+                            Implementation Notes
+                          </h4>
+                          <p className="text-gray-800 text-sm bg-blue-50 rounded p-3 border border-blue-200">
                             {change.implementation_notes}
                           </p>
                         </div>

@@ -556,6 +556,23 @@ export const assessmentActionOptions: LookupOption[] = [
 ];
 
 // ============================================
+// ZBB Segment - Preadmission Screening (V2.1)
+// ============================================
+
+// Screening Status (ZBB-1)
+export const screeningStatusOptions: LookupOption[] = [
+  { code: 'P', description: 'Pending' },
+  { code: 'C', description: 'Complete' },
+];
+
+// Screening Disposition (ZBB-16)
+export const dispositionOptions: LookupOption[] = [
+  { code: 'D', description: 'Discharged' },
+  { code: 'A', description: 'Admitted' },
+  { code: 'R', description: 'Referred' },
+];
+
+// ============================================
 // Virginia Agency Codes
 // ============================================
 export const agencyOptions: LookupOption[] = [
@@ -635,6 +652,9 @@ export const allLookups = {
   service_modality: serviceModalityOptions,
   modifier: modifierOptions,
   assessment_action: assessmentActionOptions,
+  // ZBB Segment (V2.1)
+  screening_status: screeningStatusOptions,
+  disposition: dispositionOptions,
 };
 
 // Helper function to get description by code

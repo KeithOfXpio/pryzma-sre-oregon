@@ -21,6 +21,8 @@ export interface PreflightError {
   current_value: string | null;
   valid_values: string[];
   priority: 'FATAL' | 'WARNING';
+  error_date?: Date;   // When the error was first detected
+  days_old?: number;   // How many days old this error is
 }
 
 // Result of fix file generation
@@ -154,6 +156,7 @@ export async function generateFixFile(
     // Define columns with proper widths
     worksheet.columns = [
       { header: 'Priority', key: 'priority', width: 10 },
+      { header: 'Days Old', key: 'days_old', width: 10 },
       { header: 'Patient ID', key: 'consumer_id', width: 15 },
       { header: 'Patient Name', key: 'patient_name', width: 25 },
       { header: 'Visit #', key: 'visit_number', width: 12 },
@@ -164,6 +167,7 @@ export async function generateFixFile(
       { header: 'Valid Values', key: 'valid_values', width: 40 },
       { header: 'Rule ID', key: 'error_code', width: 12 },
       { header: 'Error Message', key: 'error_message', width: 50 },
+      { header: 'First Detected', key: 'error_date', width: 14 },
       { header: 'Internal Patient ID', key: 'patient_id', width: 12 },
       { header: 'Internal Visit ID', key: 'visit_id', width: 12 },
     ];
@@ -199,8 +203,14 @@ export async function generateFixFile(
         ? error.valid_values
         : getValidValuesForField(error.error_field);
 
+      // Calculate days old if not provided
+      const daysOld = error.days_old ?? (error.error_date
+        ? Math.floor((now.getTime() - error.error_date.getTime()) / (1000 * 60 * 60 * 24))
+        : 0);
+
       const row = worksheet.addRow({
         priority: error.priority,
+        days_old: daysOld,
         consumer_id: error.consumer_id,
         patient_name: error.patient_name,
         visit_number: error.visit_number,
@@ -211,6 +221,7 @@ export async function generateFixFile(
         valid_values: formatValidValues(validValues),
         error_code: error.error_code,
         error_message: error.error_message,
+        error_date: error.error_date ? error.error_date.toLocaleDateString() : now.toLocaleDateString(),
         patient_id: error.patient_id,
         visit_id: error.visit_id,
       });
@@ -229,6 +240,27 @@ export async function generateFixFile(
           pattern: 'solid',
           fgColor: { argb: 'FFE066' },
         };
+      }
+
+      // Style days_old based on age (color coding)
+      const daysCell = row.getCell('days_old');
+      if (daysOld > 14) {
+        // Stale - red
+        daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6B6B' } };
+        daysCell.font = { bold: true, color: { argb: 'FFFFFF' } };
+      } else if (daysOld > 7) {
+        // Old - orange
+        daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFA500' } };
+        daysCell.font = { bold: true };
+      } else if (daysOld > 3) {
+        // Week old - yellow
+        daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE066' } };
+      } else if (daysOld >= 1) {
+        // Recent - light blue
+        daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'B3D9FF' } };
+      } else {
+        // New - green
+        daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '90EE90' } };
       }
 
       // Highlight corrected value cell (where clinician enters fix)
@@ -279,6 +311,20 @@ export async function generateFixFile(
     const submissionTime = new Date(now);
     submissionTime.setHours(15, 0, 0, 0); // 3pm
 
+    // Calculate age statistics
+    const errorsWithAge = sortedErrors.map(e => {
+      const age = e.days_old ?? (e.error_date
+        ? Math.floor((now.getTime() - e.error_date.getTime()) / (1000 * 60 * 60 * 24))
+        : 0);
+      return { ...e, calculatedAge: age };
+    });
+    const oldestError = Math.max(...errorsWithAge.map(e => e.calculatedAge), 0);
+    const staleCount = errorsWithAge.filter(e => e.calculatedAge > 14).length;
+    const oldCount = errorsWithAge.filter(e => e.calculatedAge > 7 && e.calculatedAge <= 14).length;
+    const avgAge = errorsWithAge.length > 0
+      ? Math.round(errorsWithAge.reduce((sum, e) => sum + e.calculatedAge, 0) / errorsWithAge.length)
+      : 0;
+
     summarySheet.addRows([
       { metric: 'Pre-flight ID', value: preflightId },
       { metric: 'Generated At', value: now.toLocaleString() },
@@ -290,6 +336,12 @@ export async function generateFixFile(
       { metric: '', value: '' },
       { metric: 'Unique Patients Affected', value: new Set(errors.map(e => e.patient_id)).size },
       { metric: 'Unique Visits Affected', value: new Set(errors.map(e => e.visit_id)).size },
+      { metric: '', value: '' },
+      { metric: '--- AGE STATISTICS ---', value: '' },
+      { metric: 'Oldest Error (days)', value: oldestError },
+      { metric: 'Average Age (days)', value: avgAge },
+      { metric: 'Stale Errors (> 14 days)', value: staleCount },
+      { metric: 'Old Errors (7-14 days)', value: oldCount },
     ]);
 
     // Style fatal count row
@@ -301,6 +353,35 @@ export async function generateFixFile(
         fgColor: { argb: 'FF6B6B' },
       };
       fatalRow.getCell('value').font = { bold: true, color: { argb: 'FFFFFF' } };
+    }
+
+    // Style stale errors row (row 15 - "Stale Errors (> 14 days)")
+    const staleRow = summarySheet.getRow(15);
+    if (staleCount > 0) {
+      staleRow.getCell('value').fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF6B6B' },
+      };
+      staleRow.getCell('value').font = { bold: true, color: { argb: 'FFFFFF' } };
+    }
+
+    // Style oldest error row if old
+    const oldestRow = summarySheet.getRow(13);
+    if (oldestError > 14) {
+      oldestRow.getCell('value').fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF6B6B' },
+      };
+      oldestRow.getCell('value').font = { bold: true, color: { argb: 'FFFFFF' } };
+    } else if (oldestError > 7) {
+      oldestRow.getCell('value').fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFA500' },
+      };
+      oldestRow.getCell('value').font = { bold: true };
     }
 
     // Create instructions worksheet

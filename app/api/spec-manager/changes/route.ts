@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
         sa.code as agency_code,
         sa.name as agency_name,
         sa.state_code,
-        sd.title as document_title
+        sd.title as document_title,
+        EXTRACT(DAY FROM (NOW() - sc.created_at))::integer as days_old
       FROM spec_changes sc
       JOIN state_agencies sa ON sc.agency_id = sa.id
       LEFT JOIN spec_documents sd ON sc.document_id = sd.id

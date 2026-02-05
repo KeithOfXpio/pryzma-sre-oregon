@@ -1,7 +1,13 @@
 // DBHDS Pre-Validation Engine
 // Validates records BEFORE submission to catch errors early
-// Implements rules from: CSB Data Business Rules V1.7.xlsx
-// Reference: /docs/DBHDS_BUSINESS_RULES_V1.7.txt
+// Implements rules from: CSB Data Business Rules V2.1.xlsx
+// Reference: /docs/DBHDS_BUSINESS_RULES_V2.1.txt
+//
+// V2.1 Changes (January 2026):
+//   - Added ZBB Segment (Preadmission Screening) - 16 fields
+//   - Added Rule #70: Patient Class validation (WARNING)
+//   - Added Rule #71: Diagnosis Type validation (FATAL)
+//   - Removed Rule #54: Modifier validation (no longer required)
 
 import {
   genderOptions,
@@ -28,11 +34,14 @@ import {
   dischargeClientTransactionTypeOptions,
   insuranceTypeOptions,
   transactionTypeOptions,
+  diagnosisTypeOptions,
   stateOptions,
   agencyOptions,
   serviceModalityOptions,
-  modifierOptions,
   assessmentActionOptions,
+  // V2.1: ZBB Segment lookups
+  screeningStatusOptions,
+  dispositionOptions,
   LookupOption,
 } from './lookups';
 
@@ -116,8 +125,26 @@ export interface RecordToValidate {
   modifiers?: string;
   // Diagnosis fields (DG1)
   diagnosis_code?: string;
+  diagnosis_type?: string;            // DG1.6 - Rule #71 (V2.1)
   diagnosis_start_date?: string;
   diagnosis_end_date?: string;
+  // ZBB Segment - Preadmission Screening (V2.1 - 16 fields)
+  zbb_screening_status?: string;      // ZBB.1 - P=Pending, C=Complete
+  zbb_screening_date?: string;        // ZBB.2 - Date of screening
+  zbb_screening_location?: string;    // ZBB.3 - Facility/Location
+  zbb_screener_name?: string;         // ZBB.4 - Screener name
+  zbb_screener_credentials?: string;  // ZBB.5 - Screener credentials
+  zbb_presenting_problem?: string;    // ZBB.6 - Chief complaint
+  zbb_mental_health_history?: string; // ZBB.7 - Prior MH treatment
+  zbb_substance_use_history?: string; // ZBB.8 - Prior SA treatment
+  zbb_medical_conditions?: string;    // ZBB.9 - Relevant medical conditions
+  zbb_current_medications?: string;   // ZBB.10 - Current medications
+  zbb_risk_assessment?: string;       // ZBB.11 - Risk level assessment
+  zbb_risk_factors?: string;          // ZBB.12 - Identified risk factors
+  zbb_protective_factors?: string;    // ZBB.13 - Protective factors
+  zbb_recommended_level?: string;     // ZBB.14 - Recommended LOC
+  zbb_recommended_services?: string;  // ZBB.15 - Recommended services
+  zbb_disposition?: string;           // ZBB.16 - D=Discharged, A=Admitted, R=Referred
   // Assessment fields (ZAA.24+)
   first_available_appointment?: string;
   assessment_date?: string;
@@ -170,7 +197,7 @@ const CODE_TABLES: Record<string, { options: LookupOption[]; segment: string; fi
   race: { options: raceOptions, segment: 'PID', fieldNum: '10', ruleNum: 15 },
   hispanic_origin: { options: hispanicOptions, segment: 'PID', fieldNum: '22', ruleNum: 16 },
   military_status: { options: militaryStatusOptions, segment: 'PID', fieldNum: '27', ruleNum: 19 },
-  patient_class: { options: patientClassOptions, segment: 'PV1', fieldNum: '2', ruleNum: 0 },
+  patient_class: { options: patientClassOptions, segment: 'PV1', fieldNum: '2', ruleNum: 70 },
   referral_source: { options: referralSourceOptions, segment: 'PV1', fieldNum: '18', ruleNum: 22 },
   discharge_status: { options: dischargeStatusOptions, segment: 'PV1', fieldNum: '36', ruleNum: 48 },
   type_of_residence: { options: typeOfResidenceOptions, segment: 'ZAA', fieldNum: '1', ruleNum: 20 },
@@ -199,9 +226,14 @@ const CODE_TABLES: Record<string, { options: LookupOption[]; segment: string; fi
   gender_identity: { options: genderIdentityOptions, segment: 'ZAA', fieldNum: '28', ruleNum: 14 },
   insurance_type: { options: insuranceTypeOptions, segment: 'IN1', fieldNum: '15', ruleNum: 21 },
   state: { options: stateOptions, segment: 'PID', fieldNum: '11.4', ruleNum: 11 },
-  // PR1 segment code tables (Rules #54, #55)
+  // PR1 segment code tables
   service_modality: { options: serviceModalityOptions, segment: 'PR1', fieldNum: '6', ruleNum: 55 },
-  modifiers: { options: modifierOptions, segment: 'PR1', fieldNum: '16', ruleNum: 54 },
+  // Note: Rule #54 (modifiers) REMOVED in V2.1 - no longer validated
+  // DG1 segment (V2.1)
+  diagnosis_type: { options: diagnosisTypeOptions, segment: 'DG1', fieldNum: '6', ruleNum: 71 },
+  // ZBB Segment - Preadmission Screening (V2.1)
+  zbb_screening_status: { options: screeningStatusOptions, segment: 'ZBB', fieldNum: '1', ruleNum: 72 },
+  zbb_disposition: { options: dispositionOptions, segment: 'ZBB', fieldNum: '16', ruleNum: 73 },
 };
 
 // Required fields by message type
@@ -278,6 +310,9 @@ export function validateRecord(record: RecordToValidate): ValidationResult {
   // 10. Assessment validations (Rules #45, #56, #58)
   validateAssessmentRules(record, errors, warnings);
 
+  // 11. ZBB Segment - Preadmission Screening validations (V2.1)
+  validateZBBRules(record, errors, warnings);
+
   const fatalCount = errors.filter(e => e.severity === 'FATAL').length;
   const warningCount = warnings.length;
 
@@ -319,12 +354,16 @@ function validateRequiredFields(
 
 /**
  * Validate code table values
+ * V2.1: Rule #70 (patient_class) is WARNING severity, not FATAL
  */
 function validateCodeTables(
   record: RecordToValidate,
   errors: ValidationError[],
   warnings: ValidationError[]
 ): void {
+  // Rules that should be WARNING instead of FATAL (V2.1)
+  const WARNING_RULES = [70]; // Rule #70: Patient Class
+
   for (const [fieldName, tableInfo] of Object.entries(CODE_TABLES)) {
     const value = record[fieldName];
 
@@ -337,12 +376,16 @@ function validateCodeTables(
       const suggestedFix = getSuggestedCode(value, tableInfo.options);
       const errorCode = `${tableInfo.segment} ${tableInfo.fieldNum.replace('.', '')}01`;
 
-      errors.push({
+      // V2.1: Some rules are WARNING instead of FATAL
+      const severity: ValidationSeverity = WARNING_RULES.includes(tableInfo.ruleNum) ? 'WARNING' : 'FATAL';
+      const targetArray = severity === 'FATAL' ? errors : warnings;
+
+      targetArray.push({
         field: fieldName,
         segment: tableInfo.segment,
         code: errorCode,
         message: `Must match a value in lookup table. Invalid: "${value}"`,
-        severity: 'FATAL',
+        severity,
         currentValue: value,
         validValues: validCodes,
         suggestedFix: suggestedFix
@@ -1421,6 +1464,93 @@ function validateAssessmentRules(
           });
         }
       }
+    }
+  }
+}
+
+/**
+ * V2.1: ZBB Segment - Preadmission Screening validations
+ * New segment added in V2.1 for tracking preadmission screening data
+ */
+function validateZBBRules(
+  record: RecordToValidate,
+  errors: ValidationError[],
+  warnings: ValidationError[]
+): void {
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
+
+  // ZBB.2: Screening Date validation
+  if (record.zbb_screening_date && record.zbb_screening_date.trim() !== '') {
+    const screeningDate = parseDate(record.zbb_screening_date);
+
+    if (!screeningDate) {
+      errors.push({
+        field: 'zbb_screening_date',
+        segment: 'ZBB',
+        code: 'ZBB 0201',
+        message: 'Screening Date must be a valid date in YYYYMMDD format',
+        severity: 'FATAL',
+        currentValue: record.zbb_screening_date,
+        suggestedFix: 'Enter date as YYYYMMDD (e.g., 20260115)',
+        ruleNumber: 74,
+      });
+    } else if (screeningDate > today) {
+      errors.push({
+        field: 'zbb_screening_date',
+        segment: 'ZBB',
+        code: 'ZBB 0202',
+        message: 'Screening Date cannot be a future date',
+        severity: 'FATAL',
+        currentValue: record.zbb_screening_date,
+        ruleNumber: 74,
+      });
+    }
+  }
+
+  // Cross-field validation: If screening_status is Complete, must have screening_date
+  if (record.zbb_screening_status === 'C') {
+    if (!record.zbb_screening_date || record.zbb_screening_date.trim() === '') {
+      warnings.push({
+        field: 'zbb_screening_date',
+        segment: 'ZBB',
+        code: 'ZBB 0203',
+        message: 'Screening Date is recommended when Screening Status is Complete',
+        severity: 'WARNING',
+        currentValue: null,
+        ruleNumber: 75,
+      });
+    }
+  }
+
+  // Cross-field validation: If disposition is present, screening_status should be Complete
+  if (record.zbb_disposition && record.zbb_disposition.trim() !== '') {
+    if (record.zbb_screening_status !== 'C') {
+      warnings.push({
+        field: 'zbb_screening_status',
+        segment: 'ZBB',
+        code: 'ZBB 0103',
+        message: 'Screening Status should be Complete (C) when Disposition is provided',
+        severity: 'WARNING',
+        currentValue: record.zbb_screening_status || null,
+        suggestedFix: 'C',
+        ruleNumber: 76,
+      });
+    }
+  }
+
+  // If patient_class is P (Preadmit), ZBB segment should be present
+  if (record.patient_class === 'P') {
+    if (!record.zbb_screening_status || record.zbb_screening_status.trim() === '') {
+      warnings.push({
+        field: 'zbb_screening_status',
+        segment: 'ZBB',
+        code: 'ZBB 0104',
+        message: 'ZBB Screening Status is recommended for Preadmit (P) patient class',
+        severity: 'WARNING',
+        currentValue: null,
+        ruleNumber: 77,
+      });
     }
   }
 }
