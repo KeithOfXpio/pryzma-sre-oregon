@@ -215,7 +215,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    for (const [field, group] of fieldGroups) {
+    for (const [field, group] of Array.from(fieldGroups.entries())) {
       const row = fieldsSheet.addRow({
         field: field,
         name: getFieldDisplayName(field),
