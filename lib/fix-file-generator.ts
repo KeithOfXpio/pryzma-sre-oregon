@@ -193,6 +193,7 @@ export async function generateFixFile(
     // Count stats
     let fatalCount = 0;
     let warningCount = 0;
+    const now = new Date();
 
     // Add data rows
     for (const error of sortedErrors) {
@@ -307,7 +308,6 @@ export async function generateFixFile(
       fgColor: { argb: '4472C4' },
     };
 
-    const now = new Date();
     const submissionTime = new Date(now);
     submissionTime.setHours(15, 0, 0, 0); // 3pm
 
