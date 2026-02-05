@@ -69,6 +69,23 @@ interface ExtractedRecord {
   independent_living_status: string | null;
   first_available_appointment: string | null;
   system_transaction_type: string | null;
+  // V2.1 ZBB Preadmission Screening fields
+  zbb_screening_status: string | null;
+  zbb_screening_date: string | null;
+  zbb_screening_location: string | null;
+  zbb_screener_name: string | null;
+  zbb_screener_credentials: string | null;
+  zbb_presenting_problem: string | null;
+  zbb_mental_health_history: string | null;
+  zbb_substance_use_history: string | null;
+  zbb_medical_conditions: string | null;
+  zbb_current_medications: string | null;
+  zbb_risk_assessment: string | null;
+  zbb_risk_factors: string | null;
+  zbb_protective_factors: string | null;
+  zbb_recommended_level: string | null;
+  zbb_recommended_services: string | null;
+  zbb_disposition: string | null;
 }
 
 interface ValidationCheck {
@@ -89,6 +106,8 @@ interface TransformMapping {
   hl7_segment: string;
   hl7_field: string;
   hl7_value: string;
+  is_v21?: boolean;  // V2.1 specification - new field
+  nextgen_source?: string;  // NextGen EHR source location
 }
 
 interface DiagnosisRecord {
@@ -282,65 +301,99 @@ function validateRecord(record: ExtractedRecord): ValidationCheck[] {
   return checks;
 }
 
-// Build transform mappings - COMPLETE per DBHDS Interface Design v1.8
+// Build transform mappings - COMPLETE per DBHDS Interface Design v2.1
 function buildTransformMappings(record: ExtractedRecord): TransformMapping[] {
   const mappings: TransformMapping[] = [];
 
   // ===== PID SEGMENT - Patient Identification =====
-  mappings.push({ source_field: 'consumer_id', source_value: record.consumer_id, hl7_segment: 'PID', hl7_field: 'PID-2 (Patient ID)', hl7_value: `${record.consumer_id}^^^${AGENCY_CODE}^PI` });
-  mappings.push({ source_field: 'last_name', source_value: record.last_name, hl7_segment: 'PID', hl7_field: 'PID-5.1 (Family Name)', hl7_value: record.last_name });
-  mappings.push({ source_field: 'first_name', source_value: record.first_name, hl7_segment: 'PID', hl7_field: 'PID-5.2 (Given Name)', hl7_value: record.first_name });
-  mappings.push({ source_field: 'middle_name', source_value: record.middle_name, hl7_segment: 'PID', hl7_field: 'PID-5.3 (Middle Name)', hl7_value: record.middle_name || '' });
-  mappings.push({ source_field: 'date_of_birth', source_value: record.date_of_birth, hl7_segment: 'PID', hl7_field: 'PID-7 (DOB)', hl7_value: formatHL7Date(record.date_of_birth) });
-  mappings.push({ source_field: 'gender_code', source_value: record.gender_code, hl7_segment: 'PID', hl7_field: 'PID-8 (Sex)', hl7_value: record.gender_code || '' });
-  mappings.push({ source_field: 'race_code', source_value: record.race_code, hl7_segment: 'PID', hl7_field: 'PID-10 (Race)', hl7_value: record.race_code || '' });
-  mappings.push({ source_field: 'street_address', source_value: record.street_address, hl7_segment: 'PID', hl7_field: 'PID-11 (Address)', hl7_value: record.street_address || '' });
-  mappings.push({ source_field: 'phone', source_value: record.phone, hl7_segment: 'PID', hl7_field: 'PID-13 (Phone)', hl7_value: record.phone || '' });
-  mappings.push({ source_field: 'ssn', source_value: record.ssn, hl7_segment: 'PID', hl7_field: 'PID-19 (SSN)', hl7_value: record.ssn?.replace(/-/g, '') || '' });
-  mappings.push({ source_field: 'hispanic_origin_code', source_value: record.hispanic_origin_code, hl7_segment: 'PID', hl7_field: 'PID-22 (Ethnicity)', hl7_value: record.hispanic_origin_code || '' });
-  mappings.push({ source_field: 'military_status', source_value: record.military_status, hl7_segment: 'PID', hl7_field: 'PID-27 (Veteran Status)', hl7_value: record.military_status || '' });
+  mappings.push({ source_field: 'consumer_id', source_value: record.consumer_id, hl7_segment: 'PID', hl7_field: 'PID-2 (Patient ID)', hl7_value: `${record.consumer_id}^^^${AGENCY_CODE}^PI`, nextgen_source: 'Patient.PatientID → EPM.Patients.PatientID' });
+  mappings.push({ source_field: 'last_name', source_value: record.last_name, hl7_segment: 'PID', hl7_field: 'PID-5.1 (Family Name)', hl7_value: record.last_name, nextgen_source: 'Patient.LastName → EPM.Patients.LastName' });
+  mappings.push({ source_field: 'first_name', source_value: record.first_name, hl7_segment: 'PID', hl7_field: 'PID-5.2 (Given Name)', hl7_value: record.first_name, nextgen_source: 'Patient.FirstName → EPM.Patients.FirstName' });
+  mappings.push({ source_field: 'middle_name', source_value: record.middle_name, hl7_segment: 'PID', hl7_field: 'PID-5.3 (Middle Name)', hl7_value: record.middle_name || '', nextgen_source: 'Patient.MiddleName → EPM.Patients.MiddleName' });
+  mappings.push({ source_field: 'date_of_birth', source_value: record.date_of_birth, hl7_segment: 'PID', hl7_field: 'PID-7 (DOB)', hl7_value: formatHL7Date(record.date_of_birth), nextgen_source: 'Patient.DOB → EPM.Patients.DateOfBirth' });
+  mappings.push({ source_field: 'gender_code', source_value: record.gender_code, hl7_segment: 'PID', hl7_field: 'PID-8 (Sex)', hl7_value: record.gender_code || '', nextgen_source: 'Patient.Gender → EPM.Patients.Sex [Lookup: Gender_Codes]' });
+  mappings.push({ source_field: 'race_code', source_value: record.race_code, hl7_segment: 'PID', hl7_field: 'PID-10 (Race)', hl7_value: record.race_code || '', nextgen_source: 'Patient.Race → EPM.PatientRace.RaceID [Lookup: Race_Codes]' });
+  mappings.push({ source_field: 'street_address', source_value: record.street_address, hl7_segment: 'PID', hl7_field: 'PID-11.1 (Street)', hl7_value: record.street_address || '', nextgen_source: 'Patient.Address1 → EPM.PatientAddress.Address1' });
+  mappings.push({ source_field: 'city', source_value: record.city, hl7_segment: 'PID', hl7_field: 'PID-11.3 (City)', hl7_value: record.city || '', nextgen_source: 'Patient.City → EPM.PatientAddress.City' });
+  mappings.push({ source_field: 'state', source_value: record.state, hl7_segment: 'PID', hl7_field: 'PID-11.4 (State)', hl7_value: record.state || '', nextgen_source: 'Patient.State → EPM.PatientAddress.State' });
+  mappings.push({ source_field: 'zip_code', source_value: record.zip_code, hl7_segment: 'PID', hl7_field: 'PID-11.5 (Zip)', hl7_value: record.zip_code || '', nextgen_source: 'Patient.Zip → EPM.PatientAddress.ZipCode' });
+  mappings.push({ source_field: 'phone', source_value: record.phone, hl7_segment: 'PID', hl7_field: 'PID-13 (Phone)', hl7_value: record.phone || '', nextgen_source: 'Patient.HomePhone → EPM.PatientPhone.PhoneNumber' });
+  mappings.push({ source_field: 'ssn', source_value: record.ssn, hl7_segment: 'PID', hl7_field: 'PID-19 (SSN)', hl7_value: record.ssn?.replace(/-/g, '') || '', nextgen_source: 'Patient.SSN → EPM.Patients.SSN [Encrypted]' });
+  mappings.push({ source_field: 'hispanic_origin_code', source_value: record.hispanic_origin_code, hl7_segment: 'PID', hl7_field: 'PID-22 (Ethnicity)', hl7_value: record.hispanic_origin_code || '', nextgen_source: 'Patient.Ethnicity → EPM.PatientEthnicity.EthnicityID [Lookup: Ethnicity_Codes]' });
+  mappings.push({ source_field: 'military_status', source_value: record.military_status, hl7_segment: 'PID', hl7_field: 'PID-27 (Veteran Status)', hl7_value: record.military_status || '', nextgen_source: 'Patient.MilitaryStatus → EPM.Patients.MilitaryStatus [Lookup: Military_Codes]' });
 
   // ===== PV1 SEGMENT - Patient Visit =====
-  mappings.push({ source_field: 'patient_class', source_value: record.patient_class, hl7_segment: 'PV1', hl7_field: 'PV1-2 (Patient Class)', hl7_value: record.patient_class });
-  mappings.push({ source_field: 'referral_source_code', source_value: record.referral_source_code, hl7_segment: 'PV1', hl7_field: 'PV1-16 (Referral Source)', hl7_value: record.referral_source_code || '' });
-  mappings.push({ source_field: 'discharge_status', source_value: record.discharge_status, hl7_segment: 'PV1', hl7_field: 'PV1-36 (Discharge Status)', hl7_value: record.discharge_status || '' });
-  mappings.push({ source_field: 'admission_date', source_value: record.admission_date, hl7_segment: 'PV1', hl7_field: 'PV1-44 (Admit Date)', hl7_value: formatHL7Date(record.admission_date) });
-  mappings.push({ source_field: 'discharge_date', source_value: record.discharge_date, hl7_segment: 'PV1', hl7_field: 'PV1-45 (Discharge Date)', hl7_value: formatHL7Date(record.discharge_date) });
+  mappings.push({ source_field: 'visit_number', source_value: record.visit_number, hl7_segment: 'PV1', hl7_field: 'PV1-1 (Set ID)', hl7_value: '1', nextgen_source: 'Encounter.EncounterID → EPM.Encounters.EncounterID' });
+  mappings.push({ source_field: 'patient_class', source_value: record.patient_class, hl7_segment: 'PV1', hl7_field: 'PV1-2 (Patient Class)', hl7_value: record.patient_class, nextgen_source: 'Encounter.PatientClass → EPM.Encounters.PatientClass [Lookup: Patient_Class]' });
+  mappings.push({ source_field: 'referral_source_code', source_value: record.referral_source_code, hl7_segment: 'PV1', hl7_field: 'PV1-16 (Referral Source)', hl7_value: record.referral_source_code || '', nextgen_source: 'Encounter.ReferralSource → EPM.Encounters.ReferralSourceID [Lookup: Referral_Codes]' });
+  mappings.push({ source_field: 'discharge_status', source_value: record.discharge_status, hl7_segment: 'PV1', hl7_field: 'PV1-36 (Discharge Status)', hl7_value: record.discharge_status || '', nextgen_source: 'Encounter.DischargeStatus → EPM.Encounters.DischargeStatusID [Lookup: Discharge_Codes]' });
+  mappings.push({ source_field: 'admission_date', source_value: record.admission_date, hl7_segment: 'PV1', hl7_field: 'PV1-44 (Admit Date)', hl7_value: formatHL7Date(record.admission_date), nextgen_source: 'Encounter.AdmitDate → EPM.Encounters.EncounterDate' });
+  mappings.push({ source_field: 'discharge_date', source_value: record.discharge_date, hl7_segment: 'PV1', hl7_field: 'PV1-45 (Discharge Date)', hl7_value: formatHL7Date(record.discharge_date), nextgen_source: 'Encounter.DischargeDate → EPM.Encounters.DischargeDate' });
+
+  // ===== DG1 SEGMENT - Diagnosis =====
+  mappings.push({ source_field: 'diagnosis_code', source_value: '(from diagnoses table)', hl7_segment: 'DG1', hl7_field: 'DG1-3 (Diagnosis Code)', hl7_value: '(ICD-10 code)', nextgen_source: 'Problem.ICD10 → EHR.PatientProblems.ICD10Code' });
+  mappings.push({ source_field: 'diagnosis_description', source_value: '(from diagnoses table)', hl7_segment: 'DG1', hl7_field: 'DG1-4 (Description)', hl7_value: '(diagnosis text)', nextgen_source: 'Problem.Description → EHR.PatientProblems.ProblemDescription' });
+  mappings.push({ source_field: 'diagnosis_start_date', source_value: '(from diagnoses table)', hl7_segment: 'DG1', hl7_field: 'DG1-5 (Diagnosis Date)', hl7_value: '(YYYYMMDD)', nextgen_source: 'Problem.OnsetDate → EHR.PatientProblems.OnsetDate' });
+  // V2.1 NEW FIELD - DG1-6 Diagnosis Type (Rule #71)
+  mappings.push({ source_field: 'diagnosis_type', source_value: '(from diagnoses table)', hl7_segment: 'DG1', hl7_field: 'DG1-6 (Diagnosis Type)', hl7_value: 'A|F|W|D', is_v21: true, nextgen_source: 'Problem.DiagnosisType → EHR.PatientProblems.DiagnosisTypeID [V2.1 Rule #71]' });
 
   // ===== ZAA SEGMENT - DBHDS Behavioral Health Custom Segment =====
   // Social/Environmental Fields
-  mappings.push({ source_field: 'type_of_residence', source_value: record.type_of_residence, hl7_segment: 'ZAA', hl7_field: 'ZAA-1 (Residence Type)', hl7_value: record.type_of_residence || '' });
-  mappings.push({ source_field: 'school_attendance', source_value: record.school_attendance, hl7_segment: 'ZAA', hl7_field: 'ZAA-2 (School Attendance)', hl7_value: record.school_attendance || '' });
-  mappings.push({ source_field: 'education_level', source_value: record.education_level, hl7_segment: 'ZAA', hl7_field: 'ZAA-3 (Education Level)', hl7_value: record.education_level || '' });
-  mappings.push({ source_field: 'employment_status', source_value: record.employment_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-4 (Employment)', hl7_value: record.employment_status || '' });
-  mappings.push({ source_field: 'prior_episodes', source_value: record.prior_episodes, hl7_segment: 'ZAA', hl7_field: 'ZAA-5 (Prior Episodes)', hl7_value: record.prior_episodes || '' });
+  mappings.push({ source_field: 'type_of_residence', source_value: record.type_of_residence, hl7_segment: 'ZAA', hl7_field: 'ZAA-1 (Residence Type)', hl7_value: record.type_of_residence || '', nextgen_source: 'Assessment.LivingSituation → EHR.Assessments.ResidenceTypeID [Lookup: Residence_Codes]' });
+  mappings.push({ source_field: 'school_attendance', source_value: record.school_attendance, hl7_segment: 'ZAA', hl7_field: 'ZAA-2 (School Attendance)', hl7_value: record.school_attendance || '', nextgen_source: 'Assessment.SchoolStatus → EHR.Assessments.SchoolAttendanceID [Lookup: School_Codes]' });
+  mappings.push({ source_field: 'education_level', source_value: record.education_level, hl7_segment: 'ZAA', hl7_field: 'ZAA-3 (Education Level)', hl7_value: record.education_level || '', nextgen_source: 'Assessment.EducationLevel → EHR.Assessments.EducationLevelID [Lookup: Education_Codes]' });
+  mappings.push({ source_field: 'employment_status', source_value: record.employment_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-4 (Employment)', hl7_value: record.employment_status || '', nextgen_source: 'Assessment.EmploymentStatus → EHR.Assessments.EmploymentStatusID [Lookup: Employment_Codes]' });
+  mappings.push({ source_field: 'prior_episodes', source_value: record.prior_episodes, hl7_segment: 'ZAA', hl7_field: 'ZAA-5 (Prior Episodes)', hl7_value: record.prior_episodes || '', nextgen_source: 'Assessment.PriorEpisodes → EHR.Assessments.PriorTreatmentCount' });
 
   // Primary Substance (ZAA-6 thru ZAA-9)
-  mappings.push({ source_field: 'drug_type_primary', source_value: record.drug_type_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-6 (Primary Drug)', hl7_value: record.drug_type_primary || '' });
-  mappings.push({ source_field: 'method_primary', source_value: record.method_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-7 (Primary Method)', hl7_value: record.method_primary || '' });
-  mappings.push({ source_field: 'frequency_primary', source_value: record.frequency_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-8 (Primary Frequency)', hl7_value: record.frequency_primary || '' });
-  mappings.push({ source_field: 'age_first_use_primary', source_value: record.age_first_use_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-9 (Primary Age First Use)', hl7_value: record.age_first_use_primary || '' });
+  mappings.push({ source_field: 'drug_type_primary', source_value: record.drug_type_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-6 (Primary Drug)', hl7_value: record.drug_type_primary || '', nextgen_source: 'SubstanceUse.PrimaryDrug → EHR.SubstanceUse.DrugTypeID [Lookup: Drug_Type_Codes]' });
+  mappings.push({ source_field: 'method_primary', source_value: record.method_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-7 (Primary Method)', hl7_value: record.method_primary || '', nextgen_source: 'SubstanceUse.PrimaryMethod → EHR.SubstanceUse.RouteOfAdmin [Lookup: Route_Codes]' });
+  mappings.push({ source_field: 'frequency_primary', source_value: record.frequency_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-8 (Primary Frequency)', hl7_value: record.frequency_primary || '', nextgen_source: 'SubstanceUse.PrimaryFrequency → EHR.SubstanceUse.FrequencyID [Lookup: Frequency_Codes]' });
+  mappings.push({ source_field: 'age_first_use_primary', source_value: record.age_first_use_primary, hl7_segment: 'ZAA', hl7_field: 'ZAA-9 (Primary Age First Use)', hl7_value: record.age_first_use_primary || '', nextgen_source: 'SubstanceUse.AgeFirstUse → EHR.SubstanceUse.AgeAtFirstUse' });
 
   // Secondary Substance (ZAA-10 thru ZAA-13)
-  mappings.push({ source_field: 'drug_type_secondary', source_value: record.drug_type_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-10 (Secondary Drug)', hl7_value: record.drug_type_secondary || '' });
-  mappings.push({ source_field: 'method_secondary', source_value: record.method_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-11 (Secondary Method)', hl7_value: record.method_secondary || '' });
-  mappings.push({ source_field: 'frequency_secondary', source_value: record.frequency_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-12 (Secondary Frequency)', hl7_value: record.frequency_secondary || '' });
-  mappings.push({ source_field: 'age_first_use_secondary', source_value: record.age_first_use_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-13 (Secondary Age First Use)', hl7_value: record.age_first_use_secondary || '' });
+  mappings.push({ source_field: 'drug_type_secondary', source_value: record.drug_type_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-10 (Secondary Drug)', hl7_value: record.drug_type_secondary || '', nextgen_source: 'SubstanceUse.SecondaryDrug → EHR.SubstanceUse.DrugTypeID [Secondary]' });
+  mappings.push({ source_field: 'method_secondary', source_value: record.method_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-11 (Secondary Method)', hl7_value: record.method_secondary || '', nextgen_source: 'SubstanceUse.SecondaryMethod → EHR.SubstanceUse.RouteOfAdmin [Secondary]' });
+  mappings.push({ source_field: 'frequency_secondary', source_value: record.frequency_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-12 (Secondary Frequency)', hl7_value: record.frequency_secondary || '', nextgen_source: 'SubstanceUse.SecondaryFrequency → EHR.SubstanceUse.FrequencyID [Secondary]' });
+  mappings.push({ source_field: 'age_first_use_secondary', source_value: record.age_first_use_secondary, hl7_segment: 'ZAA', hl7_field: 'ZAA-13 (Secondary Age First Use)', hl7_value: record.age_first_use_secondary || '', nextgen_source: 'SubstanceUse.SecondaryAgeFirstUse → EHR.SubstanceUse.AgeAtFirstUse [Secondary]' });
 
   // Tertiary Substance (ZAA-14 thru ZAA-17)
-  mappings.push({ source_field: 'drug_type_tertiary', source_value: record.drug_type_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-14 (Tertiary Drug)', hl7_value: record.drug_type_tertiary || '' });
-  mappings.push({ source_field: 'method_tertiary', source_value: record.method_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-15 (Tertiary Method)', hl7_value: record.method_tertiary || '' });
-  mappings.push({ source_field: 'frequency_tertiary', source_value: record.frequency_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-16 (Tertiary Frequency)', hl7_value: record.frequency_tertiary || '' });
-  mappings.push({ source_field: 'age_first_use_tertiary', source_value: record.age_first_use_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-17 (Tertiary Age First Use)', hl7_value: record.age_first_use_tertiary || '' });
+  mappings.push({ source_field: 'drug_type_tertiary', source_value: record.drug_type_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-14 (Tertiary Drug)', hl7_value: record.drug_type_tertiary || '', nextgen_source: 'SubstanceUse.TertiaryDrug → EHR.SubstanceUse.DrugTypeID [Tertiary]' });
+  mappings.push({ source_field: 'method_tertiary', source_value: record.method_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-15 (Tertiary Method)', hl7_value: record.method_tertiary || '', nextgen_source: 'SubstanceUse.TertiaryMethod → EHR.SubstanceUse.RouteOfAdmin [Tertiary]' });
+  mappings.push({ source_field: 'frequency_tertiary', source_value: record.frequency_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-16 (Tertiary Frequency)', hl7_value: record.frequency_tertiary || '', nextgen_source: 'SubstanceUse.TertiaryFrequency → EHR.SubstanceUse.FrequencyID [Tertiary]' });
+  mappings.push({ source_field: 'age_first_use_tertiary', source_value: record.age_first_use_tertiary, hl7_segment: 'ZAA', hl7_field: 'ZAA-17 (Tertiary Age First Use)', hl7_value: record.age_first_use_tertiary || '', nextgen_source: 'SubstanceUse.TertiaryAgeFirstUse → EHR.SubstanceUse.AgeAtFirstUse [Tertiary]' });
 
   // Clinical Fields
-  mappings.push({ source_field: 'pregnant_status', source_value: record.pregnant_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-18 (Pregnant)', hl7_value: record.pregnant_status || '' });
-  mappings.push({ source_field: 'gender_identity', source_value: record.gender_identity, hl7_segment: 'ZAA', hl7_field: 'ZAA-19 (Gender Identity)', hl7_value: record.gender_identity || '' });
-  mappings.push({ source_field: 'smi_sed_status', source_value: record.smi_sed_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-20 (SMI/SED)', hl7_value: record.smi_sed_status || '' });
-  mappings.push({ source_field: 'independent_living_status', source_value: record.independent_living_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-21 (Independent Living)', hl7_value: record.independent_living_status || '' });
+  mappings.push({ source_field: 'pregnant_status', source_value: record.pregnant_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-18 (Pregnant)', hl7_value: record.pregnant_status || '', nextgen_source: 'Assessment.PregnancyStatus → EHR.Assessments.PregnancyStatusID [Lookup: YN_Codes]' });
+  mappings.push({ source_field: 'gender_identity', source_value: record.gender_identity, hl7_segment: 'ZAA', hl7_field: 'ZAA-19 (Gender Identity)', hl7_value: record.gender_identity || '', nextgen_source: 'Patient.GenderIdentity → EPM.Patients.GenderIdentityID [Lookup: Gender_Identity_Codes]' });
+  mappings.push({ source_field: 'smi_sed_status', source_value: record.smi_sed_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-20 (SMI/SED)', hl7_value: record.smi_sed_status || '', nextgen_source: 'Assessment.SMI_SED → EHR.Assessments.SMI_SED_StatusID [Lookup: SMI_SED_Codes]' });
+  mappings.push({ source_field: 'independent_living_status', source_value: record.independent_living_status, hl7_segment: 'ZAA', hl7_field: 'ZAA-21 (Independent Living)', hl7_value: record.independent_living_status || '', nextgen_source: 'Assessment.IndependentLiving → EHR.Assessments.IndependentLivingID [Lookup: YN_Codes]' });
+  mappings.push({ source_field: 'first_available_appointment', source_value: record.first_available_appointment, hl7_segment: 'ZAA', hl7_field: 'ZAA-22 (First Appointment)', hl7_value: formatHL7Date(record.first_available_appointment), nextgen_source: 'Appointment.FirstAvailable → EPM.Appointments.FirstAvailableDate' });
+  mappings.push({ source_field: 'system_transaction_type', source_value: record.system_transaction_type, hl7_segment: 'ZAA', hl7_field: 'ZAA-23 (Transaction Type)', hl7_value: record.system_transaction_type || 'A', nextgen_source: 'System.TransactionType → Computed from Message Type' });
 
-  // Transaction Control
-  mappings.push({ source_field: 'system_transaction_type', source_value: record.system_transaction_type, hl7_segment: 'ZAA', hl7_field: 'ZAA-23 (Transaction Type)', hl7_value: record.system_transaction_type || 'A' });
+  // ===== ZBB SEGMENT - V2.1 Preadmission Screening (NEW in V2.1) =====
+  mappings.push({ source_field: 'zbb_screening_status', source_value: record.zbb_screening_status, hl7_segment: 'ZBB', hl7_field: 'ZBB-1 (Screening Status)', hl7_value: record.zbb_screening_status || '', is_v21: true, nextgen_source: 'Screening.Status → EHR.PreadmissionScreening.StatusID [V2.1 NEW - Lookup: P=Pending, C=Complete]' });
+  mappings.push({ source_field: 'zbb_screening_date', source_value: record.zbb_screening_date, hl7_segment: 'ZBB', hl7_field: 'ZBB-2 (Screening Date)', hl7_value: formatHL7Date(record.zbb_screening_date), is_v21: true, nextgen_source: 'Screening.Date → EHR.PreadmissionScreening.ScreeningDate [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_screening_location', source_value: record.zbb_screening_location, hl7_segment: 'ZBB', hl7_field: 'ZBB-3 (Screening Location)', hl7_value: record.zbb_screening_location || '', is_v21: true, nextgen_source: 'Screening.Location → EHR.PreadmissionScreening.FacilityCode [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_screener_name', source_value: record.zbb_screener_name, hl7_segment: 'ZBB', hl7_field: 'ZBB-4 (Screener Name)', hl7_value: record.zbb_screener_name || '', is_v21: true, nextgen_source: 'Screening.ScreenerName → EHR.PreadmissionScreening.ScreenerName [V2.1 NEW - XCN format]' });
+  mappings.push({ source_field: 'zbb_screener_credentials', source_value: record.zbb_screener_credentials, hl7_segment: 'ZBB', hl7_field: 'ZBB-5 (Screener Credentials)', hl7_value: record.zbb_screener_credentials || '', is_v21: true, nextgen_source: 'Screening.Credentials → EHR.Providers.Credentials [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_presenting_problem', source_value: record.zbb_presenting_problem, hl7_segment: 'ZBB', hl7_field: 'ZBB-6 (Presenting Problem)', hl7_value: record.zbb_presenting_problem || '', is_v21: true, nextgen_source: 'Screening.ChiefComplaint → EHR.PreadmissionScreening.PresentingProblem [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_mental_health_history', source_value: record.zbb_mental_health_history, hl7_segment: 'ZBB', hl7_field: 'ZBB-7 (MH History)', hl7_value: record.zbb_mental_health_history || '', is_v21: true, nextgen_source: 'Screening.MHHistory → EHR.PreadmissionScreening.MentalHealthHistory [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_substance_use_history', source_value: record.zbb_substance_use_history, hl7_segment: 'ZBB', hl7_field: 'ZBB-8 (SA History)', hl7_value: record.zbb_substance_use_history || '', is_v21: true, nextgen_source: 'Screening.SAHistory → EHR.PreadmissionScreening.SubstanceUseHistory [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_medical_conditions', source_value: record.zbb_medical_conditions, hl7_segment: 'ZBB', hl7_field: 'ZBB-9 (Medical Conditions)', hl7_value: record.zbb_medical_conditions || '', is_v21: true, nextgen_source: 'Screening.MedicalConditions → EHR.PreadmissionScreening.MedicalConditions [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_current_medications', source_value: record.zbb_current_medications, hl7_segment: 'ZBB', hl7_field: 'ZBB-10 (Current Meds)', hl7_value: record.zbb_current_medications || '', is_v21: true, nextgen_source: 'Screening.CurrentMeds → EHR.PreadmissionScreening.CurrentMedications [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_risk_assessment', source_value: record.zbb_risk_assessment, hl7_segment: 'ZBB', hl7_field: 'ZBB-11 (Risk Assessment)', hl7_value: record.zbb_risk_assessment || '', is_v21: true, nextgen_source: 'Screening.RiskLevel → EHR.PreadmissionScreening.RiskAssessmentResult [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_risk_factors', source_value: record.zbb_risk_factors, hl7_segment: 'ZBB', hl7_field: 'ZBB-12 (Risk Factors)', hl7_value: record.zbb_risk_factors || '', is_v21: true, nextgen_source: 'Screening.RiskFactors → EHR.PreadmissionScreening.IdentifiedRiskFactors [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_protective_factors', source_value: record.zbb_protective_factors, hl7_segment: 'ZBB', hl7_field: 'ZBB-13 (Protective Factors)', hl7_value: record.zbb_protective_factors || '', is_v21: true, nextgen_source: 'Screening.ProtectiveFactors → EHR.PreadmissionScreening.ProtectiveFactors [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_recommended_level', source_value: record.zbb_recommended_level, hl7_segment: 'ZBB', hl7_field: 'ZBB-14 (Recommended LOC)', hl7_value: record.zbb_recommended_level || '', is_v21: true, nextgen_source: 'Screening.RecommendedLOC → EHR.PreadmissionScreening.RecommendedLevelOfCare [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_recommended_services', source_value: record.zbb_recommended_services, hl7_segment: 'ZBB', hl7_field: 'ZBB-15 (Recommended Services)', hl7_value: record.zbb_recommended_services || '', is_v21: true, nextgen_source: 'Screening.RecommendedServices → EHR.PreadmissionScreening.RecommendedServices [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_disposition', source_value: record.zbb_disposition, hl7_segment: 'ZBB', hl7_field: 'ZBB-16 (Disposition)', hl7_value: record.zbb_disposition || '', is_v21: true, nextgen_source: 'Screening.Disposition → EHR.PreadmissionScreening.DispositionID [V2.1 NEW - Lookup: D=Discharged, A=Admitted, R=Referred]' });
+
+  // ===== IN1 SEGMENT - Insurance =====
+  mappings.push({ source_field: 'plan_id', source_value: '(from insurances table)', hl7_segment: 'IN1', hl7_field: 'IN1-2 (Insurance Plan)', hl7_value: '(plan code)', nextgen_source: 'Insurance.PlanID → EPM.PatientInsurance.PlanID' });
+  mappings.push({ source_field: 'company_id', source_value: '(from insurances table)', hl7_segment: 'IN1', hl7_field: 'IN1-3 (Insurance Company)', hl7_value: '(company code)', nextgen_source: 'Insurance.CompanyID → EPM.PatientInsurance.PayerID' });
+  mappings.push({ source_field: 'insurance_type', source_value: '(from insurances table)', hl7_segment: 'IN1', hl7_field: 'IN1-15 (Insurance Type)', hl7_value: '(type code)', nextgen_source: 'Insurance.Type → EPM.PatientInsurance.InsuranceTypeID [Lookup: Insurance_Type_Codes]' });
+  mappings.push({ source_field: 'medicaid_number', source_value: '(from insurances table)', hl7_segment: 'IN1', hl7_field: 'IN1-36 (Policy Number)', hl7_value: '(medicaid #)', nextgen_source: 'Insurance.MedicaidNumber → EPM.PatientInsurance.PolicyNumber' });
 
   return mappings;
 }

@@ -1179,15 +1179,27 @@ export default function PipelinePage() {
               {/* Transform Tab */}
               {selectedTab === 'transform' && (
                 <div>
-                  <h3 className="text-lg font-bold text-black mb-4">
-                    Field-by-Field Transform Mapping (Database → HL7)
-                  </h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-black">
+                      Field-by-Field Transform Mapping (Database → HL7)
+                    </h3>
+                    <div className="flex items-center gap-4">
+                      <span className="flex items-center gap-2 text-sm">
+                        <span className="w-4 h-4 bg-amber-400 rounded"></span>
+                        <span className="font-medium text-black">V2.1 NEW</span>
+                      </span>
+                      <span className="text-sm text-gray-600">Hover Source Value for NextGen location</span>
+                    </div>
+                  </div>
                   <div className="space-y-6">
                     {result.processedRecords.filter(p => p.isValid).map((processed) => (
                       <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="p-4 bg-purple-200">
                           <span className="font-bold text-black text-lg">
                             {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
+                          </span>
+                          <span className="ml-4 text-sm text-purple-800">
+                            ({processed.transformMappings.length} fields mapped)
                           </span>
                         </div>
                         <div className="p-4 bg-white overflow-x-auto">
@@ -1203,20 +1215,50 @@ export default function PipelinePage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {processed.transformMappings.map((mapping, idx) => (
-                                <tr key={idx} className="border-b border-gray-300 hover:bg-yellow-50">
-                                  <td className="p-3 font-mono text-sm bg-blue-100 text-black font-bold">{mapping.source_field}</td>
-                                  <td className="p-3 font-mono text-sm text-black font-medium">
-                                    {mapping.source_value || <span className="text-red-600 font-bold">NULL</span>}
+                              {processed.transformMappings.map((mapping: { source_field: string; source_value: string | null; hl7_segment: string; hl7_field: string; hl7_value: string; is_v21?: boolean; nextgen_source?: string }, idx: number) => (
+                                <tr key={idx} className={`border-b border-gray-300 ${mapping.is_v21 ? 'bg-amber-100 hover:bg-amber-200' : 'hover:bg-yellow-50'}`}>
+                                  <td className={`p-3 font-mono text-sm text-black font-bold ${mapping.is_v21 ? 'bg-amber-200' : 'bg-blue-100'}`}>
+                                    {mapping.source_field}
+                                    {mapping.is_v21 && (
+                                      <span className="ml-2 px-2 py-0.5 bg-amber-500 text-white text-xs font-bold rounded">V2.1</span>
+                                    )}
+                                  </td>
+                                  <td className="p-3 font-mono text-sm text-black font-medium relative group">
+                                    <span className="cursor-help">
+                                      {mapping.source_value || <span className="text-red-600 font-bold">NULL</span>}
+                                    </span>
+                                    {mapping.nextgen_source && (
+                                      <div className="absolute z-50 hidden group-hover:block left-0 top-full mt-1 p-3 bg-gray-900 text-white text-xs rounded-lg shadow-xl max-w-md whitespace-normal">
+                                        <div className="font-bold text-yellow-400 mb-1">NextGen EHR Location:</div>
+                                        <div className="font-mono">{mapping.nextgen_source}</div>
+                                      </div>
+                                    )}
                                   </td>
                                   <td className="p-3 text-center text-purple-700 font-bold text-lg">→</td>
-                                  <td className="p-3 font-mono text-sm bg-green-200 text-black font-bold">{mapping.hl7_segment}</td>
+                                  <td className={`p-3 font-mono text-sm text-black font-bold ${mapping.is_v21 ? 'bg-amber-300' : 'bg-green-200'}`}>
+                                    {mapping.hl7_segment}
+                                    {mapping.hl7_segment === 'ZBB' && (
+                                      <span className="ml-1 text-xs text-amber-800">(NEW)</span>
+                                    )}
+                                  </td>
                                   <td className="p-3 font-mono text-sm text-black font-bold">{mapping.hl7_field}</td>
-                                  <td className="p-3 font-mono text-sm text-blue-800 font-bold bg-blue-50">{mapping.hl7_value || ''}</td>
+                                  <td className={`p-3 font-mono text-sm font-bold ${mapping.is_v21 ? 'text-amber-800 bg-amber-50' : 'text-blue-800 bg-blue-50'}`}>
+                                    {mapping.hl7_value || ''}
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
                           </table>
+                        </div>
+                        <div className="p-3 bg-gray-50 border-t border-gray-200">
+                          <div className="flex flex-wrap gap-2 text-xs">
+                            <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded font-bold">PID: Patient</span>
+                            <span className="px-2 py-1 bg-green-100 text-green-800 rounded font-bold">PV1: Visit</span>
+                            <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded font-bold">DG1: Diagnosis</span>
+                            <span className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded font-bold">ZAA: BH Data</span>
+                            <span className="px-2 py-1 bg-amber-200 text-amber-900 rounded font-bold">ZBB: Screening (V2.1)</span>
+                            <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">IN1: Insurance</span>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -1266,7 +1308,7 @@ export default function PipelinePage() {
                         </div>
                         <div className="p-3 bg-gray-100 text-sm">
                           <span className="font-bold">Segments: </span>
-                          MSH (Header) | EVN (Event) | PID (Patient) | PV1 (Visit) | ZAA (Behavioral Health) | DG1 (Diagnosis) | IN1 (Insurance)
+                          MSH (Header) | EVN (Event) | PID (Patient) | PV1 (Visit) | ZAA (BH) | <span className="px-1 bg-amber-200 text-amber-900 font-bold rounded">ZBB (Screening V2.1)</span> | DG1 (Diagnosis) | IN1 (Insurance)
                         </div>
                       </div>
                     ))}

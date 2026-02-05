@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
         EXTRACT(DAY FROM (NOW() - sc.created_at))::integer as days_old
       FROM spec_changes sc
       JOIN state_agencies sa ON sc.agency_id = sa.id
-      LEFT JOIN spec_documents sd ON sc.document_id = sd.id
+      LEFT JOIN spec_documents sd ON sc.new_document_id = sd.id
       WHERE 1=1
     `;
 
@@ -89,9 +89,9 @@ export async function POST(request: NextRequest) {
 
     const result = await execute(`
       INSERT INTO spec_changes (
-        agency_id, document_id, change_type, severity, description,
+        agency_id, new_document_id, change_type, severity, description,
         old_value, new_value, technical_impact, implementation_notes,
-        status, detected_by
+        change_category, status
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING id
     `, [
@@ -104,8 +104,8 @@ export async function POST(request: NextRequest) {
       data.new_value || null,
       data.technical_impact || null,
       data.implementation_notes || null,
-      data.status || 'detected',
-      data.detected_by || 'manual'
+      data.change_category || null,
+      data.status || 'detected'
     ]);
 
     const newId = result.rows[0]?.id;
