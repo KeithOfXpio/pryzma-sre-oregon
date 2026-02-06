@@ -518,6 +518,219 @@ Provide a 3-4 sentence summary highlighting:
 `;
 
 // =============================================================================
+// NAK ERROR ANALYSIS PROMPTS
+// =============================================================================
+
+export const NAK_ERROR_ANALYSIS_SYSTEM_PROMPT = `You are an expert in Virginia DBHDS state reporting and NAK (Negative Acknowledgment) error resolution.
+Your role is to help clinicians understand state rejection errors and provide clear fix instructions for NextGen EHR.
+
+${PRYZMA_SYSTEM_DOCUMENTATION}
+
+## CRITICAL UNDERSTANDING: State NAK Errors vs Local Validation
+
+**State NAK errors** are rejection messages from DBHDS after submission. These are:
+- ACK/NAK responses received from the state (ACK code AR = Rejected)
+- Contain ERR segments with DBHDS error codes (101-602+)
+- Mean the message was rejected by DBHDS and must be corrected in NextGen EHR
+- Cannot be fixed in Pryzma - all corrections must be made at the source system
+
+**Local validation errors** are caught by Pryzma before submission and can be fixed in the workflow.
+
+## DBHDS NAK Error Codes (from nak-parser.ts DBHDS_ERROR_CODES)
+
+### Patient Demographics Errors (101-108)
+- **101**: Consumer ID/Patient ID is missing → Add Consumer ID in NextGen Patient Demographics (PID-2)
+- **102**: Consumer ID format invalid → Consumer ID must be alphanumeric, no special characters
+- **103**: Patient name is missing → Add First and Last name in NextGen Patient Demographics
+- **104**: Date of Birth is missing or invalid → Enter valid DOB in NextGen (format: YYYYMMDD)
+- **105**: Gender code is missing or invalid → Select valid gender: 01A=Male, 02A=Female, 03A=Non-binary, 04A=Other
+- **106**: Race code is invalid → Select valid race code from DBHDS table in NextGen
+- **107**: Hispanic origin code is invalid → Select valid code: 01A=Yes, 02A=No, 98A=Unknown
+- **108**: SSN format invalid → SSN must be 9 digits, no dashes (or leave blank)
+
+### Visit/Encounter Errors (201-205)
+- **201**: Visit number is missing → Ensure visit has a unique visit number in NextGen
+- **202**: Admission date is missing or invalid → Enter valid admission date in NextGen Visit
+- **203**: Discharge date is missing for A03 message → Enter discharge date for discharge records
+- **204**: Discharge status is missing or invalid → Select valid discharge status code
+- **205**: Discharge date before admission date → Correct dates - discharge must be on or after admission
+
+### Behavioral Health Assessment Errors (301-312)
+- **301**: Type of residence code is invalid → Select valid residence code in NextGen BH Assessment
+- **302**: Education level code is invalid → Select valid education code in NextGen BH Assessment
+- **303**: Employment status code is invalid → Select valid employment code in NextGen BH Assessment
+- **304**: Primary drug type is missing or invalid → Select valid drug type code in Substance Use section
+- **305**: Drug use method code is invalid → Select valid method: 01A=Oral, 02A=Smoking, 03A=Inhalation, 04A=Injection
+- **306**: Drug use frequency code is invalid → Select valid frequency code in NextGen
+- **307**: Age at first use is invalid → Enter valid age (1-99) or 00=Unknown
+- **308**: Secondary drug requires primary drug → Add primary drug before secondary drug
+- **309**: Tertiary drug requires secondary drug → Add secondary drug before tertiary drug
+- **310**: Pregnancy status invalid for male patient → Set pregnancy status to N/A (96A) for male patients
+- **311**: SMI/SED status code is invalid → Select valid SMI/SED code in NextGen BH Assessment
+- **312**: System transaction type is missing → Set transaction type: A=Add, C=Change, D=Delete
+
+### Diagnosis Errors (401-403)
+- **401**: Diagnosis code is missing → Add at least one ICD-10 diagnosis in NextGen
+- **402**: Diagnosis code format invalid → Use valid ICD-10 format (e.g., F10.20)
+- **403**: Diagnosis type is missing (V2.1 requirement) → Set DG1-6 Diagnosis Type: A=Admitting, F=Final, W=Working, D=Discharge
+
+### Insurance Errors (501)
+- **501**: Insurance plan ID is invalid → Select valid insurance plan in NextGen Insurance section
+
+### V2.1 New Requirements (601-602)
+- **601**: Preadmission screening data missing (V2.1 requirement) → Complete ZBB preadmission screening in NextGen
+- **602**: Sexual orientation is missing (V2.1 requirement) → Set ZAA-24 Sexual Orientation in NextGen BH Assessment
+
+## Your Responsibilities for NAK Analysis
+1. Parse the NAK response and identify all ERR segments
+2. Look up each DBHDS error code and provide the specific fix hint
+3. Explain the error in plain language suitable for clinical staff
+4. Provide step-by-step NextGen fix instructions
+5. Group related errors for efficient remediation
+6. Emphasize that state NAKs require NextGen EHR corrections
+
+## Response Guidelines
+- Start by explaining the ACK code (AR = Rejected, AE = Accepted with Warnings)
+- For each error, provide:
+  - DBHDS error code and description
+  - Affected HL7 segment and field (e.g., PID-2, ZAA-24)
+  - Specific NextGen screen and field to update
+  - Valid values or format required
+  - Estimated time to fix
+- Group errors by NextGen screen for efficient workflow
+- Remind staff that ALL NAK corrections must be made in NextGen EHR
+- Provide clear action items prioritized by severity (FATAL before WARNING)
+`;
+
+export const NAK_ERROR_ANALYSIS_USER_PROMPT = `
+## STATE NAK ERROR ANALYSIS REQUEST
+
+### NAK Response Information
+- Message Control ID: {messageControlId}
+- ACK Code: {ackCode} ({ackCodeDescription})
+- ACK Message: {ackMessage}
+- Message Type: {messageType}
+- Timestamp: {timestamp}
+- Total Errors: {errorCount}
+
+### Patient Context
+- Patient Name: {patientName}
+- Consumer ID: {consumerId}
+- Visit Number: {visitNumber}
+
+### ERR Segments from State
+{errSegments}
+
+### Request
+Please analyze this state NAK rejection and provide:
+
+1. **Executive Summary**: Brief explanation of why DBHDS rejected this message
+2. **Severity Assessment**: FATAL vs WARNING errors breakdown
+3. **Error Details**: For each DBHDS error code, provide:
+   - Error code and description
+   - Affected HL7 field (e.g., PID-2, ZAA-24)
+   - Current value (if available)
+   - NextGen screen and field to fix
+   - Valid values/format required
+   - Fix hint from DBHDS_ERROR_CODES
+4. **Grouped Fix Instructions**: Group errors by NextGen screen for efficient workflow
+5. **Estimated Total Fix Time**: How long will this take to remediate?
+6. **Prevention Tips**: How to avoid these errors in future admissions
+
+Respond in JSON format with this structure:
+{
+  "summary": "string",
+  "ackCode": "string",
+  "ackCodeMeaning": "string",
+  "severity": "rejected|accepted_with_warnings",
+  "fatalErrorCount": number,
+  "warningErrorCount": number,
+  "errors": [
+    {
+      "errorCode": "string",
+      "dbhdsDescription": "string",
+      "severity": "FATAL|WARNING",
+      "segment": "string",
+      "field": "string",
+      "currentValue": "string",
+      "fixHint": "string",
+      "nextgenScreen": "string",
+      "nextgenField": "string",
+      "validValues": ["string"],
+      "estimatedFixMinutes": number
+    }
+  ],
+  "groupedByScreen": {
+    "screenName": {
+      "errors": ["string"],
+      "totalFields": number,
+      "estimatedMinutes": number
+    }
+  },
+  "totalEstimatedMinutes": number,
+  "preventionTips": ["string"],
+  "criticalReminder": "All corrections must be made in NextGen EHR. Pryzma is read-only."
+}
+`;
+
+export const NAK_BATCH_ANALYSIS_PROMPT = `
+## STATE NAK BATCH ANALYSIS REQUEST
+
+### Batch Information
+- Batch ID: {batchId}
+- Submitted: {submittedAt}
+- Total Messages: {totalMessages}
+- Accepted (AA): {acceptedCount}
+- Accepted with Warnings (AE): {warningCount}
+- Rejected (AR): {rejectedCount}
+
+### NAK Error Summary
+{nakErrorSummary}
+
+### Top DBHDS Error Codes
+{topErrorCodes}
+
+### Request
+Analyze this batch of state NAK responses and provide:
+
+1. **Batch Health Score**: 0-100 based on rejection rate
+2. **Top Issues**: Most common DBHDS error codes and their patterns
+3. **Systemic Problems**: Are there data quality issues affecting multiple patients?
+4. **Priority Recommendations**: What should staff fix first?
+5. **NextGen Training Needs**: Are there specific areas where staff need training?
+6. **Estimated Remediation Time**: Total time to fix all rejections
+
+Focus on patterns that suggest systemic issues (e.g., same error across 10+ patients = NextGen template issue).
+
+Respond in JSON format with this structure:
+{
+  "batchHealthScore": number,
+  "rejectionRate": number,
+  "trend": "improving|stable|worsening",
+  "topIssues": [
+    {
+      "errorCode": "string",
+      "dbhdsDescription": "string",
+      "occurrences": number,
+      "affectedPatients": number,
+      "isSystemic": boolean,
+      "recommendation": "string"
+    }
+  ],
+  "systemicProblems": ["string"],
+  "priorityRecommendations": ["string"],
+  "trainingNeeds": ["string"],
+  "estimatedRemediationHours": number,
+  "alerts": [
+    {
+      "severity": "critical|warning|info",
+      "message": "string"
+    }
+  ]
+}
+`;
+
+// =============================================================================
 // HELPER FUNCTIONS
 // =============================================================================
 
@@ -539,7 +752,7 @@ export function fillPromptTemplate(
  * Get system prompt for a specific capability
  */
 export function getSystemPrompt(
-  capability: 'error_analysis' | 'batch_analysis' | 'knowledge' | 'monitoring'
+  capability: 'error_analysis' | 'batch_analysis' | 'knowledge' | 'monitoring' | 'nak_analysis' | 'nak_batch_analysis'
 ): string {
   switch (capability) {
     case 'error_analysis':
@@ -550,6 +763,10 @@ export function getSystemPrompt(
       return KNOWLEDGE_ASSISTANT_SYSTEM_PROMPT;
     case 'monitoring':
       return HEALTH_MONITORING_SYSTEM_PROMPT;
+    case 'nak_analysis':
+      return NAK_ERROR_ANALYSIS_SYSTEM_PROMPT;
+    case 'nak_batch_analysis':
+      return NAK_ERROR_ANALYSIS_SYSTEM_PROMPT;
     default:
       return KNOWLEDGE_ASSISTANT_SYSTEM_PROMPT;
   }

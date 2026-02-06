@@ -24,6 +24,7 @@ export interface PreflightError {
   message_type?: string;  // A01, A03, A05, A08
   error_date?: Date;   // When the error was first detected
   days_old?: number;   // How many days old this error is
+  error_source?: 'preflight' | 'state_nak';  // Pre-flight validation or State NAK error
 }
 
 // Result of fix file generation
@@ -158,6 +159,7 @@ export async function generateFixFile(
     worksheet.columns = [
       { header: 'Priority', key: 'priority', width: 10 },
       { header: 'Days Old', key: 'days_old', width: 10 },
+      { header: 'Source', key: 'error_source', width: 12 },
       { header: 'Msg Type', key: 'message_type', width: 10 },
       { header: 'Patient ID', key: 'consumer_id', width: 15 },
       { header: 'Patient Name', key: 'patient_name', width: 25 },
@@ -195,12 +197,19 @@ export async function generateFixFile(
     // Count stats
     let fatalCount = 0;
     let warningCount = 0;
+    let preflightCount = 0;
+    let stateNakCount = 0;
     const now = new Date();
 
     // Add data rows
     for (const error of sortedErrors) {
       if (error.priority === 'FATAL') fatalCount++;
       else warningCount++;
+
+      // Count by source
+      const errorSource = error.error_source || 'preflight';
+      if (errorSource === 'preflight') preflightCount++;
+      else if (errorSource === 'state_nak') stateNakCount++;
 
       const validValues = error.valid_values.length > 0
         ? error.valid_values
@@ -211,9 +220,13 @@ export async function generateFixFile(
         ? Math.floor((now.getTime() - error.error_date.getTime()) / (1000 * 60 * 60 * 24))
         : 0);
 
+      // Format source for display
+      const sourceDisplay = errorSource === 'state_nak' ? 'State NAK' : 'Pre-flight';
+
       const row = worksheet.addRow({
         priority: error.priority,
         days_old: daysOld,
+        error_source: sourceDisplay,
         message_type: error.message_type || 'A01',
         consumer_id: error.consumer_id,
         patient_name: error.patient_name,
@@ -265,6 +278,17 @@ export async function generateFixFile(
       } else {
         // New - green
         daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '90EE90' } };
+      }
+
+      // Style error_source based on source type
+      const sourceCell = row.getCell('error_source');
+      if (errorSource === 'state_nak') {
+        // State NAK - light red/pink
+        sourceCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCDD2' } };
+        sourceCell.font = { bold: true };
+      } else {
+        // Pre-flight - light yellow
+        sourceCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE066' } };
       }
 
       // Style message_type based on HL7 message type
@@ -358,6 +382,10 @@ export async function generateFixFile(
       { metric: 'FATAL Errors (must fix)', value: fatalCount },
       { metric: 'Warnings (optional)', value: warningCount },
       { metric: '', value: '' },
+      { metric: '--- ERROR SOURCE ---', value: '' },
+      { metric: 'Pre-flight Errors', value: preflightCount },
+      { metric: 'State NAK Errors', value: stateNakCount },
+      { metric: '', value: '' },
       { metric: 'Unique Patients Affected', value: new Set(errors.map(e => e.patient_id)).size },
       { metric: 'Unique Visits Affected', value: new Set(errors.map(e => e.visit_id)).size },
       { metric: '', value: '' },
@@ -379,8 +407,28 @@ export async function generateFixFile(
       fatalRow.getCell('value').font = { bold: true, color: { argb: 'FFFFFF' } };
     }
 
-    // Style stale errors row (row 15 - "Stale Errors (> 14 days)")
-    const staleRow = summarySheet.getRow(15);
+    // Style pre-flight count row (row 10)
+    const preflightRow = summarySheet.getRow(10);
+    preflightRow.getCell('value').fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFE066' },
+    };
+    preflightRow.getCell('value').font = { bold: true };
+
+    // Style state NAK count row (row 11)
+    const stateNakRow = summarySheet.getRow(11);
+    if (stateNakCount > 0) {
+      stateNakRow.getCell('value').fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFCDD2' },
+      };
+      stateNakRow.getCell('value').font = { bold: true };
+    }
+
+    // Style stale errors row (row 19 - "Stale Errors (> 14 days)")
+    const staleRow = summarySheet.getRow(19);
     if (staleCount > 0) {
       staleRow.getCell('value').fill = {
         type: 'pattern',
@@ -390,8 +438,8 @@ export async function generateFixFile(
       staleRow.getCell('value').font = { bold: true, color: { argb: 'FFFFFF' } };
     }
 
-    // Style oldest error row if old
-    const oldestRow = summarySheet.getRow(13);
+    // Style oldest error row if old (row 17)
+    const oldestRow = summarySheet.getRow(17);
     if (oldestError > 14) {
       oldestRow.getCell('value').fill = {
         type: 'pattern',
@@ -436,6 +484,17 @@ export async function generateFixFile(
       '- FATAL (red): Record will NOT be submitted until fixed in NextGen',
       '- WARNING (yellow): Record can be submitted but may cause issues',
       '',
+      'ERROR SOURCES:',
+      '- Pre-flight (light yellow): Errors detected during internal validation before submission',
+      '  * These errors were caught by Pryzma before the data reached the state',
+      '  * Fixing these prevents submission failures',
+      '',
+      '- State NAK (light pink/red): Errors returned by DBHDS after submission',
+      '  * These errors were rejected by the state system',
+      '  * NAK = Negative Acknowledgement from DBHDS',
+      '  * These require immediate attention as they represent failed submissions',
+      '  * Higher priority as they indicate data that was already submitted and rejected',
+      '',
       'IMPORTANT - ALL FIXES MUST BE MADE IN NEXTGEN:',
       '- Do NOT attempt to modify the HL7/ADT files directly',
       '- Corrections must be made in the source EHR system',
@@ -445,6 +504,7 @@ export async function generateFixFile(
       'DEADLINE:',
       `- Corrections should be made before the next ETL run`,
       '- Records with unfixed FATAL errors will be held from submission',
+      '- State NAK errors should be prioritized as they represent failed submissions',
       '',
       'ETL SCHEDULE:',
       '- Runs automatically at: 7:00 AM, 10:00 AM, 1:00 PM, 4:00 PM, 7:00 PM',

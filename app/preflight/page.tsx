@@ -40,6 +40,8 @@ interface PreflightError {
   message_type?: string;  // A01, A03, A05, A08
   created_at?: string;
   days_old?: number;
+  error_source?: string; // 'preflight' or 'state_nak'
+  fix_hint?: string; // For NAK errors
 }
 
 interface PreflightData {
@@ -76,12 +78,14 @@ export default function PreflightDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [timeRemaining, setTimeRemaining] = useState<string>('');
   const [fixingErrors, setFixingErrors] = useState<Set<number>>(new Set());
+  const [activeTab, setActiveTab] = useState<'preflight' | 'state_nak'>('preflight');
+  const [stateNakErrors, setStateNakErrors] = useState<PreflightError[]>([]);
 
   const fetchData = useCallback(async () => {
     try {
       const url = selectedBatchId
-        ? `/api/pipeline/preflight?id=${selectedBatchId}`
-        : '/api/pipeline/preflight';
+        ? `/api/pipeline/preflight?id=${selectedBatchId}&error_source=preflight`
+        : '/api/pipeline/preflight?error_source=preflight';
 
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch preflight data');
@@ -96,11 +100,27 @@ export default function PreflightDashboard() {
     }
   }, [selectedBatchId]);
 
+  const fetchStateNakErrors = useCallback(async () => {
+    try {
+      const response = await fetch('/api/rejections?error_source=state_nak');
+      if (!response.ok) throw new Error('Failed to fetch state NAK errors');
+
+      const result = await response.json();
+      setStateNakErrors(result.errors || []);
+    } catch (err) {
+      console.error('Failed to fetch state NAK errors:', err);
+    }
+  }, []);
+
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 30000); // Refresh every 30 seconds
+    fetchStateNakErrors();
+    const interval = setInterval(() => {
+      fetchData();
+      fetchStateNakErrors();
+    }, 30000); // Refresh every 30 seconds
     return () => clearInterval(interval);
-  }, [fetchData]);
+  }, [fetchData, fetchStateNakErrors]);
 
   // Update countdown timer
   useEffect(() => {
@@ -212,6 +232,10 @@ export default function PreflightDashboard() {
   const warnings = errors.filter(e => e.priority > 1 && e.status === 'pending');
   const fixedErrors = errors.filter(e => e.status === 'fixed');
 
+  // State NAK error stats
+  const pendingStateNakErrors = stateNakErrors.filter(e => e.status === 'pending');
+  const totalPendingErrors = errors.filter(e => e.status === 'pending').length + pendingStateNakErrors.length;
+
   return (
     <div className="min-h-screen bg-gray-50 p-8">
       <div className="max-w-7xl mx-auto">
@@ -245,6 +269,40 @@ export default function PreflightDashboard() {
             {error}
           </div>
         )}
+
+        {/* Summary Stats - Always visible */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg shadow-lg p-6 border border-blue-200">
+            <div className="text-sm font-semibold text-blue-700 mb-1">Pre-flight Errors</div>
+            <div className="text-3xl font-bold text-blue-900">
+              {errors.filter(e => e.status === 'pending').length}
+            </div>
+            <div className="flex gap-3 mt-2 text-sm font-medium">
+              <span className="text-red-600">{fatalErrors.length} fatal</span>
+              <span className="text-yellow-600">{warnings.length} warnings</span>
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg shadow-lg p-6 border border-purple-200">
+            <div className="text-sm font-semibold text-purple-700 mb-1">State NAK Errors</div>
+            <div className="text-3xl font-bold text-purple-900">
+              {pendingStateNakErrors.length}
+            </div>
+            <div className="text-sm text-purple-700 mt-2">
+              From DBHDS rejections
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg shadow-lg p-6 border border-orange-200">
+            <div className="text-sm font-semibold text-orange-700 mb-1">Total Pending Fixes</div>
+            <div className="text-3xl font-bold text-orange-900">
+              {totalPendingErrors}
+            </div>
+            <div className="text-sm text-orange-700 mt-2">
+              Across all error sources
+            </div>
+          </div>
+        </div>
 
         {/* Summary Cards */}
         {batch ? (
@@ -360,11 +418,49 @@ export default function PreflightDashboard() {
               </div>
             </div>
 
-            {/* Error List */}
-            {errors.length > 0 && (
+            {/* Tabs */}
+            <div className="bg-white rounded-lg shadow mb-8">
+              <div className="border-b border-gray-200">
+                <div className="flex">
+                  <button
+                    onClick={() => setActiveTab('preflight')}
+                    className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
+                      activeTab === 'preflight'
+                        ? 'text-blue-600 border-b-2 border-blue-600'
+                        : 'text-gray-600 hover:text-gray-800'
+                    }`}
+                  >
+                    Pre-flight Errors
+                    {errors.filter(e => e.status === 'pending').length > 0 && (
+                      <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-blue-100 text-blue-800">
+                        {errors.filter(e => e.status === 'pending').length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('state_nak')}
+                    className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
+                      activeTab === 'state_nak'
+                        ? 'text-purple-600 border-b-2 border-purple-600'
+                        : 'text-gray-600 hover:text-gray-800'
+                    }`}
+                  >
+                    State Rejections (NAK)
+                    {pendingStateNakErrors.length > 0 && (
+                      <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
+                        {pendingStateNakErrors.length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Pre-flight Errors Tab */}
+            {activeTab === 'preflight' && errors.length > 0 && (
               <div className="bg-white rounded-lg shadow">
-                <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-semibold text-gray-900">Validation Errors</h2>
+                <div className="px-6 py-4 border-b border-gray-200 bg-blue-50">
+                  <h2 className="text-lg font-semibold text-blue-900">Pre-flight Validation Errors</h2>
                   <div className="flex gap-4 mt-2 text-sm">
                     <span className="text-red-600">{fatalErrors.length} fatal</span>
                     <span className="text-yellow-600">{warnings.length} warnings</span>
@@ -480,13 +576,170 @@ export default function PreflightDashboard() {
                 )}
               </div>
             )}
+
+            {/* State NAK Errors Tab */}
+            {activeTab === 'state_nak' && (
+              <div className="bg-white rounded-lg shadow">
+                <div className="px-6 py-4 border-b border-gray-200 bg-purple-50">
+                  <h2 className="text-lg font-semibold text-purple-900">State Rejections (NAK Errors from DBHDS)</h2>
+                  <div className="flex gap-4 mt-2 text-sm">
+                    <span className="text-purple-600">{pendingStateNakErrors.length} pending</span>
+                    <span className="text-green-600">
+                      {stateNakErrors.filter(e => e.status === 'fixed').length} fixed
+                    </span>
+                  </div>
+                </div>
+                {stateNakErrors.length > 0 ? (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <thead className="bg-gray-100">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Age</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">DBHDS Code</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Patient</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Visit</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Field/Segment</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Current Value</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Error Message</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Fix Hint</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200">
+                          {stateNakErrors.slice(0, 50).map(err => (
+                            <tr key={err.id} className={err.status === 'fixed' ? 'bg-green-50' : 'bg-purple-50/30'}>
+                              <td className="px-4 py-3">
+                                {(() => {
+                                  const daysOld = err.days_old || 0;
+                                  if (daysOld < 1) return <span className="px-2 py-1 text-xs font-medium rounded bg-green-100 text-green-800">NEW</span>;
+                                  if (daysOld <= 3) return <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-800">{daysOld}d</span>;
+                                  if (daysOld <= 7) return <span className="px-2 py-1 text-xs font-medium rounded bg-yellow-100 text-yellow-800">{daysOld}d</span>;
+                                  if (daysOld <= 14) return <span className="px-2 py-1 text-xs font-medium rounded bg-orange-100 text-orange-800">{daysOld}d</span>;
+                                  return <span className="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-800">{daysOld}d CRITICAL</span>;
+                                })()}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="px-2 py-1 text-xs font-bold rounded bg-purple-100 text-purple-800 font-mono">
+                                  {err.error_code}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-gray-900">{err.consumer_id}</div>
+                                <div className="text-sm text-gray-700">
+                                  {err.last_name}, {err.first_name}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-900">{err.visit_number}</td>
+                              <td className="px-4 py-3">
+                                <div className="font-mono text-sm text-gray-900">{err.error_field}</div>
+                                <div className="text-xs text-gray-700">{err.error_segment}</div>
+                              </td>
+                              <td className="px-4 py-3 text-sm font-mono text-gray-900">
+                                {err.original_value || '(empty)'}
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-800 max-w-xs truncate" title={err.error_message}>
+                                {err.error_message}
+                              </td>
+                              <td className="px-4 py-3">
+                                {err.fix_hint ? (
+                                  <div className="text-xs text-blue-700 bg-blue-50 p-2 rounded border border-blue-200">
+                                    {err.fix_hint}
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-gray-500">No hint available</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className={`px-2 py-1 text-xs font-medium rounded ${
+                                  err.status === 'fixed'
+                                    ? 'bg-green-100 text-green-800'
+                                    : 'bg-purple-100 text-purple-800'
+                                }`}>
+                                  {err.status}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                {err.status !== 'fixed' && (
+                                  <button
+                                    onClick={() => {
+                                      const value = prompt('Enter corrected value:', err.original_value || '');
+                                      if (value !== null) {
+                                        handleMarkFixed(err.id, value);
+                                      }
+                                    }}
+                                    disabled={fixingErrors.has(err.id)}
+                                    className="text-sm text-purple-600 hover:text-purple-800 disabled:opacity-50"
+                                  >
+                                    {fixingErrors.has(err.id) ? 'Saving...' : 'Fix'}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {stateNakErrors.length > 50 && (
+                      <div className="px-6 py-4 border-t border-gray-200 text-sm text-gray-700">
+                        Showing 50 of {stateNakErrors.length} state NAK errors.
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="px-6 py-12 text-center text-gray-700">
+                    <div className="text-4xl mb-4">&#10003;</div>
+                    <div className="text-lg font-semibold text-green-800">No state rejections found</div>
+                    <div className="text-sm text-gray-600 mt-2">
+                      All submissions have been accepted by DBHDS
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </>
         ) : (
-          /* No batch selected - show recent batches */
-          <div className="bg-white rounded-lg shadow">
-            <div className="px-6 py-4 border-b border-gray-200">
-              <h2 className="text-lg font-semibold text-gray-900">Recent Pre-flight Batches</h2>
+          /* No batch selected - show recent batches and state NAK errors */
+          <>
+            {/* Tabs - shown even without a selected batch */}
+            <div className="bg-white rounded-lg shadow mb-8">
+              <div className="border-b border-gray-200">
+                <div className="flex">
+                  <button
+                    onClick={() => setActiveTab('preflight')}
+                    className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
+                      activeTab === 'preflight'
+                        ? 'text-blue-600 border-b-2 border-blue-600'
+                        : 'text-gray-600 hover:text-gray-800'
+                    }`}
+                  >
+                    Recent Pre-flight Batches
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('state_nak')}
+                    className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
+                      activeTab === 'state_nak'
+                        ? 'text-purple-600 border-b-2 border-purple-600'
+                        : 'text-gray-600 hover:text-gray-800'
+                    }`}
+                  >
+                    State Rejections (NAK)
+                    {pendingStateNakErrors.length > 0 && (
+                      <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
+                        {pendingStateNakErrors.length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
+
+            {activeTab === 'preflight' ? (
+              <div className="bg-white rounded-lg shadow">
+                <div className="px-6 py-4 border-b border-gray-200">
+                  <h2 className="text-lg font-semibold text-gray-900">Recent Pre-flight Batches</h2>
+                </div>
             {data?.recentBatches && data.recentBatches.length > 0 ? (
               <div className="divide-y divide-gray-200">
                 {data.recentBatches.map(b => (
@@ -560,7 +813,129 @@ export default function PreflightDashboard() {
                 </div>
               </div>
             )}
-          </div>
+              </div>
+            ) : (
+              /* State NAK Errors Tab when no batch selected */
+              <div className="bg-white rounded-lg shadow">
+                <div className="px-6 py-4 border-b border-gray-200 bg-purple-50">
+                  <h2 className="text-lg font-semibold text-purple-900">State Rejections (NAK Errors from DBHDS)</h2>
+                  <div className="flex gap-4 mt-2 text-sm">
+                    <span className="text-purple-600">{pendingStateNakErrors.length} pending</span>
+                    <span className="text-green-600">
+                      {stateNakErrors.filter(e => e.status === 'fixed').length} fixed
+                    </span>
+                  </div>
+                </div>
+                {stateNakErrors.length > 0 ? (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <thead className="bg-gray-100">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Age</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">DBHDS Code</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Patient</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Visit</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Field/Segment</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Current Value</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Error Message</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Fix Hint</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200">
+                          {stateNakErrors.slice(0, 50).map(err => (
+                            <tr key={err.id} className={err.status === 'fixed' ? 'bg-green-50' : 'bg-purple-50/30'}>
+                              <td className="px-4 py-3">
+                                {(() => {
+                                  const daysOld = err.days_old || 0;
+                                  if (daysOld < 1) return <span className="px-2 py-1 text-xs font-medium rounded bg-green-100 text-green-800">NEW</span>;
+                                  if (daysOld <= 3) return <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-800">{daysOld}d</span>;
+                                  if (daysOld <= 7) return <span className="px-2 py-1 text-xs font-medium rounded bg-yellow-100 text-yellow-800">{daysOld}d</span>;
+                                  if (daysOld <= 14) return <span className="px-2 py-1 text-xs font-medium rounded bg-orange-100 text-orange-800">{daysOld}d</span>;
+                                  return <span className="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-800">{daysOld}d CRITICAL</span>;
+                                })()}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className="px-2 py-1 text-xs font-bold rounded bg-purple-100 text-purple-800 font-mono">
+                                  {err.error_code}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-gray-900">{err.consumer_id}</div>
+                                <div className="text-sm text-gray-700">
+                                  {err.last_name}, {err.first_name}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-900">{err.visit_number}</td>
+                              <td className="px-4 py-3">
+                                <div className="font-mono text-sm text-gray-900">{err.error_field}</div>
+                                <div className="text-xs text-gray-700">{err.error_segment}</div>
+                              </td>
+                              <td className="px-4 py-3 text-sm font-mono text-gray-900">
+                                {err.original_value || '(empty)'}
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-800 max-w-xs truncate" title={err.error_message}>
+                                {err.error_message}
+                              </td>
+                              <td className="px-4 py-3">
+                                {err.fix_hint ? (
+                                  <div className="text-xs text-blue-700 bg-blue-50 p-2 rounded border border-blue-200">
+                                    {err.fix_hint}
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-gray-500">No hint available</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className={`px-2 py-1 text-xs font-medium rounded ${
+                                  err.status === 'fixed'
+                                    ? 'bg-green-100 text-green-800'
+                                    : 'bg-purple-100 text-purple-800'
+                                }`}>
+                                  {err.status}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                {err.status !== 'fixed' && (
+                                  <button
+                                    onClick={() => {
+                                      const value = prompt('Enter corrected value:', err.original_value || '');
+                                      if (value !== null) {
+                                        handleMarkFixed(err.id, value);
+                                      }
+                                    }}
+                                    disabled={fixingErrors.has(err.id)}
+                                    className="text-sm text-purple-600 hover:text-purple-800 disabled:opacity-50"
+                                  >
+                                    {fixingErrors.has(err.id) ? 'Saving...' : 'Fix'}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {stateNakErrors.length > 50 && (
+                      <div className="px-6 py-4 border-t border-gray-200 text-sm text-gray-700">
+                        Showing 50 of {stateNakErrors.length} state NAK errors.
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="px-6 py-12 text-center text-gray-700">
+                    <div className="text-4xl mb-4">&#10003;</div>
+                    <div className="text-lg font-semibold text-green-800">No state rejections found</div>
+                    <div className="text-sm text-gray-600 mt-2">
+                      All submissions have been accepted by DBHDS
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

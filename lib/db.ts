@@ -239,16 +239,29 @@ export const batchQueries = {
 export const rejectionQueueQueries = {
   async getAll() {
     return query(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
       ORDER BY r.priority DESC, r.created_at DESC
     `);
   },
+  async getByErrorSource(source: string) {
+    return query(`
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
+      FROM rejection_queue r
+      LEFT JOIN patients p ON r.patient_id = p.id
+      LEFT JOIN batches b ON r.batch_id = b.id
+      WHERE r.error_source = $1
+      ORDER BY r.priority DESC, r.created_at DESC
+    `, [source]);
+  },
   async getById(id: number) {
     return queryOne(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
@@ -257,7 +270,8 @@ export const rejectionQueueQueries = {
   },
   async getPending() {
     return query(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
@@ -267,7 +281,8 @@ export const rejectionQueueQueries = {
   },
   async getByStatus(status: string) {
     return query(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
@@ -337,7 +352,8 @@ export const rejectionQueueQueries = {
   },
   async getByPatientId(patientId: string | number) {
     return query(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
@@ -347,7 +363,8 @@ export const rejectionQueueQueries = {
   },
   async getByBatchId(batchId: string | number) {
     return query(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
@@ -357,7 +374,8 @@ export const rejectionQueueQueries = {
   },
   async getByCategory(category: string) {
     return query(`
-      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number,
+             EXTRACT(DAY FROM (NOW() - r.created_at))::integer as days_old
       FROM rejection_queue r
       LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN batches b ON r.batch_id = b.id
@@ -803,6 +821,17 @@ export const rejectionStatsQueries = {
         SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending
       FROM rejection_queue
       GROUP BY error_field, error_segment
+      ORDER BY pending DESC
+    `);
+  },
+  async getErrorSourceBreakdown() {
+    return query(`
+      SELECT
+        error_source,
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending
+      FROM rejection_queue
+      GROUP BY error_source
       ORDER BY pending DESC
     `);
   },

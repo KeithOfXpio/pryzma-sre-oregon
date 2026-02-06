@@ -12,6 +12,7 @@ interface Rejection {
   last_name: string;
   consumer_id: string;
   batch_number: string;
+  error_source: string;
   error_category: string;
   error_field: string;
   error_segment: string;
@@ -22,6 +23,7 @@ interface Rejection {
   status: string;
   priority: number;
   created_at: string;
+  days_old: number;
 }
 
 // GET /api/rejections - List rejections with filters
@@ -32,11 +34,12 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category');
     const batchId = searchParams.get('batch');
     const patientId = searchParams.get('patient');
+    const errorSource = searchParams.get('error_source'); // 'preflight', 'state_nak', or 'all'
     const summary = searchParams.get('summary') === 'true';
 
     // Return summary stats only
     if (summary) {
-      const [summaryData, categoryBreakdown, fieldBreakdown] = await Promise.all([
+      const [summaryData, categoryBreakdown, fieldBreakdown, errorSourceBreakdown] = await Promise.all([
         rejectionStatsQueries.getSummary() as Promise<{
           total: number;
           pending: number;
@@ -55,6 +58,11 @@ export async function GET(request: NextRequest) {
           total: number;
           pending: number;
         }[]>,
+        rejectionStatsQueries.getErrorSourceBreakdown() as Promise<{
+          error_source: string;
+          total: number;
+          pending: number;
+        }[]>,
       ]);
 
       return NextResponse.json({
@@ -63,6 +71,7 @@ export async function GET(request: NextRequest) {
           summary: summaryData,
           byCategory: categoryBreakdown,
           byField: fieldBreakdown,
+          byErrorSource: errorSourceBreakdown,
         },
       });
     }
@@ -73,10 +82,16 @@ export async function GET(request: NextRequest) {
       rejections = await rejectionQueueQueries.getByPatientId(patientId) as Rejection[];
     } else if (batchId) {
       rejections = await rejectionQueueQueries.getByBatchId(batchId) as Rejection[];
+    } else if (errorSource && errorSource !== 'all') {
+      // Filter by error_source (preflight or state_nak)
+      rejections = await rejectionQueueQueries.getByErrorSource(errorSource) as Rejection[];
     } else if (category) {
       rejections = await rejectionQueueQueries.getByCategory(category) as Rejection[];
     } else if (status) {
       rejections = await rejectionQueueQueries.getByStatus(status) as Rejection[];
+    } else if (errorSource === 'all') {
+      // Get all rejections when error_source=all
+      rejections = await rejectionQueueQueries.getAll() as Rejection[];
     } else {
       rejections = await rejectionQueueQueries.getPending() as Rejection[];
     }
