@@ -55,7 +55,7 @@ Pryzma uses a transparent 4-stage ETL pipeline:
 ### Database Tables
 - **patients**: Core demographics (Consumer ID, name, DOB, SSN, address, etc.)
 - **patient_visits**: Admission/discharge records (PV1 segment)
-- **zaa_segments**: Behavioral health data (52 fields for ZAA custom segment)
+- **zaa_segments**: Behavioral health data (65 fields for ZAA custom segment - V2.1 added 13 new fields)
 - **diagnoses**: ICD-10 diagnosis codes (DG1 segment, repeatable)
 - **insurances**: Insurance coverage (IN1 segment, repeatable)
 - **batches**: Batch submission tracking
@@ -85,22 +85,22 @@ Pryzma uses a transparent 4-stage ETL pipeline:
 
 ### Breaking Changes (NextGen EHR Updates Required)
 - **ZBB Segment Added**: 16 new preadmission screening fields for A01/A05 messages
-  - ZBB-1: Screening Status (P=Pending, C=Complete)
-  - ZBB-2: Screening Date
-  - ZBB-3: Screening Location
-  - ZBB-4: Screener Name
-  - ZBB-5: Screener Credentials
-  - ZBB-6: Presenting Problem
-  - ZBB-7: Mental Health History
-  - ZBB-8: Substance Use History
-  - ZBB-9: Medical Conditions
-  - ZBB-10: Current Medications
-  - ZBB-11: Risk Assessment
-  - ZBB-12: Risk Factors
-  - ZBB-13: Protective Factors
-  - ZBB-14: Recommended Level of Care
-  - ZBB-15: Recommended Services
-  - ZBB-16: Disposition (D=Discharged, A=Admitted, R=Referred)
+  - ZBB-1: Preadmission Screening Date (Date YYYYMMDD)
+  - ZBB-2: Preadmission Screening Location (VarChar)
+  - ZBB-3: Referral Source (lkpReferral)
+  - ZBB-4: Evaluating CSB/BHA (lkpAgency)
+  - ZBB-5: CSB of Residence (lkpAgency)
+  - ZBB-6: CSB Contacted (Yes/No)
+  - ZBB-7: REACH Program Contacted (Yes/No)
+  - ZBB-8: ECO - Emergency Custody Order (lkpECO)
+  - ZBB-9: Disposition (multiselect, lkpDisposition, separated by ~)
+  - ZBB-10: Currently in Treatment (Yes/No/Unknown)
+  - ZBB-11: History of Treatment (Yes/No/Unknown)
+  - ZBB-12: Diagnosis from Pre-screener (Valid ICD-10 codes)
+  - ZBB-13: Diagnosis Type (P=Provisional, H=Historical)
+  - ZBB-14: Symptoms (multiselect, lkpSymptoms, separated by ~)
+  - ZBB-15: Capacity (Yes/No)
+  - ZBB-16: Preadmission Screening Transaction Type (A=Add, C=Change, D=Delete)
 
 - **DG1-6 Diagnosis Type**: Now REQUIRED for A01/A03
   - A = Admitting Diagnosis
@@ -117,6 +117,16 @@ Pryzma uses a transparent 4-stage ETL pipeline:
 - **New Drug Type Codes (ZAA-6)**:
   - 20A = Kratom
   - 21A = Synthetic Cannabinoids
+
+- **IN1 New Fields (V2.1)**:
+  - IN1-12: Plan Effective Date (Date YYYYMMDD)
+  - IN1-13: Plan Expiration Date (Date YYYYMMDD)
+
+- **PR1 New Field (V2.1)**:
+  - PR1-15: Associated Diagnosis Code (must be valid ICD-10)
+
+- **ZAA New Fields (V2.1)**: 13 new fields added
+  - ZAA-53 through ZAA-60.6: IV Drug User, Housing Stability, WHODAS assessments
 
 ### Major Changes (Engine Fixable)
 - PV1-2 Patient Class validation: Changed from FATAL to WARNING
@@ -201,7 +211,7 @@ Pryzma uses a transparent 4-stage ETL pipeline:
 - 07A = Other
 - 96A = Not Applicable (for non-A03)
 
-## ZAA Segment Fields (52 Total)
+## ZAA Segment Fields (65 Total - V2.1 added 13 new fields)
 
 | Position | Field | Description |
 |----------|-------|-------------|
@@ -235,6 +245,19 @@ Pryzma uses a transparent 4-stage ETL pipeline:
 | ZAA.47-48 | DLA-20 Score | Functioning assessment |
 | ZAA.49-50 | Referral Destination | Discharge referral |
 | ZAA.51-52 | Tuberculosis (Program 300) | TB screening |
+| ZAA.53 | IV Drug User | Yes/No - V2.1 NEW |
+| ZAA.54 | Pamphlet | Received pamphlet Yes/No - V2.1 NEW |
+| ZAA.55 | Housing Stability | Number of residence changes during quarter - V2.1 NEW |
+| ZAA.56 | Allowed to Contact | Contact permission Yes/No - V2.1 NEW |
+| ZAA.57 | Date of First Episode of Psychosis | For CSC clients - V2.1 NEW |
+| ZAA.58 | Crisis Referral Timestamp | DateTime YYYYMMDDhhmmss - V2.1 NEW |
+| ZAA.59 | WHODAS Date | Date of WHODAS assessment - V2.1 NEW |
+| ZAA.60.1 | WHODAS Cognition | Assessment score (Integer) - V2.1 NEW |
+| ZAA.60.2 | WHODAS Mobility | Assessment score (Integer) - V2.1 NEW |
+| ZAA.60.3 | WHODAS Self Care | Assessment score (Integer) - V2.1 NEW |
+| ZAA.60.4 | WHODAS Getting Along | Assessment score (Integer) - V2.1 NEW |
+| ZAA.60.5 | WHODAS Life Activities | Assessment score (Integer) - V2.1 NEW |
+| ZAA.60.6 | WHODAS Participation | Assessment score (Integer) - V2.1 NEW |
 
 ## Validation Error Categories
 
@@ -1014,13 +1037,17 @@ All data corrections must be made in NextGen EHR, not in Pryzma. Pryzma is a rep
 A NAK (Negative Acknowledgment) is a rejection response from DBHDS. It means the state received your HL7 message but rejected it due to errors. NAK errors appear in the Rejection Queue with "State NAK" source.
 
 ### "What changed in V2.1?"
-Key V2.1 changes:
-1. ZBB segment added for preadmission screening
-2. DG1-6 Diagnosis Type now required
-3. ZAA-24 Sexual Orientation now required
-4. New gender codes (03A, 04A)
-5. New drug codes (20A, 21A)
-6. PID-19 SSN changed from required to optional
+Key V2.1 changes (55 total changes):
+1. **ZBB segment added** - 16 new preadmission screening fields (BREAKING)
+2. **ZAA segment expanded** - 13 new fields (ZAA.53-60.6): IV Drug User, Housing Stability, WHODAS assessments
+3. **IN1 new fields** - IN1.12 (Plan Effective Date), IN1.13 (Plan Expiration Date)
+4. **PR1 new field** - PR1.15 (Associated Diagnosis Code)
+5. **DG1 restructured** - DG1.3, DG1.5.1, DG1.5.2, DG1.6 removed/restructured
+6. New gender codes (03A, 04A)
+7. New drug codes (20A, 21A for Kratom and Synthetic Cannabinoids)
+8. PID-19 SSN changed from required to optional
+9. PV1-36 code 99A deprecated, use 97A
+10. Age at First Use fields now accept 97A for "Unknown (Asked but not answered)"
 
 ### "What does code 96A mean?"
 96A means "Not Applicable" - used when a field doesn't apply to this patient or situation.
