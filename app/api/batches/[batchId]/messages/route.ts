@@ -68,7 +68,14 @@ export async function GET(
         status: message.status,
         validation_status: message.validation_status,
         validation_errors: message.validation_errors_json
-          ? JSON.parse(message.validation_errors_json)
+          ? (() => {
+              try {
+                return JSON.parse(message.validation_errors_json);
+              } catch {
+                console.error('Invalid validation_errors_json for message:', message.id);
+                return null;
+              }
+            })()
           : null,
         sent_at: message.sent_at,
         ack_received_at: message.ack_received_at,

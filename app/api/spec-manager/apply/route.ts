@@ -85,8 +85,18 @@ export async function POST(request: NextRequest) {
 
     // Convert database changes to DetectedChange format
     const detectedChanges: DetectedChange[] = engineFixableChanges.map(c => {
-      const currentRule = c.current_rule_json ? JSON.parse(c.current_rule_json) : {};
-      const proposedRule = c.proposed_rule_json ? JSON.parse(c.proposed_rule_json) : {};
+      let currentRule = {};
+      let proposedRule = {};
+      try {
+        currentRule = c.current_rule_json ? JSON.parse(c.current_rule_json) : {};
+      } catch {
+        console.error('Invalid current_rule_json for change:', c.id);
+      }
+      try {
+        proposedRule = c.proposed_rule_json ? JSON.parse(c.proposed_rule_json) : {};
+      } catch {
+        console.error('Invalid proposed_rule_json for change:', c.id);
+      }
 
       return {
         changeType: c.change_type as DetectedChange['changeType'],

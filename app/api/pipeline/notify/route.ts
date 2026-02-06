@@ -210,7 +210,14 @@ export async function POST(request: NextRequest) {
           error_segment: e.error_segment,
           error_message: e.error_message,
           current_value: e.original_value,
-          valid_values: e.valid_values_json ? JSON.parse(e.valid_values_json) : [],
+          valid_values: e.valid_values_json ? (() => {
+            try {
+              return JSON.parse(e.valid_values_json);
+            } catch {
+              console.error('Invalid valid_values_json for error:', e.error_code);
+              return [];
+            }
+          })() : [],
           priority: e.priority === 1 ? 'FATAL' as const : 'WARNING' as const,
         }));
 
