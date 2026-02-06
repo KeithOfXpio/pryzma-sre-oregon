@@ -63,8 +63,57 @@ generates HL7 v2.8 ADT messages, and manages the submission workflow.
 - **PID**: Patient Identification (17 fields)
 - **PV1**: Patient Visit (Admission, Discharge dates)
 - **ZAA**: Custom Behavioral Health segment (52 fields)
-- **DG1**: Diagnosis (repeatable for multiple diagnoses)
+- **ZBB**: V2.1 NEW - Preadmission Screening segment (16 fields)
+- **DG1**: Diagnosis (repeatable for multiple diagnoses, V2.1 requires DG1-6)
 - **IN1**: Insurance (repeatable for multiple coverages)
+
+## V2.1 SPECIFICATION CHANGES (CURRENT)
+
+### Breaking Changes (NextGen EHR Updates Required)
+- **ZBB Segment Added**: 16 new preadmission screening fields for A01/A05 messages
+  - ZBB-1: Screening Status (P=Pending, C=Complete)
+  - ZBB-2: Screening Date
+  - ZBB-3: Screening Location
+  - ZBB-4: Screener Name
+  - ZBB-5: Screener Credentials
+  - ZBB-6: Presenting Problem
+  - ZBB-7: Mental Health History
+  - ZBB-8: Substance Use History
+  - ZBB-9: Medical Conditions
+  - ZBB-10: Current Medications
+  - ZBB-11: Risk Assessment
+  - ZBB-12: Risk Factors
+  - ZBB-13: Protective Factors
+  - ZBB-14: Recommended Level of Care
+  - ZBB-15: Recommended Services
+  - ZBB-16: Disposition (D=Discharged, A=Admitted, R=Referred)
+
+- **DG1-6 Diagnosis Type**: Now REQUIRED for A01/A03
+  - A = Admitting Diagnosis
+  - F = Final Diagnosis
+  - W = Working Diagnosis
+  - D = Discharge Diagnosis
+
+- **ZAA-24 Sexual Orientation**: Now REQUIRED for A01/A03
+
+- **New Gender Codes (PID-8)**:
+  - 03A = Non-binary
+  - 04A = Other
+
+- **New Drug Type Codes (ZAA-6)**:
+  - 20A = Kratom
+  - 21A = Synthetic Cannabinoids
+
+### Major Changes (Engine Fixable)
+- PV1-2 Patient Class validation: Changed from FATAL to WARNING
+- PID-19 SSN: Changed from REQUIRED to OPTIONAL with WARNING
+- ZAA-6 Drug Type field length: Extended from 3 to 5 characters
+- PV1-36 Discharge Status: Code 99A deprecated, use 97A (Unknown)
+
+### Documentation Changes
+- A05 Pre-Admit message type now documented for ZBB workflow
+- EVN-2 timestamp: Timezone suffix now optional
+- IN1-36 Medicaid ID: Standardized to 12-digit numeric format
 
 ## DBHDS Business Rules Summary
 

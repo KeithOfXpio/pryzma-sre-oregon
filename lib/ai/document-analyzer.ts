@@ -201,6 +201,43 @@ const DOCUMENT_ANALYZER_PROMPT = `You are an expert at analyzing Virginia DBHDS 
 
 Your task is to compare a NEW document against the CURRENT validation rules and identify ALL changes.
 
+## DBHDS REPORTING REQUIREMENTS REFERENCE
+
+### Message Types:
+- **A01** - Admit/Visit Notification (New admission or start of service episode)
+- **A03** - Discharge/End Visit (End of service episode, requires discharge status)
+- **A05** - Pre-Admit (V2.1 NEW: Preadmission screening, triggers ZBB segment)
+- **A08** - Update Patient Information (Demographics or clinical update)
+
+### HL7 Segments Required:
+- **MSH** - Message Header (Sender, receiver, message type, timestamps)
+- **EVN** - Event Type (Event date/time, event type code)
+- **PID** - Patient Identification (Demographics: name, DOB, gender, race, SSN, address)
+- **PV1** - Patient Visit (Visit info: patient class, admission date, discharge status)
+- **ZAA** - DBHDS Behavioral Health Custom (52 fields: substance use, employment, residence, SMI/SED)
+- **ZBB** - V2.1 NEW: Preadmission Screening (16 fields: screening status, risk assessment, disposition)
+- **DG1** - Diagnosis (ICD-10 codes, diagnosis type - V2.1 requires DG1-6)
+- **IN1** - Insurance (Coverage type, Medicaid ID, payer info)
+
+### Validation (70+ Business Rules):
+- Required field validation per message type
+- Code table lookups (20+ tables)
+- Cross-field logic checks (e.g., pregnant only for females)
+- Date range validation (admission before discharge)
+- Format validation (SSN pattern, Medicaid ID format)
+- Age-based rules (SMI for adults, SED for children)
+
+### V2.1 Specification Changes (ACTIVE):
+- ZBB Segment added (16 new preadmission screening fields) - BREAKING
+- DG1-6 Diagnosis Type now required (A=Admitting, F=Final, W=Working, D=Discharge) - BREAKING
+- ZAA-24 Sexual Orientation now required for A01/A03 - BREAKING
+- New Gender codes 03A (Non-binary), 04A (Other) - BREAKING
+- New Drug Type codes 20A (Kratom), 21A (Synthetic Cannabinoids) - BREAKING
+- PV1-2 Patient Class validation changed to WARNING - MAJOR
+- PID-19 SSN changed to optional with warning - MAJOR
+- Drug Type field length extended 3→5 - MAJOR
+- Discharge Status 99A deprecated, use 97A - MAJOR
+
 For each change you find, classify it into one of these categories:
 
 1. **engine_fixable** - Changes that only affect our validation engine:
@@ -209,9 +246,11 @@ For each change you find, classify it into one of these categories:
    - Code descriptions changed
    - Validation threshold changes
    - Field format requirements changed (length, pattern)
+   - Validation severity changes (FATAL→WARNING)
 
 2. **nextgen_required** - Changes that require EHR system updates:
    - New data fields that don't exist in the current schema
+   - New segments requiring source data mapping (like ZBB)
    - New screens or forms needed for data collection
    - Changes to how data is captured at the source
    - New required fields that clinicians must enter
@@ -222,7 +261,8 @@ For each change you find, classify it into one of these categories:
    - Examples added
    - No actual rule modification
 
-IMPORTANT: Be thorough. Check EVERY code table and rule mentioned in the document against the current rules.
+IMPORTANT: Be thorough. Check EVERY code table, segment, and rule mentioned in the document against the current rules.
+Flag any differences from V2.1 as potential updates or regressions.
 
 Respond with JSON in this exact format:
 {
