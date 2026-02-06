@@ -637,8 +637,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                     {error.description} ({error.count} occurrences)
                   </div>
                   <div className="text-sm text-gray-700">
-                    Code: {error.errorCode} | Affects: {error.affectedPatients.slice(0, 3).join(', ')}
-                    {error.affectedPatients.length > 3 && `, +${error.affectedPatients.length - 3} more`}
+                    Code: {error.errorCode} | Field: {error.field || 'N/A'}
                   </div>
                 </div>
               </div>
