@@ -9,10 +9,12 @@
 
 // =============================================================================
 // SYSTEM DOCUMENTATION - Knowledge Base for AI Agent
+// FULLY TRAINED on all DBHDS requirements, code tables, validation rules,
+// UI workflows, and system usage documentation
 // =============================================================================
 
 export const PRYZMA_SYSTEM_DOCUMENTATION = `
-# Pryzma State Reporting Engine (SRE) - System Documentation
+# Pryzma State Reporting Engine (SRE) - Complete System Documentation
 
 ## Overview
 Pryzma SRE is a web application for Virginia Community Services Boards (CSBs) to submit
@@ -20,23 +22,35 @@ behavioral health data to the Virginia Department of Behavioral Health and Devel
 Services (DBHDS). The system validates patient data against 70+ DBHDS business rules,
 generates HL7 v2.8 ADT messages, and manages the submission workflow.
 
+## Agency Code
+The Pryzma SRE demo is configured for **Fairfax-Falls Church CSB** (Agency Code: **23A**).
+All HL7 messages include this agency code in MSH-4.
+
 ## Architecture
 
 ### Technology Stack
 - **Frontend**: Next.js 14, React, TypeScript, Tailwind CSS
 - **Backend**: Next.js API Routes
 - **Database**: PostgreSQL (Railway) via pg library
-- **Integration**: HL7 v2.8 messages via Mirth Connect or Direct DBHDS API
-- **AI**: Delphi AI (Anthropic) for monitoring and assistance
+- **State Integration**: RESTful API direct to Virginia DBHDS
+- **AI**: Delphi AI (Anthropic Claude) for monitoring, error analysis, and assistance
+
+### ETL Pipeline Architecture
+Pryzma uses a transparent 4-stage ETL pipeline:
+1. **EXTRACT** - Pull records from PostgreSQL database with patient, visit, and ZAA segment data
+2. **VALIDATE** - Apply 70+ DBHDS business rules - check required fields, format, code values
+3. **TRANSFORM** - Map database fields to HL7 segments (MSH, EVN, PID, PV1, ZAA, DG1, IN1)
+4. **LOAD** - Submit HL7 messages directly to DBHDS via RESTful API
 
 ### Data Flow
 1. Data Entry → Patient data entered via web form or CSV import
-2. Validation → 70+ DBHDS business rules checked
+2. Validation → 70+ DBHDS business rules checked in real-time
 3. HL7 Generation → Valid records converted to HL7 v2.8 ADT messages
-4. Batching → Messages grouped into scheduled batches (5x daily)
-5. Transmission → Mirth Connect sends to DBHDS
-6. Response → ACK/NAK responses processed
-7. Remediation → Rejected records enter rejection queue for fixing
+4. Pre-flight Check → 11am daily validation to catch errors before submission
+5. Batching → Messages grouped into scheduled batches (5x daily)
+6. Transmission → RESTful API submits directly to DBHDS
+7. Response → ACK/NAK responses processed and tracked
+8. Remediation → Rejected records enter rejection queue for fixing in NextGen EHR
 
 ### Database Tables
 - **patients**: Core demographics (Consumer ID, name, DOB, SSN, address, etc.)
@@ -294,6 +308,728 @@ Default submission schedule (configurable):
 - POST /api/ai/analyze-batch - AI batch summary
 - GET /api/ai/monitor - Health monitoring status
 - POST /api/ai/ask - Ask questions about the system
+- POST /api/ai/analyze-nak - Analyze state NAK rejections
+
+## COMPLETE DBHDS CODE TABLES
+
+### Gender Codes (PID-8) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Male |
+| 02A | Female |
+| 03A | Non-binary (V2.1 NEW) |
+| 04A | Other (V2.1 NEW) |
+| 97A | Other/Unknown |
+| 98A | Unknown/Not reported |
+
+### Race Codes (PID-10) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Alaska Native |
+| 02A | American Indian |
+| 03A | Asian |
+| 03B | Asian Indian |
+| 03C | Chinese |
+| 03D | Filipino |
+| 03E | Japanese |
+| 03F | Korean |
+| 03G | Vietnamese |
+| 03H | Other Asian |
+| 03I | Guamanian or Chamorro |
+| 04A | Black or African American |
+| 05A | White |
+| 06A | Native Hawaiian |
+| 06B | Samoan |
+| 06C | Other Pacific Islander |
+| 08A | Two or more races |
+| 97A | Some other race |
+| 98A | Unknown/Not reported |
+
+### Hispanic Origin Codes (PID-22) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Hispanic or Latino |
+| 02A | Not Hispanic or Latino |
+| 98A | Unknown/Not reported |
+
+### Military Status Codes (PID-27) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Active duty |
+| 02A | Reserve or National Guard |
+| 03A | Veteran |
+| 04A | Never served |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Patient Class Codes (PV1-2) - FULL LIST
+| Code | Description |
+|------|-------------|
+| O | Outpatient |
+| I | Inpatient |
+| E | Emergency |
+| P | Preadmit |
+| N | Not Applicable |
+
+### Referral Source Codes (PV1-16) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Individual/Self-referral |
+| 02A | Addiction provider |
+| 03A | Other health care provider |
+| 04A | School (educational) |
+| 05A | Employer/EAP |
+| 06A | Other community referral |
+| 07A | Court/Criminal justice referral |
+| 08A | Hospital |
+| 09A | Emergency Department |
+| 96A | Not applicable |
+| 97A | Other |
+| 98A | Unknown |
+
+### Discharge Status Codes (PV1-36) - FULL LIST (For A03 messages)
+| Code | Description |
+|------|-------------|
+| 01A | Completed treatment/recovery goals |
+| 02A | Transferred to another program |
+| 03A | Dropped out of treatment |
+| 04A | Terminated by facility |
+| 05A | Incarcerated |
+| 06A | Death |
+| 07A | Other |
+| 08A | Left against staff advice |
+| 09A | Transferred to jail/prison |
+| 10A | Administrative discharge |
+| 97A | Unknown (replaces deprecated 99A) |
+| 96A | Not applicable (for non-A03 messages) |
+
+### Type of Residence Codes (ZAA-1) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Homeless |
+| 02A | Dependent living |
+| 03A | Independent living |
+| 04A | Residential treatment |
+| 05A | Jail/Correctional facility |
+| 06A | Hospital |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### School Attendance Codes (ZAA-2) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Full time |
+| 02A | Part time |
+| 03A | Not enrolled |
+| 04A | Graduated/GED |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Education Level Codes (ZAA-3) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 00A | No formal schooling |
+| 01A | Grade 1 |
+| 02A | Grade 2 |
+| 03A | Grade 3 |
+| 04A | Grade 4 |
+| 05A | Grade 5 |
+| 06A | Grade 6 |
+| 07A | Grade 7 |
+| 08A | Grade 8 |
+| 09A | Some high school |
+| 10A | High school graduate |
+| 11A | GED |
+| 12A | Some college |
+| 13A | 2-year college degree |
+| 14A | 4-year college degree |
+| 15A | Graduate degree |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Employment Status Codes (ZAA-4) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Full time (35+ hrs/week) |
+| 02A | Part time (<35 hrs/week) |
+| 03A | Unemployed, looking |
+| 04A | Unemployed, not looking |
+| 05A | Not in labor force |
+| 06A | Retired |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Prior Episodes Codes (ZAA-5) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 00A | None |
+| 01A | One prior episode |
+| 02A | Two prior episodes |
+| 03A | Three or more prior episodes |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Drug Type Codes (ZAA-6, ZAA-10, ZAA-14) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | None |
+| 02A | Alcohol |
+| 03A | Cocaine/Crack |
+| 04A | Marijuana/Hashish |
+| 05A | Heroin |
+| 06A | Non-prescription Methadone |
+| 07A | Other Opiates and Synthetics |
+| 08A | PCP |
+| 09A | Other Hallucinogens |
+| 10A | Methamphetamine |
+| 11A | Other Amphetamines |
+| 12A | Other Stimulants |
+| 13A | Benzodiazepines |
+| 14A | Other Tranquilizers |
+| 15A | Barbiturates |
+| 16A | Other Sedatives or Hypnotics |
+| 17A | Inhalants |
+| 18A | Over-the-Counter Medications |
+| 19A | Tobacco/Nicotine |
+| 20A | Kratom (V2.1 NEW) |
+| 21A | Synthetic Cannabinoids (V2.1 NEW) |
+| 97A | Other Drugs |
+| 96A | Not Applicable |
+
+### Method of Use Codes (ZAA-7, ZAA-11, ZAA-15) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Oral |
+| 02A | Smoking |
+| 03A | Inhalation |
+| 04A | Injection (IV) |
+| 05A | Injection (IM/SC) |
+| 06A | Other |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Frequency of Use Codes (ZAA-8, ZAA-12, ZAA-16) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | No use in past month |
+| 02A | Some use |
+| 03A | Daily use |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Age at First Use Codes (ZAA-9, ZAA-13, ZAA-17) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 00A | Unknown |
+| 01A-99A | Age 1-99 |
+| 96A | Not applicable |
+
+### Gender Identity Codes (ZAA-19) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Male |
+| 02A | Female |
+| 03A | Trans Male/Trans Man |
+| 04A | Trans Female/Trans Woman |
+| 05A | Genderqueer/Gender Non-Conforming |
+| 06A | Different Identity |
+| 97A | Unknown |
+| 96A | Not applicable |
+
+### SMI/SED Status Codes (ZAA-20) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | SMI (Serious Mental Illness - Adult) |
+| 02A | SED (Serious Emotional Disturbance - Child) |
+| 03A | Both SMI and SED |
+| 04A | Neither |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Insurance Type Codes (IN1-15) - FULL LIST
+| Code | Description |
+|------|-------------|
+| 01A | Medicaid |
+| 02A | Medicare |
+| 03A | Private Insurance |
+| 04A | TRICARE |
+| 05A | VA Health Care |
+| 06A | Self-pay |
+| 07A | Other |
+| 96A | Not applicable |
+| 98A | Unknown |
+
+### Diagnosis Type Codes (DG1-6) - FULL LIST (V2.1 REQUIRED)
+| Code | Description |
+|------|-------------|
+| A | Admitting Diagnosis |
+| F | Final Diagnosis |
+| W | Working Diagnosis |
+| D | Discharge Diagnosis |
+
+### Transaction Type Codes (ZAA-21) - FULL LIST
+| Code | Description |
+|------|-------------|
+| A | Add (new record) |
+| C | Change (update existing) |
+| D | Delete (remove record) |
+
+### Virginia CSB Agency Codes - FULL LIST
+| Code | Agency Name |
+|------|-------------|
+| 01A | Alexandria CSB |
+| 02A | Alleghany Highlands CSB |
+| 03A | Arlington County CSB |
+| 04A | Blue Ridge BHS |
+| 05A | Chesapeake CSB |
+| 06A | Chesterfield CSB |
+| 07A | Colonial BHS |
+| 08A | Crossroads CSB |
+| 09A | Cumberland Mountain CSB |
+| 10A | Danville-Pittsylvania CSB |
+| 11A | Dickenson County BHS |
+| 12A | District 19 CSB |
+| 13A | Eastern Shore CSB |
+| 14A | Fairfax-Falls Church CSB |
+| 15A | Goochland-Powhatan CSB |
+| 16A | Hampton-Newport News CSB |
+| 17A | Hanover CSB |
+| 18A | Harrisonburg-Rockingham CSB |
+| 19A | Henrico Area MH/MR |
+| 20A | Highlands CSB |
+| 21A | Horizon BHS |
+| 22A | Loudoun County MH/MR |
+| 23A | Fairfax-Falls Church CSB (Demo) |
+| 24A | Middle Peninsula-Northern Neck CSB |
+| 25A | Mount Rogers CSB |
+| 26A | New River Valley CSB |
+| 27A | Norfolk CSB |
+| 28A | Northwestern CSB |
+| 29A | Piedmont CSB |
+| 30A | Planning District One BHS |
+| 31A | Portsmouth BHS |
+| 32A | Prince William CSB |
+| 33A | Rappahannock Area CSB |
+| 34A | Rappahannock-Rapidan CSB |
+| 35A | Region Ten CSB |
+| 36A | Richmond BHS Authority |
+| 37A | Rockbridge Area CSB |
+| 38A | Southside CSB |
+| 39A | Valley CSB |
+| 40A | Virginia Beach CSB |
+
+## COMPLETE VALIDATION RULES (70+ Rules)
+
+### PID Segment Validations (Patient Demographics)
+
+#### Rule #1: Consumer ID Required (FATAL)
+- Field: PID-2
+- Rule: Consumer ID must be present for all messages
+- Error: "Consumer ID is required"
+
+#### Rule #2: Consumer ID Format (FATAL)
+- Field: PID-2
+- Rule: Consumer ID must be alphanumeric, no special characters
+- Pattern: ^[A-Za-z0-9]+$
+- Error: "Consumer ID format invalid"
+
+#### Rule #3: First Name Required (FATAL)
+- Field: PID-5.2
+- Rule: Patient first name is required for A01/A03
+- Error: "First name is required"
+
+#### Rule #4: Last Name Required (FATAL)
+- Field: PID-5.1
+- Rule: Patient last name is required for A01/A03
+- Error: "Last name is required"
+
+#### Rule #5: Date of Birth Required (FATAL)
+- Field: PID-7
+- Rule: DOB required for A01/A03, format YYYYMMDD
+- Error: "Date of birth is required"
+
+#### Rule #6: Date of Birth Format (FATAL)
+- Field: PID-7
+- Rule: DOB must be valid date in YYYYMMDD format
+- Error: "Date of birth format invalid"
+
+#### Rule #7: Date of Birth Not Future (FATAL)
+- Field: PID-7
+- Rule: DOB cannot be in the future
+- Error: "Date of birth cannot be in the future"
+
+#### Rule #8: Gender Required (FATAL)
+- Field: PID-8
+- Rule: Gender required for A01/A03, must be valid code
+- Valid: 01A, 02A, 03A, 04A, 97A, 98A
+- Error: "Gender is required"
+
+#### Rule #9: Gender Code Valid (FATAL)
+- Field: PID-8
+- Rule: Must be valid DBHDS gender code
+- Error: "Invalid gender code"
+
+#### Rule #10: Race Code Valid (WARNING)
+- Field: PID-10
+- Rule: If provided, must be valid DBHDS race code
+- Error: "Invalid race code"
+
+#### Rule #11: SSN Format (WARNING - V2.1 Changed)
+- Field: PID-19
+- Rule: If provided, must be 9 digits, no dashes
+- Pattern: ^[0-9]{9}$
+- Error: "SSN must be 9 digits without dashes"
+
+#### Rule #12: Hispanic Origin Valid (WARNING)
+- Field: PID-22
+- Rule: If provided, must be valid code
+- Valid: 01A, 02A, 98A
+- Error: "Invalid Hispanic origin code"
+
+#### Rule #13: Military Status Valid (WARNING)
+- Field: PID-27
+- Rule: If provided, must be valid code
+- Error: "Invalid military status code"
+
+### PV1 Segment Validations (Patient Visit)
+
+#### Rule #14: Patient Class Required (WARNING - V2.1 Changed)
+- Field: PV1-2
+- Rule: Patient class required, changed from FATAL to WARNING in V2.1
+- Valid: O, I, E, P, N
+- Error: "Patient class is required"
+
+#### Rule #15: Admission Date Required (FATAL)
+- Field: PV1-44
+- Rule: Admission date required for all messages
+- Error: "Admission date is required"
+
+#### Rule #16: Admission Date Format (FATAL)
+- Field: PV1-44
+- Rule: Must be valid date in YYYYMMDD format
+- Error: "Admission date format invalid"
+
+#### Rule #17: Admission Date Not Future (FATAL)
+- Field: PV1-44
+- Rule: Admission date cannot be in the future
+- Error: "Admission date cannot be in the future"
+
+#### Rule #18: Discharge Date Required for A03 (FATAL)
+- Field: PV1-45
+- Rule: Discharge date required for A03 (Discharge) messages
+- Error: "Discharge date is required for discharge messages"
+
+#### Rule #19: Discharge Date Format (FATAL)
+- Field: PV1-45
+- Rule: Must be valid date in YYYYMMDD format
+- Error: "Discharge date format invalid"
+
+#### Rule #20: Discharge Date Not Before Admission (FATAL)
+- Field: PV1-45
+- Rule: Discharge date must be >= admission date
+- Error: "Discharge date cannot be before admission date"
+
+#### Rule #21: Discharge Status Required for A03 (FATAL)
+- Field: PV1-36
+- Rule: Discharge status required for A03 messages
+- Error: "Discharge status is required for discharge messages"
+
+#### Rule #22: Discharge Status Valid (FATAL)
+- Field: PV1-36
+- Rule: Must be valid DBHDS discharge status code
+- Note: Code 99A deprecated, use 97A
+- Error: "Invalid discharge status code"
+
+#### Rule #23: Referral Source Valid (WARNING)
+- Field: PV1-16
+- Rule: If provided, must be valid code
+- Error: "Invalid referral source code"
+
+### ZAA Segment Validations (Behavioral Health)
+
+#### Rule #24: Type of Residence Required (WARNING)
+- Field: ZAA-1
+- Rule: Residence type recommended for A01
+- Error: "Type of residence is recommended"
+
+#### Rule #25: Type of Residence Valid (FATAL)
+- Field: ZAA-1
+- Rule: If provided, must be valid code
+- Error: "Invalid type of residence code"
+
+#### Rule #26: School Attendance Valid (WARNING)
+- Field: ZAA-2
+- Rule: If provided, must be valid code
+- Error: "Invalid school attendance code"
+
+#### Rule #27: Education Level Valid (WARNING)
+- Field: ZAA-3
+- Rule: If provided, must be valid code
+- Error: "Invalid education level code"
+
+#### Rule #28: Employment Status Required (WARNING)
+- Field: ZAA-4
+- Rule: Employment status recommended
+- Error: "Employment status is recommended"
+
+#### Rule #29: Employment Status Valid (FATAL)
+- Field: ZAA-4
+- Rule: If provided, must be valid code
+- Error: "Invalid employment status code"
+
+#### Rule #30: Prior Episodes Valid (WARNING)
+- Field: ZAA-5
+- Rule: If provided, must be valid code
+- Error: "Invalid prior episodes code"
+
+#### Rule #31: Primary Drug Type Required (WARNING)
+- Field: ZAA-6
+- Rule: Primary drug type recommended for SUD
+- Error: "Primary drug type is recommended"
+
+#### Rule #32: Primary Drug Type Valid (FATAL)
+- Field: ZAA-6
+- Rule: If provided, must be valid drug code
+- Error: "Invalid primary drug type code"
+
+#### Rule #33: Method of Use Valid (FATAL)
+- Field: ZAA-7
+- Rule: If primary drug provided, method must be valid
+- Error: "Invalid method of use code"
+
+#### Rule #34: Frequency of Use Valid (FATAL)
+- Field: ZAA-8
+- Rule: If primary drug provided, frequency must be valid
+- Error: "Invalid frequency of use code"
+
+#### Rule #35: Age First Use Valid (FATAL)
+- Field: ZAA-9
+- Rule: If primary drug provided, age must be 00-99
+- Error: "Invalid age at first use"
+
+#### Rule #36: Secondary Drug Requires Primary (FATAL)
+- Field: ZAA-10
+- Rule: Cannot have secondary drug without primary
+- Error: "Secondary drug requires primary drug"
+
+#### Rule #37: Secondary Drug Valid (FATAL)
+- Field: ZAA-10
+- Rule: If provided, must be valid drug code
+- Error: "Invalid secondary drug type code"
+
+#### Rule #38: Tertiary Drug Requires Secondary (FATAL)
+- Field: ZAA-14
+- Rule: Cannot have tertiary drug without secondary
+- Error: "Tertiary drug requires secondary drug"
+
+#### Rule #39: Tertiary Drug Valid (FATAL)
+- Field: ZAA-14
+- Rule: If provided, must be valid drug code
+- Error: "Invalid tertiary drug type code"
+
+#### Rule #40: Gender Identity Valid (WARNING)
+- Field: ZAA-19
+- Rule: If provided, must be valid code
+- Error: "Invalid gender identity code"
+
+#### Rule #41: SMI/SED Status Valid (WARNING)
+- Field: ZAA-20
+- Rule: If provided, must be valid code
+- Error: "Invalid SMI/SED status code"
+
+#### Rule #42: Transaction Type Required (FATAL)
+- Field: ZAA-21
+- Rule: System transaction type (A/C/D) is required
+- Error: "Transaction type is required"
+
+#### Rule #43: Transaction Type Valid (FATAL)
+- Field: ZAA-21
+- Rule: Must be A (Add), C (Change), or D (Delete)
+- Error: "Invalid transaction type"
+
+#### Rule #44: Pregnancy Status Valid (FATAL)
+- Field: ZAA-18 (or ZAA-27)
+- Rule: If male patient, pregnancy must be N/A (96A)
+- Error: "Pregnancy status invalid for male patient"
+
+### DG1 Segment Validations (Diagnosis)
+
+#### Rule #45: Diagnosis Required (FATAL)
+- Field: DG1-3
+- Rule: At least one ICD-10 diagnosis required for A01/A03
+- Error: "At least one diagnosis is required"
+
+#### Rule #46: Diagnosis Code Format (FATAL)
+- Field: DG1-3
+- Rule: Must be valid ICD-10 format (e.g., F10.20, F32.1)
+- Pattern: ^[A-Z][0-9]{2}(\\.[0-9]{1,2})?$
+- Error: "Invalid ICD-10 diagnosis code format"
+
+#### Rule #47: Diagnosis Type Required (FATAL - V2.1 NEW)
+- Field: DG1-6
+- Rule: Diagnosis type now REQUIRED for A01/A03 in V2.1
+- Valid: A (Admitting), F (Final), W (Working), D (Discharge)
+- Error: "Diagnosis type is required"
+
+### IN1 Segment Validations (Insurance)
+
+#### Rule #48: Insurance Type Valid (WARNING)
+- Field: IN1-15
+- Rule: If provided, must be valid insurance type code
+- Error: "Invalid insurance type code"
+
+#### Rule #49: Medicaid Number Format (WARNING)
+- Field: IN1-36
+- Rule: If Medicaid, must be 12-digit numeric
+- Pattern: ^[0-9]{12}$
+- Error: "Medicaid ID must be 12 digits"
+
+### Cross-Field Validations
+
+#### Rule #50: Age Under 18 Education Required (WARNING)
+- Fields: PID-7, ZAA-2
+- Rule: School attendance recommended if patient < 18
+- Error: "School attendance recommended for minors"
+
+#### Rule #51: SUD Program Requires Drug Type (WARNING)
+- Fields: Program Type, ZAA-6
+- Rule: Drug type required for substance use programs
+- Error: "Drug type required for SUD programs"
+
+#### Rule #52: Discharge Requires Admission (FATAL)
+- Fields: PV1-44, PV1-45
+- Rule: Cannot have discharge without admission
+- Error: "Discharge requires valid admission"
+
+#### Rule #53: A03 Transaction Type (FATAL)
+- Fields: Message Type, ZAA-21
+- Rule: A03 message must have transaction type C or D
+- Error: "A03 requires Change or Delete transaction type"
+
+#### Rule #54: Duplicate Consumer ID (WARNING)
+- Field: PID-2
+- Rule: Warn if Consumer ID already exists
+- Error: "Duplicate Consumer ID detected"
+
+### V2.1 New Requirements
+
+#### Rule #70: ZBB Segment Required for A01/A05 (WARNING)
+- Segment: ZBB
+- Rule: Preadmission screening data now tracked in ZBB
+- Error: "Preadmission screening recommended"
+
+#### Rule #71: Sexual Orientation Required (FATAL - V2.1 NEW)
+- Field: ZAA-24
+- Rule: Sexual orientation now REQUIRED for A01/A03
+- Error: "Sexual orientation is required"
+
+## UI WORKFLOW DOCUMENTATION
+
+### Dashboard (Home Page)
+The main dashboard provides at-a-glance metrics:
+- **Pipeline Status**: Current batch status and next scheduled run
+- **Today's Numbers**: Records processed, success rate, pending fixes
+- **Quick Actions**: Jump to Pre-flight, Rejections, or new Admission
+
+### Admissions Page (/admissions)
+The 8-tab admission form for entering patient data:
+1. **Demographics Tab**: Consumer ID, Name, DOB, Gender, Race, SSN
+2. **Contact Tab**: Address, Phone, Emergency Contact
+3. **Visit Tab**: Admission Date, Patient Class, Referral Source
+4. **Behavioral Health Tab**: ZAA fields 1-17 (Residence, Education, Employment, Substance Use)
+5. **Assessments Tab**: ZAA fields 18-52 (PHQ-9, Columbia, BMI, DLA-20)
+6. **Diagnoses Tab**: ICD-10 codes with Diagnosis Type
+7. **Insurance Tab**: Coverage information
+8. **Review Tab**: Summary before submission
+
+### Pre-flight Dashboard (/preflight)
+Daily validation workflow (11am):
+1. **Error Summary**: Total records with errors, breakdown by type
+2. **Error List**: Each error with patient, field, current value, fix suggestion
+3. **Fix Options**:
+   - Direct fix in Pryzma (limited fields)
+   - Download Fix File (Excel) for bulk NextGen updates
+4. **Progress Tracking**: See which clinicians have pending fixes
+5. **State Rejections Tab**: NAK errors from previous submissions
+
+### Fix File Workflow
+1. Click "Download Fix File" from Pre-flight Dashboard
+2. Open Excel file with columns: Patient, Consumer ID, Field, Current Value, Required Value, Source
+3. **Source column**: "Pre-flight" (yellow) or "State NAK" (red)
+4. Make corrections in NextGen EHR using the fix instructions
+5. Re-run validation or wait for next batch
+
+### Rejection Queue (/rejections)
+Managing errors that weren't fixed before submission:
+1. **Filter Options**: All, Pre-flight, State NAK, by Date Range
+2. **Status Workflow**: Pending → In Progress → Fixed → Resolved
+3. **AI Analysis**: Click any error for AI-powered fix instructions
+4. **Bulk Actions**: Select multiple, assign, or mark fixed
+
+### Batches Page (/batches)
+View submission history:
+- Batch ID, Date, Record Count, Status
+- ACK/NAK responses from state
+- Download HL7 messages for audit
+
+### Training (/training)
+8 interactive training modules:
+1. Getting Started - System overview
+2. Entering Patient Admissions - 8-tab form guide
+3. Understanding Validation - Error types
+4. Pre-flight Workflow (Clinicians) - Fixing errors
+5. Pre-flight Workflow (Supervisors) - Team monitoring
+6. Rejection Queue - Managing rejected records
+7. DBHDS Code Reference - Valid values
+8. Reports & History - Batch history, audit trail
+
+### Help Page (/help)
+- **Ask Me Anything**: AI-powered Q&A about the system
+- **Code Tables**: Complete reference for all valid values
+- **HL7 Segments**: Field-by-field documentation
+- **Validation Rules**: All 70+ rules explained
+
+### Scheduler Page (/scheduler)
+Configure batch submission schedule:
+- Default: 7am, 10am, 1pm, 4pm, 7pm
+- Enable/disable specific times
+- Manual submission trigger
+
+## COMMON QUESTIONS & ANSWERS
+
+### "What is a Consumer ID?"
+The Consumer ID (PID-2) is a unique identifier for each patient in your EHR system. It must be alphanumeric with no special characters. This ID follows the patient across all episodes of care.
+
+### "What's the difference between FATAL and WARNING?"
+- **FATAL errors** block submission - the record cannot be sent to DBHDS until fixed
+- **WARNING errors** are logged but the record still submits - DBHDS may flag it
+
+### "When is the daily submission?"
+Records are submitted 5 times daily: 7am, 10am, 1pm, 4pm, and 7pm. The main validation check runs at 11am to give clinicians time to fix errors before the 3pm cutoff.
+
+### "How do I fix an error?"
+All data corrections must be made in NextGen EHR, not in Pryzma. Pryzma is a reporting system only - it reads data from NextGen but cannot modify it.
+
+### "What is a NAK?"
+A NAK (Negative Acknowledgment) is a rejection response from DBHDS. It means the state received your HL7 message but rejected it due to errors. NAK errors appear in the Rejection Queue with "State NAK" source.
+
+### "What changed in V2.1?"
+Key V2.1 changes:
+1. ZBB segment added for preadmission screening
+2. DG1-6 Diagnosis Type now required
+3. ZAA-24 Sexual Orientation now required
+4. New gender codes (03A, 04A)
+5. New drug codes (20A, 21A)
+6. PID-19 SSN changed from required to optional
+
+### "What does code 96A mean?"
+96A means "Not Applicable" - used when a field doesn't apply to this patient or situation.
+
+### "What does code 97A mean?"
+97A means "Unknown" or "Other" - used when the value is not known or doesn't fit other categories.
+
+### "What does code 98A mean?"
+98A means "Not Collected" or "Unknown/Not Reported" - used when data wasn't gathered.
 
 `;
 
