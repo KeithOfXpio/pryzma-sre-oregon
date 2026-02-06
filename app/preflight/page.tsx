@@ -37,6 +37,9 @@ interface PreflightError {
   first_name: string;
   last_name: string;
   visit_number: string;
+  message_type?: string;  // A01, A03, A05, A08
+  created_at?: string;
+  days_old?: number;
 }
 
 interface PreflightData {
@@ -373,6 +376,8 @@ export default function PreflightDashboard() {
                     <thead className="bg-gray-100">
                       <tr>
                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Priority</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Age</th>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Type</th>
                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Patient</th>
                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Visit</th>
                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Field</th>
@@ -392,6 +397,27 @@ export default function PreflightDashboard() {
                                 : 'bg-yellow-100 text-yellow-800'
                             }`}>
                               {err.priority === 1 ? 'FATAL' : 'WARNING'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {(() => {
+                              const daysOld = err.days_old || 0;
+                              if (daysOld < 1) return <span className="px-2 py-1 text-xs font-medium rounded bg-green-100 text-green-800">NEW</span>;
+                              if (daysOld <= 3) return <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-800">{daysOld}d</span>;
+                              if (daysOld <= 7) return <span className="px-2 py-1 text-xs font-medium rounded bg-yellow-100 text-yellow-800">{daysOld}d</span>;
+                              if (daysOld <= 14) return <span className="px-2 py-1 text-xs font-medium rounded bg-orange-100 text-orange-800">{daysOld}d</span>;
+                              return <span className="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-800">{daysOld}d STALE</span>;
+                            })()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`px-2 py-1 text-xs font-bold rounded ${
+                              err.message_type === 'A01' ? 'bg-blue-100 text-blue-800' :
+                              err.message_type === 'A03' ? 'bg-purple-100 text-purple-800' :
+                              err.message_type === 'A05' ? 'bg-teal-100 text-teal-800' :
+                              err.message_type === 'A08' ? 'bg-indigo-100 text-indigo-800' :
+                              'bg-gray-100 text-gray-800'
+                            }`}>
+                              {err.message_type || 'A01'}
                             </span>
                           </td>
                           <td className="px-4 py-3">

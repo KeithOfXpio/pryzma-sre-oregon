@@ -21,6 +21,7 @@ export interface PreflightError {
   current_value: string | null;
   valid_values: string[];
   priority: 'FATAL' | 'WARNING';
+  message_type?: string;  // A01, A03, A05, A08
   error_date?: Date;   // When the error was first detected
   days_old?: number;   // How many days old this error is
 }
@@ -157,6 +158,7 @@ export async function generateFixFile(
     worksheet.columns = [
       { header: 'Priority', key: 'priority', width: 10 },
       { header: 'Days Old', key: 'days_old', width: 10 },
+      { header: 'Msg Type', key: 'message_type', width: 10 },
       { header: 'Patient ID', key: 'consumer_id', width: 15 },
       { header: 'Patient Name', key: 'patient_name', width: 25 },
       { header: 'Visit #', key: 'visit_number', width: 12 },
@@ -212,6 +214,7 @@ export async function generateFixFile(
       const row = worksheet.addRow({
         priority: error.priority,
         days_old: daysOld,
+        message_type: error.message_type || 'A01',
         consumer_id: error.consumer_id,
         patient_name: error.patient_name,
         visit_number: error.visit_number,
@@ -262,6 +265,27 @@ export async function generateFixFile(
       } else {
         // New - green
         daysCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '90EE90' } };
+      }
+
+      // Style message_type based on HL7 message type
+      const msgTypeCell = row.getCell('message_type');
+      const msgType = error.message_type || 'A01';
+      if (msgType === 'A01') {
+        // Admission - blue
+        msgTypeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'B3D9FF' } };
+        msgTypeCell.font = { bold: true };
+      } else if (msgType === 'A03') {
+        // Discharge - purple
+        msgTypeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'E1BEE7' } };
+        msgTypeCell.font = { bold: true };
+      } else if (msgType === 'A05') {
+        // Pre-admit - teal
+        msgTypeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'B2DFDB' } };
+        msgTypeCell.font = { bold: true };
+      } else if (msgType === 'A08') {
+        // Update - indigo
+        msgTypeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'C5CAE9' } };
+        msgTypeCell.font = { bold: true };
       }
 
       // Highlight corrected value cell (where clinician enters fix)

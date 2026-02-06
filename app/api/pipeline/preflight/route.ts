@@ -486,14 +486,16 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      // Get error status
+      // Get error status with days old and message type
       const errors = await query(
         `SELECT
           pes.*,
           p.consumer_id,
           p.first_name,
           p.last_name,
-          v.visit_number
+          v.visit_number,
+          v.message_type,
+          EXTRACT(DAY FROM (NOW() - pes.created_at))::integer as days_old
         FROM preflight_error_status pes
         LEFT JOIN patients p ON pes.patient_id = p.id
         LEFT JOIN patient_visits v ON pes.visit_id = v.id
