@@ -48,6 +48,17 @@ interface ErrorSummary {
   affectedPatients: string[];
 }
 
+interface Metrics {
+  todaySuccessRate: number;
+  weekSuccessRate: number;
+  trend: 'improving' | 'declining' | 'stable';
+  trendChange: number;
+  pendingFixes: number;
+  avgFixTimeMinutes: number;
+  batchesProcessed: number;
+  totalRecords: number;
+}
+
 export default function AIMonitorPage() {
   const [aiStatus, setAIStatus] = useState<AIStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,34 +77,47 @@ export default function AIMonitorPage() {
   const [auditLog, setAuditLog] = useState<any[]>([]);
   const [showAuditLog, setShowAuditLog] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const REFRESH_INTERVAL = 30000; // 30 seconds
+  const REFRESH_INTERVAL = 60000; // 60 seconds
 
-  // Mock data for demonstration
-  const [metrics] = useState({
-    todaySuccessRate: 94.2,
-    weekSuccessRate: 91.8,
-    trend: 'improving' as 'improving' | 'declining' | 'stable',
-    trendChange: 2.4,
-    pendingFixes: 8,
-    avgFixTimeMinutes: 4.5,
-    batchesProcessed: 5,
-    totalRecords: 127,
-  });
-
-  const [topErrors] = useState<ErrorSummary[]>([
-    { errorCode: 'GENDER-001', count: 5, description: 'Invalid Gender Code', affectedPatients: ['Smith, John', 'Jones, Mary', 'Wilson, Robert', 'Brown, Sarah', 'Davis, Michael'] },
-    { errorCode: 'DATE-003', count: 3, description: 'Missing Discharge Date', affectedPatients: ['Brown, Sarah', 'Davis, Michael', 'Lee, Jennifer'] },
-    { errorCode: 'DRUG-002', count: 2, description: 'Invalid Drug Type Code', affectedPatients: ['Garcia, Ana', 'Martinez, Carlos'] },
+  // Real data from API
+  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [topErrors, setTopErrors] = useState<ErrorSummary[]>([]);
+  const [aiInsight, setAiInsight] = useState<string>('');
+  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([
+    'What is the ZAA segment used for?',
+    'How do I fix gender code errors?',
+    'What are the valid discharge status codes?',
+    'How does the validation engine work?',
   ]);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
-  const [aiInsight] = useState(
-    "Today's batch had 8 rejections, primarily due to invalid gender codes (5) and missing discharge dates (3). The gender errors are from records entered this morning - recommend reviewing the intake training materials with that team. Overall success rate is improving compared to last week."
-  );
+  // Fetch monitor data from API
+  async function fetchMonitorData() {
+    try {
+      const res = await fetch('/api/ai/monitor');
+      const data = await res.json();
+      if (data.success) {
+        setMetrics(data.metrics || null);
+        setAlerts(data.alerts || []);
+        setTopErrors(data.topErrors || []);
+        setAiInsight(data.aiInsight || '');
+        if (data.suggestedQuestions) {
+          setSuggestedQuestions(data.suggestedQuestions);
+        }
+        setLastUpdated(data.lastUpdated || new Date().toISOString());
+      }
+    } catch (error) {
+      console.error('Failed to fetch monitor data:', error);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     setMounted(true);
     fetchAIStatus();
     fetchAuditLog();
+    fetchMonitorData();
   }, []);
 
   // Auto-refresh polling for live monitoring
@@ -103,6 +127,7 @@ export default function AIMonitorPage() {
     const interval = setInterval(() => {
       fetchAIStatus();
       fetchAuditLog();
+      fetchMonitorData();
       setLastRefresh(new Date());
     }, REFRESH_INTERVAL);
 
@@ -303,12 +328,17 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
     }
   }
 
-  const suggestedQuestions = [
-    'What is the ZAA segment used for?',
-    'How do I fix gender code errors?',
-    'What are the valid discharge status codes?',
-    'How does the validation engine work?',
-  ];
+  // Show loading state
+  if (loading || !metrics) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-8 flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <RefreshCw className="w-12 h-12 text-purple-600 animate-spin mx-auto mb-4" />
+          <p className="text-gray-600 font-medium">Loading AI Monitor...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -354,22 +384,30 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             )}
           </button>
           <button
-            onClick={() => { fetchAIStatus(); setLastRefresh(new Date()); }}
+            onClick={() => { fetchAIStatus(); fetchMonitorData(); setLastRefresh(new Date()); }}
             className="p-2 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors"
             title="Refresh"
             aria-label="Refresh"
           >
-            <RefreshCw className={`w-5 h-5 text-blue-600 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className="w-5 h-5 text-blue-600" />
           </button>
         </div>
       </div>
 
       {/* Live Refresh Indicator */}
       <div className="flex items-center justify-between mb-4 text-sm">
-        <div className="flex items-center gap-2 text-gray-700">
-          <Clock className="w-4 h-4" />
-          Last updated: {mounted ? lastRefresh.toLocaleTimeString() : '--:--:--'}
-          {autoRefresh && <span className="text-green-600">(Auto-refresh ON)</span>}
+        <div className="flex items-center gap-4 text-gray-700">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4" />
+            Last refreshed: {mounted ? lastRefresh.toLocaleTimeString() : '--:--:--'}
+            {autoRefresh && <span className="text-green-600">(Auto-refresh every 60s)</span>}
+          </div>
+          {lastUpdated && (
+            <div className="flex items-center gap-2 text-gray-600">
+              <span>|</span>
+              <span>Data updated: {mounted ? new Date(lastUpdated).toLocaleTimeString() : '--:--:--'}</span>
+            </div>
+          )}
         </div>
         <button
           onClick={() => setAutoRefresh(!autoRefresh)}
@@ -466,34 +504,34 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             <div>
               <div className="flex justify-between items-center mb-1">
                 <span className="text-sm text-gray-700">Today&apos;s Success Rate</span>
-                <span className="text-2xl font-bold text-gray-900">{metrics.todaySuccessRate}%</span>
+                <span className="text-2xl font-bold text-gray-900">{metrics?.todaySuccessRate ?? 0}%</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-3">
                 <div
                   className="bg-green-500 h-3 rounded-full transition-all"
-                  style={{ width: `${metrics.todaySuccessRate}%` }}
+                  style={{ width: `${metrics?.todaySuccessRate ?? 0}%` }}
                 />
               </div>
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-700">vs Last Week</span>
               <span className={`flex items-center gap-1 font-medium ${
-                metrics.trend === 'improving' ? 'text-green-600' :
-                metrics.trend === 'declining' ? 'text-red-600' : 'text-gray-600'
+                metrics?.trend === 'improving' ? 'text-green-600' :
+                metrics?.trend === 'declining' ? 'text-red-600' : 'text-gray-600'
               }`}>
-                {metrics.trend === 'improving' && <TrendingUp className="w-4 h-4" />}
-                {metrics.trend === 'declining' && <TrendingDown className="w-4 h-4" />}
-                {metrics.trend === 'stable' && <Minus className="w-4 h-4" />}
-                {metrics.trend === 'improving' ? '+' : ''}{metrics.trendChange}%
+                {metrics?.trend === 'improving' && <TrendingUp className="w-4 h-4" />}
+                {metrics?.trend === 'declining' && <TrendingDown className="w-4 h-4" />}
+                {metrics?.trend === 'stable' && <Minus className="w-4 h-4" />}
+                {metrics?.trend === 'improving' ? '+' : ''}{metrics?.trendChange ?? 0}%
               </span>
             </div>
             <div className="pt-4 border-t border-gray-200 grid grid-cols-2 gap-4 text-center">
               <div>
-                <div className="text-2xl font-bold text-gray-900">{metrics.batchesProcessed}</div>
+                <div className="text-2xl font-bold text-gray-900">{metrics?.batchesProcessed ?? 0}</div>
                 <div className="text-xs text-gray-700">Batches Today</div>
               </div>
               <div>
-                <div className="text-2xl font-bold text-gray-900">{metrics.totalRecords}</div>
+                <div className="text-2xl font-bold text-gray-900">{metrics?.totalRecords ?? 0}</div>
                 <div className="text-xs text-gray-700">Records Processed</div>
               </div>
             </div>
@@ -545,15 +583,15 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
           <div className="space-y-4">
             <div className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
               <span className="text-gray-700">Pending Fixes</span>
-              <span className="text-xl font-bold text-red-600">{metrics.pendingFixes}</span>
+              <span className="text-xl font-bold text-red-600">{metrics?.pendingFixes ?? 0}</span>
             </div>
             <div className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
               <span className="text-gray-700">Avg Fix Time</span>
-              <span className="text-xl font-bold text-blue-600">{metrics.avgFixTimeMinutes} min</span>
+              <span className="text-xl font-bold text-blue-600">{metrics?.avgFixTimeMinutes ?? 0} min</span>
             </div>
             <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
               <span className="text-gray-700">Week Success Rate</span>
-              <span className="text-xl font-bold text-green-600">{metrics.weekSuccessRate}%</span>
+              <span className="text-xl font-bold text-green-600">{metrics?.weekSuccessRate ?? 0}%</span>
             </div>
             <Link
               href="/rejections"

@@ -412,3 +412,54 @@ export function getBatchMonitor(): BatchMonitorService {
   }
   return monitorInstance;
 }
+
+// =============================================================================
+// INSIGHT CACHING - Avoid excessive AI API calls
+// =============================================================================
+
+interface CachedInsight {
+  insight: string;
+  time: number;
+}
+
+const insightCache = new Map<string, CachedInsight>();
+const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+
+export async function getCachedInsight(
+  topErrors: { error_code: string; count: number }[],
+  successRate: number
+): Promise<string> {
+  // Create cache key from top error and success rate bucket
+  const topErrorCode = topErrors[0]?.error_code || 'none';
+  const rateBucket = Math.floor(successRate / 5) * 5; // Round to nearest 5%
+  const cacheKey = `${topErrorCode}-${rateBucket}`;
+
+  // Check cache
+  const cached = insightCache.get(cacheKey);
+  if (cached && Date.now() - cached.time < CACHE_TTL) {
+    return cached.insight;
+  }
+
+  // Generate new insight
+  let insight = '';
+
+  if (successRate >= 95 && topErrors.length === 0) {
+    insight = 'Excellent performance! All submissions are processing smoothly with no pending errors.';
+  } else if (successRate < 80) {
+    insight = `Critical attention needed. Success rate of ${successRate.toFixed(1)}% is below acceptable threshold. Focus on fixing ${topErrors[0]?.error_code || 'top errors'} first - this appears in ${topErrors[0]?.count || 0} records.`;
+  } else if (topErrors.length > 0) {
+    const totalErrors = topErrors.reduce((sum, e) => sum + e.count, 0);
+    insight = `${totalErrors} pending errors detected. The most common issue is ${topErrors[0]?.error_code} affecting ${topErrors[0]?.count} patients. Consider using the bulk fix feature or reviewing NextGen templates.`;
+  } else {
+    insight = `Current success rate is ${successRate.toFixed(1)}%. Monitor for any new patterns in rejection errors.`;
+  }
+
+  // Cache the insight
+  insightCache.set(cacheKey, { insight, time: Date.now() });
+
+  return insight;
+}
+
+export function clearInsightCache(): void {
+  insightCache.clear();
+}

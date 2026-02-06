@@ -899,6 +899,51 @@ export const schedulerQueries = {
   },
 };
 
+// =============================================================================
+// AI MONITOR QUERIES - Real-time metrics for AI State Reporting Monitor
+// =============================================================================
+
+export const monitorQueries = {
+  getTodayMetrics: () => query(`
+    SELECT COALESCE(SUM(valid_records), 0)::int as valid,
+           COALESCE(SUM(total_records), 0)::int as total,
+           COUNT(*)::int as batch_count
+    FROM batches WHERE DATE(created_at) = CURRENT_DATE
+  `),
+
+  getWeekMetrics: () => query(`
+    SELECT COALESCE(SUM(valid_records), 0)::int as valid,
+           COALESCE(SUM(total_records), 0)::int as total
+    FROM batches WHERE created_at >= NOW() - INTERVAL '7 days'
+  `),
+
+  getPendingBySource: () => query(`
+    SELECT error_source, COUNT(*)::int as count
+    FROM rejection_queue WHERE status = 'pending'
+    GROUP BY error_source
+  `),
+
+  getTopErrors: (limit: number = 5) => query(`
+    SELECT error_code, error_description, error_field, COUNT(*)::int as count
+    FROM rejection_queue WHERE status = 'pending'
+    GROUP BY error_code, error_description, error_field
+    ORDER BY count DESC LIMIT $1
+  `, [limit]),
+
+  getTrend: () => query(`
+    SELECT
+      CASE WHEN created_at >= NOW() - INTERVAL '7 days' THEN 'current' ELSE 'previous' END as period,
+      AVG(CASE WHEN total_records > 0 THEN valid_records::float / total_records ELSE 1 END) as avg_rate
+    FROM batches WHERE created_at >= NOW() - INTERVAL '14 days'
+    GROUP BY period
+  `),
+
+  getOldestPendingNak: () => query(`
+    SELECT MIN(created_at) as oldest
+    FROM rejection_queue WHERE status = 'pending' AND error_source = 'state_nak'
+  `),
+};
+
 // Default export for backward compatibility
 export default {
   query,
