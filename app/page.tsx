@@ -292,6 +292,61 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
       'Discharge date >= Admission date',
     ],
   },
+  // ACK/NAK Response Codes
+  'AA': {
+    title: 'AA - Application Accept',
+    explanation: 'DBHDS has accepted the HL7 message. The record has been successfully processed and added to the state Enterprise Data Warehouse (EDW). No action required.',
+    details: [
+      'Message processed successfully',
+      'Record now in state system',
+      'No errors or warnings',
+      'Linked via Message Control ID',
+    ],
+  },
+  'AE': {
+    title: 'AE - Application Error (Warning)',
+    explanation: 'DBHDS accepted the message but with warnings. The record was processed but there are non-critical issues that should be reviewed. These do not block submission but indicate data quality concerns.',
+    details: [
+      'Record accepted with warnings',
+      'Non-fatal validation issues found',
+      'Should review and correct if possible',
+      'Does not require immediate action',
+    ],
+  },
+  'AR': {
+    title: 'AR - Application Reject (Fatal)',
+    explanation: 'DBHDS rejected the HL7 message due to fatal errors. The record was NOT processed and must be corrected in NextGen and resubmitted. Check the ERR segments for specific error codes and fix instructions.',
+    details: [
+      'Record NOT in state system',
+      'Fatal validation errors found',
+      'Must fix in NextGen EHR',
+      'Check rejection queue for details',
+      'AI can generate fix instructions',
+    ],
+  },
+  // Error Sources
+  'Pre-flight validation': {
+    title: 'Pre-flight Validation Errors',
+    explanation: 'Errors caught by Pryzma during the 11am validation run, BEFORE data is sent to DBHDS. These are internal validation checks using the same 70+ DBHDS business rules. Fixing these prevents state rejections.',
+    details: [
+      'Caught before submission to state',
+      'Same rules as DBHDS validation',
+      'Fix in NextGen before 3pm submission',
+      'Prevents state NAK rejections',
+      'Displayed in Fix File spreadsheet',
+    ],
+  },
+  'State NAK rejections': {
+    title: 'State NAK Rejections',
+    explanation: 'Errors returned by DBHDS AFTER submission. These records were sent to the state but rejected. They appear as NAK (Negative Acknowledgement) responses with DBHDS error codes. Higher priority than pre-flight errors.',
+    details: [
+      'Rejected by state after submission',
+      'Contains DBHDS-specific error codes',
+      'Must fix in NextGen and resubmit',
+      'Higher priority than pre-flight',
+      'AI analysis available for fix guidance',
+    ],
+  },
 };
 
 interface DashboardStats {
@@ -788,7 +843,7 @@ export default function Dashboard() {
             <span className="text-xs bg-blue-600 text-white px-2 py-1 rounded-full font-normal">Training Reference</span>
           )}
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
           <div>
             <h3 className="font-bold text-black mb-2">Message Types</h3>
             <ul className="text-sm space-y-1">
@@ -844,6 +899,43 @@ export default function Dashboard() {
                 'Code table lookups',
                 'Cross-field logic checks',
                 'Date range validation',
+              ].map((item) => (
+                <li
+                  key={item}
+                  onClick={(e) => showExplainer(item, e)}
+                  className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="font-bold text-black mb-2">ACK/NAK Responses</h3>
+            <ul className="text-sm space-y-1">
+              {[
+                { code: 'AA', desc: 'Application Accept' },
+                { code: 'AE', desc: 'Application Error (Warning)' },
+                { code: 'AR', desc: 'Application Reject (Fatal)' },
+              ].map((ack) => (
+                <li
+                  key={ack.code}
+                  onClick={(e) => showExplainer(ack.code, e)}
+                  className={`text-black ${
+                    explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
+                  }`}
+                >
+                  {ack.code} - {ack.desc}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="font-bold text-black mb-2">Error Sources</h3>
+            <ul className="text-sm text-black space-y-1">
+              {[
+                'Pre-flight validation',
+                'State NAK rejections',
               ].map((item) => (
                 <li
                   key={item}
