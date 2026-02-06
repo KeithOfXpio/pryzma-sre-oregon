@@ -227,6 +227,10 @@ export async function GET(request: NextRequest) {
       raw_ack: string;
       message_id: number;
       ack_code: string;
+      first_name: string | null;
+      last_name: string | null;
+      consumer_id: string | null;
+      visit_number: string | null;
     }>(
       `SELECT ar.raw_ack, ar.message_id, ar.ack_code,
               p.first_name, p.last_name, p.consumer_id,
