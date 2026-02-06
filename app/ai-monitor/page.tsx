@@ -242,7 +242,7 @@ export default function AIMonitorPage() {
 4. Correct the field value according to DBHDS specifications
 5. Save the record
 
-For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design document v1.8.`;
+For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design document v2.1.`;
   }
 
   async function fetchAIStatus() {

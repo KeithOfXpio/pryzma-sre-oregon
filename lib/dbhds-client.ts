@@ -2,7 +2,7 @@
  * DBHDS Direct API Client
  *
  * Submits HL7 messages directly to DBHDS REST API without requiring Mirth Connect.
- * Per DBHDS Interface Design V1.8, supports both message-based and file-based submission.
+ * Per DBHDS Interface Design V2.1, supports both message-based and file-based submission.
  */
 
 import { parseAckMessage, ParsedAck, AckError } from './ack-parser';
@@ -84,7 +84,7 @@ export interface BatchSubmissionResult {
 
 /**
  * Submit a single HL7 message to DBHDS via REST API
- * Per V1.8: "CSBs send HL7-compliant transactions via an HTTP POST request"
+ * Per V2.1: "CSBs send HL7-compliant transactions via an HTTP POST request"
  */
 export async function submitMessage(hl7Message: string): Promise<SubmissionResult> {
   const config = getDBHDSConfig();
@@ -186,7 +186,7 @@ export async function submitMessage(hl7Message: string): Promise<SubmissionResul
 
 /**
  * Submit a batch of HL7 messages
- * Processes sequentially per V1.8: "messages will still be processed one at a time"
+ * Processes sequentially per V2.1: "messages will still be processed one at a time"
  */
 export async function submitBatch(
   hl7Messages: string[],
@@ -230,7 +230,7 @@ export async function submitBatch(
 
 /**
  * Submit batch as a file via HTTP PUT
- * Per V1.8: "CSBs send HL7-formatted text files via an HTTP PUT request"
+ * Per V2.1: "CSBs send HL7-formatted text files via an HTTP PUT request"
  */
 export async function submitBatchFile(
   batchContent: string,

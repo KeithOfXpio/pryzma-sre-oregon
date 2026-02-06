@@ -154,7 +154,7 @@ Open [http://localhost:3000](http://localhost:3000) to access the application.
 
 ## DBHDS Compliance
 
-This system implements the Virginia DBHDS EDW Interface Design specification v1.8, including:
+This system implements the Virginia DBHDS EDW Interface Design specification v2.1, including:
 
 - All required HL7 v2.8 segment structures
 - DBHDS code table mappings (gender, race, drug type, etc.)

@@ -318,7 +318,7 @@ function formatHL7DateTime(date: Date = new Date()): string {
   return date.toISOString().slice(0, 19).replace(/[-:T]/g, '').slice(0, 14);
 }
 
-// Build HL7 v2.8 ADT message per DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v1.8
+// Build HL7 v2.8 ADT message per DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v2.1
 // Returns both the HL7 message content and the message control ID for tracking
 interface HL7BuildResult {
   hl7Content: string;

@@ -97,7 +97,7 @@ function parseHL7Segments(hl7Content: string): AckSegment[] {
 
 /**
  * Parse ERR segment into structured error
- * DBHDS ERR segment format (per Interface Design V1.8):
+ * DBHDS ERR segment format (per Interface Design V2.1):
  * ERR|PID^1^2^1^1^||103|F|Short description|||Detailed message|StaffID
  *
  * ERR.1 = Error Location (Segment^Sequence^Field^Repetition^Component)
@@ -291,7 +291,7 @@ export function generateFixSuggestion(error: AckError, validValues?: string[]): 
 
 /**
  * Map ERR segment field location to our database field names
- * Per DBHDS Interface Design V1.8
+ * Per DBHDS Interface Design V2.1
  */
 export function mapSegmentFieldToName(segment: string | null, field: string | null): string | null {
   if (!segment || !field) return null;
