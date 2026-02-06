@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   BookOpen,
   Database,
@@ -18,6 +18,12 @@ import {
   Workflow,
   Server,
   HardDrive,
+  MessageSquare,
+  Send,
+  Loader2,
+  Sparkles,
+  User,
+  Bot,
 } from 'lucide-react';
 import {
   genderOptions,
@@ -196,10 +202,74 @@ const validationRules = [
   { id: 'DBHDS_013', field: 'ZAA-6', name: 'Primary Substance', severity: 'WARNING', description: 'Primary substance of abuse (for SUD treatment)' },
 ];
 
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export default function HelpPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedSection, setExpandedSection] = useState<string | null>('overview');
   const [expandedTable, setExpandedTable] = useState<string | null>(null);
+
+  // AI Chat state
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Check AI status and get suggestions on mount
+  useEffect(() => {
+    fetch('/api/ai/ask?action=status')
+      .then(res => res.json())
+      .then(data => setAiEnabled(data.aiEnabled))
+      .catch(() => setAiEnabled(false));
+
+    fetch('/api/ai/ask?action=suggestions')
+      .then(res => res.json())
+      .then(data => setSuggestions(data.suggestions || []))
+      .catch(() => setSuggestions([]));
+  }, []);
+
+  // Scroll chat to bottom when new messages arrive
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  const handleAskQuestion = async (question: string) => {
+    if (!question.trim() || chatLoading) return;
+
+    setChatInput('');
+    setChatMessages(prev => [...prev, { role: 'user', content: question }]);
+    setChatLoading(true);
+
+    try {
+      const res = await fetch('/api/ai/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json();
+
+      if (data.success && data.response) {
+        setChatMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+      } else {
+        setChatMessages(prev => [...prev, {
+          role: 'assistant',
+          content: data.error || 'Sorry, I could not answer that question. Please try again.'
+        }]);
+      }
+    } catch {
+      setChatMessages(prev => [...prev, {
+        role: 'assistant',
+        content: 'Sorry, there was an error processing your question. Please try again.'
+      }]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
   const toggleSection = (section: string) => {
     setExpandedSection(expandedSection === section ? null : section);
@@ -240,6 +310,101 @@ export default function HelpPage() {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* AI Assistant */}
+      <div className="bg-gradient-to-r from-purple-600 to-blue-600 rounded-xl shadow-lg p-6 mb-6">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
+            <Sparkles className="w-6 h-6 text-white" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-white">Ask Me Anything</h2>
+            <p className="text-purple-100 text-sm">
+              {aiEnabled === null ? 'Checking status...' :
+               aiEnabled ? 'AI-powered help for DBHDS reporting questions' :
+               'AI features are currently disabled'}
+            </p>
+          </div>
+        </div>
+
+        {/* Chat Messages */}
+        {chatMessages.length > 0 && (
+          <div className="bg-white rounded-lg p-4 mb-4 max-h-96 overflow-y-auto">
+            <div className="space-y-4">
+              {chatMessages.map((msg, idx) => (
+                <div key={idx} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  {msg.role === 'assistant' && (
+                    <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center flex-shrink-0">
+                      <Bot className="w-5 h-5 text-purple-600" />
+                    </div>
+                  )}
+                  <div className={`max-w-[80%] rounded-lg p-3 ${
+                    msg.role === 'user'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-gray-100 text-gray-900'
+                  }`}>
+                    <p className="whitespace-pre-wrap text-sm">{msg.content}</p>
+                  </div>
+                  {msg.role === 'user' && (
+                    <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+                      <User className="w-5 h-5 text-blue-600" />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {chatLoading && (
+                <div className="flex gap-3 justify-start">
+                  <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center flex-shrink-0">
+                    <Bot className="w-5 h-5 text-purple-600" />
+                  </div>
+                  <div className="bg-gray-100 rounded-lg p-3">
+                    <Loader2 className="w-5 h-5 text-purple-600 animate-spin" />
+                  </div>
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+          </div>
+        )}
+
+        {/* Chat Input */}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            placeholder={aiEnabled ? "Ask about DBHDS codes, validation rules, HL7 segments..." : "AI features disabled"}
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleAskQuestion(chatInput)}
+            disabled={!aiEnabled || chatLoading}
+            className="flex-1 px-4 py-3 border-2 border-white/30 bg-white/10 text-white placeholder-white/60 rounded-lg font-medium focus:bg-white focus:text-black focus:placeholder-gray-500 focus:border-white focus:outline-none disabled:opacity-50"
+          />
+          <button
+            onClick={() => handleAskQuestion(chatInput)}
+            disabled={!aiEnabled || chatLoading || !chatInput.trim()}
+            className="px-4 py-3 bg-white text-purple-600 font-bold rounded-lg hover:bg-purple-50 disabled:opacity-50"
+          >
+            {chatLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
+          </button>
+        </div>
+
+        {/* Suggested Questions */}
+        {chatMessages.length === 0 && suggestions.length > 0 && aiEnabled && (
+          <div className="mt-4">
+            <p className="text-purple-100 text-sm mb-2">Try asking:</p>
+            <div className="flex flex-wrap gap-2">
+              {suggestions.slice(0, 4).map((q, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleAskQuestion(q)}
+                  className="px-3 py-1.5 bg-white/20 text-white text-sm rounded-full hover:bg-white/30"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Search */}
