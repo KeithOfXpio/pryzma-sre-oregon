@@ -1,0 +1,64 @@
+{
+  "timestamp": "2026-02-06T02:06:13.025Z",
+  "baseUrl": "https://pryzma-sre-demo-production.up.railway.app",
+  "summary": {
+    "total": 10,
+    "passed": 8,
+    "warned": 1,
+    "failed": 1
+  },
+  "tests": [
+    {
+      "name": "Dashboard Load",
+      "status": "PASS"
+    },
+    {
+      "name": "DBHDS Requirements Columns",
+      "status": "FAIL",
+      "details": "0/5 columns found"
+    },
+    {
+      "name": "Stats Cards",
+      "status": "WARN",
+      "details": "No cards found"
+    },
+    {
+      "name": "Rejections Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Preflight Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Pipeline Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Batches Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Broken Images",
+      "status": "PASS"
+    },
+    {
+      "name": "AI Guide Toggle",
+      "status": "PASS"
+    },
+    {
+      "name": "Console Errors",
+      "status": "PASS"
+    }
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "issues": [
+    "Missing DBHDS column: Complete Demographics",
+    "Missing DBHDS column: Intake Assessment",
+    "Missing DBHDS column: Quarterly Assessment",
+    "Missing DBHDS column: Discharge Summary",
+    "Missing DBHDS column: Service Notes",
+    "No stats cards with numbers found on dashboard"
+  ]
+}

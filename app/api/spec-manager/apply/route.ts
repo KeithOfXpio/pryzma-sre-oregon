@@ -83,17 +83,26 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Type for parsed rule JSON
+    interface ParsedRule {
+      segment?: string;
+      segmentField?: string;
+      confidence?: number;
+      affectedLookup?: string;
+      ruleNumber?: number;
+    }
+
     // Convert database changes to DetectedChange format
     const detectedChanges: DetectedChange[] = engineFixableChanges.map(c => {
-      let currentRule = {};
-      let proposedRule = {};
+      let currentRule: ParsedRule = {};
+      let proposedRule: ParsedRule = {};
       try {
-        currentRule = c.current_rule_json ? JSON.parse(c.current_rule_json) : {};
+        currentRule = c.current_rule_json ? JSON.parse(c.current_rule_json) as ParsedRule : {};
       } catch {
         console.error('Invalid current_rule_json for change:', c.id);
       }
       try {
-        proposedRule = c.proposed_rule_json ? JSON.parse(c.proposed_rule_json) : {};
+        proposedRule = c.proposed_rule_json ? JSON.parse(c.proposed_rule_json) as ParsedRule : {};
       } catch {
         console.error('Invalid proposed_rule_json for change:', c.id);
       }

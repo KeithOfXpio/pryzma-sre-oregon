@@ -1,0 +1,7 @@
+
+> pryzma-sre-demo@0.1.0 build
+> next build
+
+  ▲ Next.js 14.2.35
+  - Environments: .env.local
+

@@ -1,0 +1,71 @@
+{
+  "timestamp": "2026-02-06T02:07:49.006Z",
+  "baseUrl": "https://pryzma-sre-demo-production.up.railway.app",
+  "summary": {
+    "total": 12,
+    "passed": 11,
+    "warned": 1,
+    "failed": 0,
+    "passRate": "91.7%"
+  },
+  "tests": [
+    {
+      "name": "Dashboard Load",
+      "status": "PASS"
+    },
+    {
+      "name": "DBHDS Requirements Columns",
+      "status": "PASS",
+      "details": "5/5 columns found"
+    },
+    {
+      "name": "Stats Cards",
+      "status": "WARN",
+      "details": "No cards found"
+    },
+    {
+      "name": "Dashboard Elements",
+      "status": "PASS",
+      "details": "8/8 elements found"
+    },
+    {
+      "name": "Navigation Links",
+      "status": "PASS",
+      "details": "8 links found"
+    },
+    {
+      "name": "Rejections Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Preflight Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Pipeline Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Batches Page Load",
+      "status": "PASS"
+    },
+    {
+      "name": "Broken Images",
+      "status": "PASS"
+    },
+    {
+      "name": "AI Guide Toggle",
+      "status": "PASS",
+      "details": "AI Guide: OFF -> AI Guide: ON"
+    },
+    {
+      "name": "Console Errors",
+      "status": "PASS"
+    }
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "issues": [
+    "No stats cards with numbers found on dashboard"
+  ]
+}
