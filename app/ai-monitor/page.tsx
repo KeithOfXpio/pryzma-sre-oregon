@@ -45,7 +45,7 @@ interface ErrorSummary {
   errorCode: string;
   count: number;
   description: string;
-  affectedPatients: string[];
+  field?: string;
 }
 
 interface Metrics {
