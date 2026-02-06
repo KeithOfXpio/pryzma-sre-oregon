@@ -723,129 +723,173 @@ export async function POST() {
 
     // ========== SEED SAMPLE STATE NAK REJECTIONS ==========
     // These are examples of state NAK (Negative Acknowledgment) errors from DBHDS
+    // First, create a batch to hold the NAK rejections (required foreign key)
+    let nakBatchId: number | null = null;
+    try {
+      const existingNakBatch = await query(
+        "SELECT id FROM batches WHERE batch_id = 'NAK-SAMPLE-BATCH'",
+        []
+      );
+      if (existingNakBatch.length > 0) {
+        nakBatchId = existingNakBatch[0].id;
+      } else {
+        const nakBatchResult = await execute(
+          `INSERT INTO batches (batch_id, status, total_records, valid_records, rejected_records)
+           VALUES ('NAK-SAMPLE-BATCH', 'error', 8, 0, 8) RETURNING id`,
+          []
+        );
+        nakBatchId = nakBatchResult.rows[0].id;
+      }
+    } catch (err) {
+      results.errors.push(`NAK batch creation: ${err}`);
+    }
+
+    // Sample NAK rejections - link to seeded patients where applicable
     const sampleNakRejections = [
       {
-        consumer_id: 'CSB-2025-NAK-001',
-        patient_name: 'James Anderson',
-        error_code: '101',
+        consumer_id: 'CSB-2026-001', // Link to John Smith (A01)
+        error_code: 'DBHDS_101',
+        error_category: 'demographics',
         error_segment: 'PID',
         error_field: 'PID-2',
-        error_message: 'Consumer ID is missing or empty. PID-2 is required for all ADT messages.',
-        severity: 'FATAL',
-        message_type: 'A01',
-        visit_number: 'V-NAK-001',
+        error_description: 'Consumer ID is missing or empty. PID-2 is required for all ADT messages.',
+        current_value: '',
+        priority: 1,
+        suggested_fix: 'Enter the patient Consumer ID in NextGen EHR under Patient Demographics > Patient ID',
       },
       {
-        consumer_id: 'CSB-2025-NAK-002',
-        patient_name: 'Patricia Moore',
-        error_code: '203',
+        consumer_id: 'CSB-2026-003', // Link to Robert Johnson (A03)
+        error_code: 'DBHDS_203',
+        error_category: 'visit',
         error_segment: 'PV1',
         error_field: 'PV1-45',
-        error_message: 'Discharge date is required for A03 (Discharge) messages but was not provided.',
-        severity: 'FATAL',
-        message_type: 'A03',
-        visit_number: 'V-NAK-002',
+        error_description: 'Discharge date is required for A03 (Discharge) messages but was not provided.',
+        current_value: null,
+        priority: 1,
+        suggested_fix: 'Enter the discharge date in NextGen EHR under Visit/Encounter > Discharge Date',
       },
       {
-        consumer_id: 'CSB-2025-NAK-003',
-        patient_name: 'Christopher Lee',
-        error_code: '304',
+        consumer_id: 'CSB-2026-002', // Link to Maria Garcia (A01)
+        error_code: 'DBHDS_304',
+        error_category: 'behavioral_health',
         error_segment: 'ZAA',
         error_field: 'ZAA-6',
-        error_message: 'Primary drug type code "99A" is invalid. Must use valid DBHDS drug type code.',
-        severity: 'FATAL',
-        message_type: 'A01',
-        visit_number: 'V-NAK-003',
+        error_description: 'Primary drug type code "99A" is invalid. Must use valid DBHDS drug type code.',
+        current_value: '99A',
+        priority: 1,
+        suggested_fix: 'Select a valid drug type code (01A-20A, 96A, 97A) in NextGen BH Assessment',
       },
       {
-        consumer_id: 'CSB-2025-NAK-004',
-        patient_name: 'Linda Taylor',
-        error_code: '401',
+        consumer_id: 'CSB-2026-004', // Link to Sarah Williams (A08)
+        error_code: 'DBHDS_401',
+        error_category: 'diagnosis',
         error_segment: 'DG1',
         error_field: 'DG1-3',
-        error_message: 'At least one ICD-10 diagnosis code is required for A01/A03 messages.',
-        severity: 'FATAL',
-        message_type: 'A01',
-        visit_number: 'V-NAK-004',
+        error_description: 'At least one ICD-10 diagnosis code is required for A01/A03 messages.',
+        current_value: null,
+        priority: 1,
+        suggested_fix: 'Add at least one ICD-10 diagnosis code in NextGen Diagnoses section',
       },
       {
-        consumer_id: 'CSB-2025-NAK-005',
-        patient_name: 'Daniel Harris',
-        error_code: '403',
+        consumer_id: 'CSB-2026-005', // Link to Michael Brown (A08)
+        error_code: 'DBHDS_403',
+        error_category: 'diagnosis',
         error_segment: 'DG1',
         error_field: 'DG1-6',
-        error_message: 'Diagnosis Type (DG1-6) is now required per V2.1 specification. Must be A, F, W, or D.',
-        severity: 'FATAL',
-        message_type: 'A01',
-        visit_number: 'V-NAK-005',
+        error_description: 'Diagnosis Type (DG1-6) is now required per V2.1 specification. Must be A, F, W, or D.',
+        current_value: null,
+        priority: 1,
+        suggested_fix: 'Set Diagnosis Type to A (Admitting), F (Final), W (Working), or D (Discharge)',
       },
       {
-        consumer_id: 'CSB-2025-NAK-006',
-        patient_name: 'Elizabeth Clark',
-        error_code: '205',
+        consumer_id: 'CSB-2026-006', // Link to Lisa Davis (A03)
+        error_code: 'DBHDS_205',
+        error_category: 'visit',
         error_segment: 'PV1',
         error_field: 'PV1-45',
-        error_message: 'Discharge date (2026-01-15) cannot be before admission date (2026-01-20).',
-        severity: 'FATAL',
-        message_type: 'A03',
-        visit_number: 'V-NAK-006',
+        error_description: 'Discharge date (2026-01-15) cannot be before admission date (2026-01-20).',
+        current_value: '2026-01-15',
+        priority: 1,
+        suggested_fix: 'Correct the discharge date - it must be on or after the admission date',
       },
       {
-        consumer_id: 'CSB-2025-NAK-007',
-        patient_name: 'Matthew Wright',
-        error_code: '310',
+        consumer_id: 'CSB-2026-007', // Link to David Wilson (A05)
+        error_code: 'DBHDS_310',
+        error_category: 'behavioral_health',
         error_segment: 'ZAA',
         error_field: 'ZAA-27',
-        error_message: 'Pregnancy status must be N/A (96A) for male patients. Current value: 01A (Pregnant).',
-        severity: 'FATAL',
-        message_type: 'A08',
-        visit_number: 'V-NAK-007',
+        error_description: 'Pregnancy status must be N/A (96A) for male patients. Current value: 01A (Pregnant).',
+        current_value: '01A',
+        priority: 1,
+        suggested_fix: 'Set Pregnancy Status to 96A (Not Applicable) for male patients',
       },
       {
-        consumer_id: 'CSB-2025-NAK-008',
-        patient_name: 'Susan King',
-        error_code: '602',
+        consumer_id: 'CSB-2026-009', // Link to Kevin Thompson (A08)
+        error_code: 'DBHDS_602',
+        error_category: 'behavioral_health',
         error_segment: 'ZAA',
         error_field: 'ZAA-24',
-        error_message: 'Sexual Orientation (ZAA-24) is now required per V2.1 specification for A01/A03 messages.',
-        severity: 'FATAL',
-        message_type: 'A01',
-        visit_number: 'V-NAK-008',
+        error_description: 'Sexual Orientation (ZAA-24) is now required per V2.1 specification for A01/A03 messages.',
+        current_value: null,
+        priority: 1,
+        suggested_fix: 'Complete the Sexual Orientation field in NextGen BH Assessment (V2.1 requirement)',
       },
     ];
 
     let nakRejections = 0;
-    for (const nak of sampleNakRejections) {
-      try {
-        // Check if this NAK rejection already exists
-        const existingNak = await query(
-          'SELECT id FROM rejection_queue WHERE consumer_id = $1 AND error_source = $2',
-          [nak.consumer_id, 'state_nak']
-        );
+    if (nakBatchId) {
+      for (const nak of sampleNakRejections) {
+        try {
+          // Look up the patient to link the NAK rejection
+          const patientResult = await query(
+            'SELECT id FROM patients WHERE consumer_id = $1',
+            [nak.consumer_id]
+          );
+          const patientId = patientResult.length > 0 ? patientResult[0].id : null;
 
-        if (existingNak.length === 0) {
-          await execute(`
-            INSERT INTO rejection_queue (
-              consumer_id, patient_name, error_type, error_message, error_segment, error_field,
-              severity, message_type, visit_number, status, error_source, created_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-          `, [
-            nak.consumer_id,
-            nak.patient_name,
-            `DBHDS_${nak.error_code}`,
-            nak.error_message,
-            nak.error_segment,
-            nak.error_field,
-            nak.severity,
-            nak.message_type,
-            nak.visit_number,
-            'pending',
-            'state_nak',
-          ]);
-          nakRejections++;
+          // Get the latest visit for this patient
+          let visitId = null;
+          if (patientId) {
+            const visitResult = await query(
+              'SELECT id FROM patient_visits WHERE patient_id = $1 ORDER BY id DESC LIMIT 1',
+              [patientId]
+            );
+            visitId = visitResult.length > 0 ? visitResult[0].id : null;
+          }
+
+          // Check if this NAK rejection already exists (by error_code + patient_id)
+          const existingNak = await query(
+            'SELECT id FROM rejection_queue WHERE error_code = $1 AND patient_id = $2 AND error_source = $3',
+            [nak.error_code, patientId, 'state_nak']
+          );
+
+          if (existingNak.length === 0) {
+            await execute(`
+              INSERT INTO rejection_queue (
+                batch_id, patient_id, visit_id, error_source, error_category,
+                error_code, error_field, error_segment, error_description,
+                current_value, suggested_fix, status, priority
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            `, [
+              nakBatchId,
+              patientId,
+              visitId,
+              'state_nak',
+              nak.error_category,
+              nak.error_code,
+              nak.error_field,
+              nak.error_segment,
+              nak.error_description,
+              nak.current_value,
+              nak.suggested_fix,
+              'pending',
+              nak.priority,
+            ]);
+            nakRejections++;
+          }
+        } catch (err) {
+          results.errors.push(`NAK Rejection ${nak.consumer_id}: ${err}`);
         }
-      } catch (err) {
-        results.errors.push(`NAK Rejection ${nak.consumer_id}: ${err}`);
       }
     }
 
