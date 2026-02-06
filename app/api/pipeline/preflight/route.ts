@@ -329,6 +329,8 @@ export async function POST(request: NextRequest) {
           current_value: error.currentValue,
           valid_values: error.validValues || [],
           priority: 'FATAL',
+          message_type: record.message_type,  // A01, A03, A05, A08
+          error_source: 'preflight',
         });
       }
 
@@ -348,6 +350,8 @@ export async function POST(request: NextRequest) {
           current_value: warning.currentValue,
           valid_values: warning.validValues || [],
           priority: 'WARNING',
+          message_type: record.message_type,  // A01, A03, A05, A08
+          error_source: 'preflight',
         });
       }
     }
