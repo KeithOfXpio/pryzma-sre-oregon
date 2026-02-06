@@ -127,31 +127,22 @@ export async function POST(request: NextRequest) {
       errSegments,
     });
 
-    // Call Claude AI for analysis
+    // Call Claude AI for analysis using the chat method
     const client = getClaudeClient();
-    const response = await client.sendMessage({
-      system: NAK_ERROR_ANALYSIS_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content: userPrompt,
-        },
-      ],
-      max_tokens: 4096,
-    });
+    const response = await client.complete(userPrompt, NAK_ERROR_ANALYSIS_SYSTEM_PROMPT);
 
     // Parse the AI response (expecting JSON)
     let analysis;
     try {
       // Try to extract JSON from markdown code blocks if present
-      const content = response.content[0].text;
+      const content = response.content;
       const jsonMatch = content.match(/```json\s*([\s\S]*?)\s*```/);
       const jsonText = jsonMatch ? jsonMatch[1] : content;
       analysis = JSON.parse(jsonText);
     } catch (parseError) {
       console.error('Failed to parse AI response as JSON:', parseError);
       analysis = {
-        summary: response.content[0].text,
+        summary: response.content,
         error: 'Failed to parse structured response',
       };
     }
@@ -162,9 +153,9 @@ export async function POST(request: NextRequest) {
       request_input: `NAK ${parsed.ack_code} - Control ID: ${parsed.message_control_id} - ${parsed.errors.length} errors`,
       response_summary: analysis.summary?.substring(0, 200) || 'NAK analysis completed',
       action_taken: 'none', // Advisory only - no data changes
-      model_used: 'claude-sonnet-4-20250514',
-      tokens_input: response.usage?.input_tokens || null,
-      tokens_output: response.usage?.output_tokens || null,
+      model_used: response.model,
+      tokens_input: response.inputTokens,
+      tokens_output: response.outputTokens,
       response_time_ms: Date.now() - startTime,
       ip_address: ip,
       success: true,
@@ -181,8 +172,8 @@ export async function POST(request: NextRequest) {
         errorCount: parsed.errors.length,
       },
       tokensUsed: {
-        input: response.usage?.input_tokens || 0,
-        output: response.usage?.output_tokens || 0,
+        input: response.inputTokens,
+        output: response.outputTokens,
       },
     });
   } catch (err) {
