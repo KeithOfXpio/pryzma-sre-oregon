@@ -6,8 +6,10 @@
 import { NextResponse } from 'next/server';
 import { execute, query } from '@/lib/db';
 
-// Sample patients - mix of valid records for state testing
+// Sample patients - mix of ALL ADT message types for state testing
+// A01 = Admission, A03 = Discharge, A05 = Pre-Admit, A08 = Update
 const samplePatients = [
+  // ========== A01 - ADMISSION MESSAGES (New Admissions) ==========
   {
     consumer_id: 'CSB-2026-001',
     first_name: 'John',
@@ -30,7 +32,9 @@ const samplePatients = [
       patient_class: 'O',
       referral_source_code: '01A',
       admission_date: '2026-01-20',
-      message_type: 'A01',
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A01', // ADMISSION
     },
     zaa: {
       type_of_residence: '05A',
@@ -77,7 +81,9 @@ const samplePatients = [
       patient_class: 'O',
       referral_source_code: '07A',
       admission_date: '2026-01-21',
-      message_type: 'A01',
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A01', // ADMISSION
     },
     zaa: {
       type_of_residence: '01A',
@@ -101,6 +107,8 @@ const samplePatients = [
       { plan_id: 'MEDICAID', company_id: '001', insurance_type: '02A', medicaid_number: '123456789012' },
     ],
   },
+
+  // ========== A03 - DISCHARGE MESSAGES (End of Episode) ==========
   {
     consumer_id: 'CSB-2026-003',
     first_name: 'Robert',
@@ -122,8 +130,10 @@ const samplePatients = [
       visit_number: 'V2026-003',
       patient_class: 'O',
       referral_source_code: '02A',
-      admission_date: '2026-01-22',
-      message_type: 'A01',
+      admission_date: '2025-11-15',
+      discharge_date: '2026-01-22', // Has discharge date
+      discharge_status: '01A', // Treatment completed
+      message_type: 'A03', // DISCHARGE
     },
     zaa: {
       type_of_residence: '02A',
@@ -138,16 +148,165 @@ const samplePatients = [
       pregnant_status: '96A',
       gender_identity: '01A',
       smi_sed_status: '01A',
-      system_transaction_type: 'A',
+      system_transaction_type: 'C', // Change for discharge
     },
     diagnoses: [
-      { code: 'F14.20', description: 'Cocaine dependence, uncomplicated', type: 'A' },
-      { code: 'F41.1', description: 'Generalized anxiety disorder', type: 'A' },
+      { code: 'F14.20', description: 'Cocaine dependence, uncomplicated', type: 'F' }, // Final diagnosis
+      { code: 'F41.1', description: 'Generalized anxiety disorder', type: 'F' },
     ],
     insurances: [
       { plan_id: 'TRICARE', company_id: '003', insurance_type: '03A' },
     ],
   },
+  {
+    consumer_id: 'CSB-2026-006',
+    first_name: 'Lisa',
+    last_name: 'Davis',
+    middle_name: 'Marie',
+    date_of_birth: '1988-04-12',
+    gender_code: '02A',
+    race_code: '11A',
+    hispanic_origin_code: '02A',
+    military_status: '00A',
+    ssn: '678901234',
+    street_address: '888 Willow Court',
+    city: 'Herndon',
+    state: 'VA',
+    zip_code: '20170',
+    county_fips: '059',
+    phone: '7035550106',
+    visit: {
+      visit_number: 'V2026-006',
+      patient_class: 'O',
+      referral_source_code: '01A',
+      admission_date: '2025-10-01',
+      discharge_date: '2026-01-28', // Discharged
+      discharge_status: '03A', // Left against medical advice
+      message_type: 'A03', // DISCHARGE
+    },
+    zaa: {
+      type_of_residence: '03A',
+      school_attendance: '96A',
+      education_level: '14D',
+      employment_status: '01A',
+      prior_episodes: '01A',
+      drug_type_primary: '02A',
+      method_primary: '01A',
+      frequency_primary: '02A',
+      age_first_use_primary: '04A',
+      pregnant_status: '02A',
+      gender_identity: '02A',
+      smi_sed_status: '01A',
+      system_transaction_type: 'C',
+    },
+    diagnoses: [
+      { code: 'F10.20', description: 'Alcohol dependence, uncomplicated', type: 'D' }, // Discharge diagnosis
+    ],
+    insurances: [
+      { plan_id: 'AETNA001', company_id: '005', insurance_type: '01A' },
+    ],
+  },
+
+  // ========== A05 - PRE-ADMIT MESSAGES (Scheduled Admission) ==========
+  {
+    consumer_id: 'CSB-2026-007',
+    first_name: 'David',
+    last_name: 'Wilson',
+    middle_name: 'Anthony',
+    date_of_birth: '1995-09-18',
+    gender_code: '01A',
+    race_code: '13A',
+    hispanic_origin_code: '02A',
+    military_status: '00A',
+    ssn: '789012345',
+    street_address: '999 Maple Drive',
+    city: 'Burke',
+    state: 'VA',
+    zip_code: '22015',
+    county_fips: '059',
+    phone: '7035550107',
+    visit: {
+      visit_number: 'V2026-007',
+      patient_class: 'P', // Preadmit
+      referral_source_code: '08A', // Hospital
+      admission_date: '2026-02-10', // Future admission date
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A05', // PRE-ADMIT
+    },
+    zaa: {
+      type_of_residence: '06A', // Hospital
+      school_attendance: '96A',
+      education_level: '14D',
+      employment_status: '03A', // Unemployed
+      prior_episodes: '00A',
+      drug_type_primary: '05A', // Heroin
+      method_primary: '04A', // IV injection
+      frequency_primary: '03A', // Daily
+      age_first_use_primary: '05A',
+      pregnant_status: '96A',
+      gender_identity: '01A',
+      smi_sed_status: '02A',
+      system_transaction_type: 'A',
+    },
+    diagnoses: [
+      { code: 'F11.23', description: 'Opioid dependence with withdrawal', type: 'A' },
+    ],
+    insurances: [
+      { plan_id: 'MEDICAID', company_id: '001', insurance_type: '02A', medicaid_number: '345678901234' },
+    ],
+  },
+  {
+    consumer_id: 'CSB-2026-008',
+    first_name: 'Jennifer',
+    last_name: 'Martinez',
+    middle_name: 'Rose',
+    date_of_birth: '2001-12-05',
+    gender_code: '02A',
+    race_code: '13A',
+    hispanic_origin_code: '01A',
+    military_status: '00A',
+    ssn: '890123456',
+    street_address: '111 Cherry Lane',
+    city: 'Annandale',
+    state: 'VA',
+    zip_code: '22003',
+    county_fips: '059',
+    phone: '7035550108',
+    visit: {
+      visit_number: 'V2026-008',
+      patient_class: 'P', // Preadmit
+      referral_source_code: '09A', // Emergency Department
+      admission_date: '2026-02-15', // Scheduled admission
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A05', // PRE-ADMIT
+    },
+    zaa: {
+      type_of_residence: '01A',
+      school_attendance: '02A', // Part-time student
+      education_level: '13D', // Some college
+      employment_status: '02A', // Part-time
+      prior_episodes: '01A',
+      drug_type_primary: '03A', // Cocaine
+      method_primary: '03A', // Inhalation
+      frequency_primary: '02A', // Some use
+      age_first_use_primary: '04A',
+      pregnant_status: '02A', // Not pregnant
+      gender_identity: '02A',
+      smi_sed_status: '02A',
+      system_transaction_type: 'A',
+    },
+    diagnoses: [
+      { code: 'F14.10', description: 'Cocaine abuse, uncomplicated', type: 'A' },
+      { code: 'F32.0', description: 'Major depressive disorder, single episode, mild', type: 'A' },
+    ],
+    insurances: [
+      { plan_id: 'BCBS002', company_id: '002', insurance_type: '01A' },
+    ],
+  },
+
+  // ========== A08 - UPDATE MESSAGES (Information Update) ==========
   {
     consumer_id: 'CSB-2026-004',
     first_name: 'Sarah',
@@ -169,8 +328,10 @@ const samplePatients = [
       visit_number: 'V2026-004',
       patient_class: 'O',
       referral_source_code: '03A',
-      admission_date: '2026-01-23',
-      message_type: 'A01',
+      admission_date: '2026-01-10', // Original admission
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A08', // UPDATE - info correction
     },
     zaa: {
       type_of_residence: '01A',
@@ -185,10 +346,10 @@ const samplePatients = [
       pregnant_status: '96A',
       gender_identity: '02A',
       smi_sed_status: '04A', // SED (child)
-      system_transaction_type: 'A',
+      system_transaction_type: 'C', // Change
     },
     diagnoses: [
-      { code: 'F90.0', description: 'ADHD, predominantly inattentive type', type: 'A' },
+      { code: 'F90.0', description: 'ADHD, predominantly inattentive type', type: 'W' }, // Working diagnosis
     ],
     insurances: [
       { plan_id: 'MEDICAID', company_id: '001', insurance_type: '02A', medicaid_number: '234567890123' },
@@ -215,8 +376,10 @@ const samplePatients = [
       visit_number: 'V2026-005',
       patient_class: 'O',
       referral_source_code: '04A',
-      admission_date: '2026-01-24',
-      message_type: 'A01',
+      admission_date: '2026-01-05', // Original admission
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A08', // UPDATE - adding secondary drug
     },
     zaa: {
       type_of_residence: '03A',
@@ -235,15 +398,64 @@ const samplePatients = [
       pregnant_status: '96A',
       gender_identity: '01A',
       smi_sed_status: '01A',
-      system_transaction_type: 'A',
+      system_transaction_type: 'C', // Change
     },
     diagnoses: [
-      { code: 'F12.20', description: 'Cannabis dependence, uncomplicated', type: 'A' },
-      { code: 'F10.10', description: 'Alcohol abuse, uncomplicated', type: 'A' },
-      { code: 'F43.10', description: 'PTSD, unspecified', type: 'A' },
+      { code: 'F12.20', description: 'Cannabis dependence, uncomplicated', type: 'W' },
+      { code: 'F10.10', description: 'Alcohol abuse, uncomplicated', type: 'W' },
+      { code: 'F43.10', description: 'PTSD, unspecified', type: 'W' },
     ],
     insurances: [
       { plan_id: 'VA001', company_id: '004', insurance_type: '03A' },
+    ],
+  },
+  {
+    consumer_id: 'CSB-2026-009',
+    first_name: 'Kevin',
+    last_name: 'Thompson',
+    middle_name: 'Paul',
+    date_of_birth: '1982-02-28',
+    gender_code: '01A',
+    race_code: '12A',
+    hispanic_origin_code: '02A',
+    military_status: '03A', // Veteran
+    ssn: '901234567',
+    street_address: '222 Birch Road',
+    city: 'Centreville',
+    state: 'VA',
+    zip_code: '20120',
+    county_fips: '059',
+    phone: '7035550109',
+    visit: {
+      visit_number: 'V2026-009',
+      patient_class: 'O',
+      referral_source_code: '02A',
+      admission_date: '2025-12-01', // Existing admission
+      discharge_date: null,
+      discharge_status: null,
+      message_type: 'A08', // UPDATE - address change
+    },
+    zaa: {
+      type_of_residence: '05A',
+      school_attendance: '96A',
+      education_level: '14D',
+      employment_status: '01A',
+      prior_episodes: '02A',
+      drug_type_primary: '02A',
+      method_primary: '01A',
+      frequency_primary: '01A', // Reduced use
+      age_first_use_primary: '05A',
+      pregnant_status: '96A',
+      gender_identity: '01A',
+      smi_sed_status: '01A',
+      system_transaction_type: 'C',
+    },
+    diagnoses: [
+      { code: 'F10.20', description: 'Alcohol dependence, uncomplicated', type: 'W' },
+      { code: 'F43.12', description: 'PTSD with delayed expression', type: 'W' },
+    ],
+    insurances: [
+      { plan_id: 'VA002', company_id: '004', insurance_type: '03A' },
     ],
   },
 ];
@@ -441,16 +653,18 @@ export async function POST() {
           results.patients++;
         }
 
-        // Insert visit
+        // Insert visit with all fields including discharge for A03
         const visitResult = await execute(
           `INSERT INTO patient_visits (
             patient_id, visit_number, patient_class, referral_source_code,
-            admission_date, message_type
-          ) VALUES ($1, $2, $3, $4, $5, $6)
+            admission_date, discharge_date, discharge_status, message_type
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
           RETURNING id`,
           [
             patientId, patient.visit.visit_number, patient.visit.patient_class,
-            patient.visit.referral_source_code, patient.visit.admission_date, patient.visit.message_type,
+            patient.visit.referral_source_code, patient.visit.admission_date,
+            patient.visit.discharge_date || null, patient.visit.discharge_status || null,
+            patient.visit.message_type,
           ]
         );
         const visitId = visitResult.rows[0].id;
@@ -507,10 +721,138 @@ export async function POST() {
       }
     }
 
+    // ========== SEED SAMPLE STATE NAK REJECTIONS ==========
+    // These are examples of state NAK (Negative Acknowledgment) errors from DBHDS
+    const sampleNakRejections = [
+      {
+        consumer_id: 'CSB-2025-NAK-001',
+        patient_name: 'James Anderson',
+        error_code: '101',
+        error_segment: 'PID',
+        error_field: 'PID-2',
+        error_message: 'Consumer ID is missing or empty. PID-2 is required for all ADT messages.',
+        severity: 'FATAL',
+        message_type: 'A01',
+        visit_number: 'V-NAK-001',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-002',
+        patient_name: 'Patricia Moore',
+        error_code: '203',
+        error_segment: 'PV1',
+        error_field: 'PV1-45',
+        error_message: 'Discharge date is required for A03 (Discharge) messages but was not provided.',
+        severity: 'FATAL',
+        message_type: 'A03',
+        visit_number: 'V-NAK-002',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-003',
+        patient_name: 'Christopher Lee',
+        error_code: '304',
+        error_segment: 'ZAA',
+        error_field: 'ZAA-6',
+        error_message: 'Primary drug type code "99A" is invalid. Must use valid DBHDS drug type code.',
+        severity: 'FATAL',
+        message_type: 'A01',
+        visit_number: 'V-NAK-003',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-004',
+        patient_name: 'Linda Taylor',
+        error_code: '401',
+        error_segment: 'DG1',
+        error_field: 'DG1-3',
+        error_message: 'At least one ICD-10 diagnosis code is required for A01/A03 messages.',
+        severity: 'FATAL',
+        message_type: 'A01',
+        visit_number: 'V-NAK-004',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-005',
+        patient_name: 'Daniel Harris',
+        error_code: '403',
+        error_segment: 'DG1',
+        error_field: 'DG1-6',
+        error_message: 'Diagnosis Type (DG1-6) is now required per V2.1 specification. Must be A, F, W, or D.',
+        severity: 'FATAL',
+        message_type: 'A01',
+        visit_number: 'V-NAK-005',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-006',
+        patient_name: 'Elizabeth Clark',
+        error_code: '205',
+        error_segment: 'PV1',
+        error_field: 'PV1-45',
+        error_message: 'Discharge date (2026-01-15) cannot be before admission date (2026-01-20).',
+        severity: 'FATAL',
+        message_type: 'A03',
+        visit_number: 'V-NAK-006',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-007',
+        patient_name: 'Matthew Wright',
+        error_code: '310',
+        error_segment: 'ZAA',
+        error_field: 'ZAA-27',
+        error_message: 'Pregnancy status must be N/A (96A) for male patients. Current value: 01A (Pregnant).',
+        severity: 'FATAL',
+        message_type: 'A08',
+        visit_number: 'V-NAK-007',
+      },
+      {
+        consumer_id: 'CSB-2025-NAK-008',
+        patient_name: 'Susan King',
+        error_code: '602',
+        error_segment: 'ZAA',
+        error_field: 'ZAA-24',
+        error_message: 'Sexual Orientation (ZAA-24) is now required per V2.1 specification for A01/A03 messages.',
+        severity: 'FATAL',
+        message_type: 'A01',
+        visit_number: 'V-NAK-008',
+      },
+    ];
+
+    let nakRejections = 0;
+    for (const nak of sampleNakRejections) {
+      try {
+        // Check if this NAK rejection already exists
+        const existingNak = await query(
+          'SELECT id FROM rejection_queue WHERE consumer_id = $1 AND error_source = $2',
+          [nak.consumer_id, 'state_nak']
+        );
+
+        if (existingNak.length === 0) {
+          await execute(`
+            INSERT INTO rejection_queue (
+              consumer_id, patient_name, error_type, error_message, error_segment, error_field,
+              severity, message_type, visit_number, status, error_source, created_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+          `, [
+            nak.consumer_id,
+            nak.patient_name,
+            `DBHDS_${nak.error_code}`,
+            nak.error_message,
+            nak.error_segment,
+            nak.error_field,
+            nak.severity,
+            nak.message_type,
+            nak.visit_number,
+            'pending',
+            'state_nak',
+          ]);
+          nakRejections++;
+        }
+      } catch (err) {
+        results.errors.push(`NAK Rejection ${nak.consumer_id}: ${err}`);
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${results.patients} patients, ${results.visits} visits`,
-      results,
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections`,
+      results: { ...results, nakRejections },
     });
 
   } catch (error) {
