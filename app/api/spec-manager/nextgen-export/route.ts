@@ -1,5 +1,5 @@
-// NextGen EHR Impact Export API
-// Generates XLSX file with changes that require NextGen EHR modifications
+// V2.1 Specification Changes Export API
+// Generates XLSX file with ALL spec changes (breaking, major, and documentation)
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import ExcelJS from 'exceljs';
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
         EXTRACT(DAY FROM (NOW() - sc.created_at))::integer as days_old
       FROM spec_changes sc
       JOIN state_agencies sa ON sc.agency_id = sa.id
-      WHERE sc.change_category = 'nextgen_required'
+      WHERE sc.status NOT IN ('implemented', 'dismissed')
     `;
 
     const params: unknown[] = [];
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
 
     if (changes.length === 0) {
       return NextResponse.json(
-        { success: false, error: 'No NextGen-required changes found to export' },
+        { success: false, error: 'No V2.1 specification changes found to export' },
         { status: 404 }
       );
     }
@@ -72,14 +72,14 @@ export async function POST(request: NextRequest) {
     workbook.created = new Date();
 
     // ========================================
-    // Sheet 1: EHR Impact Summary
+    // Sheet 1: V2.1 Changes Summary
     // ========================================
-    const summarySheet = workbook.addWorksheet('EHR Impact Summary', {
+    const summarySheet = workbook.addWorksheet('V2.1 Changes Summary', {
       properties: { tabColor: { argb: 'FF6B6B' } },
     });
 
     summarySheet.columns = [
-      { header: 'Metric', key: 'metric', width: 35 },
+      { header: 'Metric', key: 'metric', width: 45 },
       { header: 'Value', key: 'value', width: 25 },
     ];
 
@@ -89,30 +89,51 @@ export async function POST(request: NextRequest) {
 
     const breakingCount = changes.filter(c => c.severity === 'breaking').length;
     const majorCount = changes.filter(c => c.severity === 'major').length;
+    const minorCount = changes.filter(c => c.severity === 'minor').length;
     const staleCount = changes.filter(c => c.days_old > 14).length;
     const uniqueFields = new Set(changes.filter(c => c.affected_field).map(c => c.affected_field));
 
+    // Count by category
+    const nextgenRequired = changes.filter(c => c.change_category === 'nextgen_required').length;
+    const engineFixable = changes.filter(c => c.change_category === 'engine_fixable').length;
+    const documentationOnly = changes.filter(c => c.change_category === 'documentation_only').length;
+
     summarySheet.addRows([
+      { metric: 'DBHDS V2.1 Specification Changes Export', value: '' },
       { metric: 'Export Generated', value: new Date().toLocaleString() },
-      { metric: 'Recipient', value: 'NextGen EHR Team' },
       { metric: '', value: '' },
-      { metric: 'Total Changes Requiring EHR Updates', value: changes.length },
-      { metric: 'BREAKING Changes (Immediate Action)', value: breakingCount },
-      { metric: 'MAJOR Changes (High Priority)', value: majorCount },
+      { metric: '=== TOTAL CHANGES ===', value: changes.length },
+      { metric: '', value: '' },
+      { metric: '--- BY CATEGORY ---', value: '' },
+      { metric: 'NextGen EHR Required (Breaking Changes)', value: nextgenRequired },
+      { metric: 'Engine Fixable (Major Changes)', value: engineFixable },
+      { metric: 'Documentation Only (Minor Changes)', value: documentationOnly },
+      { metric: '', value: '' },
+      { metric: '--- BY SEVERITY ---', value: '' },
+      { metric: 'BREAKING (Immediate Action Required)', value: breakingCount },
+      { metric: 'MAJOR (High Priority)', value: majorCount },
+      { metric: 'MINOR (Low Priority)', value: minorCount },
+      { metric: '', value: '' },
       { metric: 'Stale Changes (> 14 days old)', value: staleCount },
       { metric: 'Unique Fields Affected', value: uniqueFields.size },
       { metric: '', value: '' },
-      { metric: '--- ACTION REQUIRED ---', value: '' },
-      { metric: 'Review each change in the "Change Details" sheet', value: '' },
-      { metric: 'Update EHR forms and fields as specified', value: '' },
-      { metric: 'Notify Pryzma when changes are implemented', value: '' },
+      { metric: '--- ACTIONS BY CATEGORY ---', value: '' },
+      { metric: 'nextgen_required: Update NextGen EHR forms/fields', value: '' },
+      { metric: 'engine_fixable: Pryzma engine will handle automatically', value: '' },
+      { metric: 'documentation_only: For reference/awareness', value: '' },
     ]);
 
     // Highlight breaking count if > 0
     if (breakingCount > 0) {
-      const breakingRow = summarySheet.getRow(5);
+      const breakingRow = summarySheet.getRow(13); // Row for BREAKING in BY SEVERITY section
       breakingRow.getCell('value').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0000' } };
       breakingRow.getCell('value').font = { bold: true, color: { argb: 'FFFFFF' } };
+    }
+    // Also highlight NextGen Required count
+    if (nextgenRequired > 0) {
+      const nextgenRow = summarySheet.getRow(8); // Row for NextGen EHR Required
+      nextgenRow.getCell('value').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFA500' } };
+      nextgenRow.getCell('value').font = { bold: true };
     }
 
     // ========================================
@@ -124,6 +145,7 @@ export async function POST(request: NextRequest) {
     });
 
     detailsSheet.columns = [
+      { header: 'Category', key: 'change_category', width: 18 },
       { header: 'Priority', key: 'severity', width: 12 },
       { header: 'Days Old', key: 'days_old', width: 10 },
       { header: 'Change Type', key: 'change_type', width: 20 },
@@ -145,7 +167,14 @@ export async function POST(request: NextRequest) {
     detailsHeaderRow.alignment = { vertical: 'middle', horizontal: 'center' };
 
     for (const change of changes) {
+      // Format category for display
+      const categoryDisplay = change.change_category === 'nextgen_required' ? 'NextGen Required'
+        : change.change_category === 'engine_fixable' ? 'Engine Fixable'
+        : change.change_category === 'documentation_only' ? 'Documentation'
+        : change.change_category || '-';
+
       const row = detailsSheet.addRow({
+        change_category: categoryDisplay,
         severity: change.severity.toUpperCase(),
         days_old: change.days_old,
         change_type: change.change_type,
@@ -160,6 +189,18 @@ export async function POST(request: NextRequest) {
         created_at: new Date(change.created_at).toLocaleDateString(),
         id: change.id,
       });
+
+      // Color code by category
+      if (change.change_category === 'nextgen_required') {
+        row.getCell('change_category').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0000' } };
+        row.getCell('change_category').font = { bold: true, color: { argb: 'FFFFFF' } };
+      } else if (change.change_category === 'engine_fixable') {
+        row.getCell('change_category').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFA500' } };
+        row.getCell('change_category').font = { bold: true };
+      } else if (change.change_category === 'documentation_only') {
+        row.getCell('change_category').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '4472C4' } };
+        row.getCell('change_category').font = { color: { argb: 'FFFFFF' } };
+      }
 
       // Color code by severity
       if (change.severity === 'breaking') {
@@ -248,25 +289,46 @@ export async function POST(request: NextRequest) {
 
     const instructions = [
       '',
-      'This document contains state reporting specification changes that require NextGen EHR updates.',
+      'DBHDS V2.1 SPECIFICATION CHANGES - COMPLETE EXPORT',
       '',
-      'PRIORITY LEVELS:',
+      'This document contains ALL specification changes from DBHDS V2.1, organized by category.',
+      '',
+      'CHANGE CATEGORIES:',
+      '- NEXTGEN REQUIRED (Red): Breaking changes that MUST be fixed in NextGen EHR',
+      '- ENGINE FIXABLE (Orange): Major changes handled automatically by Pryzma engine',
+      '- DOCUMENTATION (Blue): Minor/informational changes for reference only',
+      '',
+      'SEVERITY LEVELS:',
       '- BREAKING: Must be implemented immediately - records will fail validation',
       '- MAJOR: High priority - significant impact on reporting',
       '- MINOR: Should be addressed within the sprint',
-      '- INFORMATIONAL: For awareness only',
       '',
       'HOW TO USE THIS DOCUMENT:',
-      '1. Review the "EHR Impact Summary" sheet for an overview',
-      '2. Go to "Change Details" for specific changes requiring EHR modifications',
-      '3. Check "Field Requirements" for a field-level view of what needs updating',
-      '4. Update NextGen forms, dropdowns, and validation rules as specified',
+      '1. Review the "V2.1 Changes Summary" sheet for an overview',
+      '2. Focus on "NextGen Required" items first - these block submissions',
+      '3. Review "Engine Fixable" items - Pryzma handles these automatically',
+      '4. Note "Documentation" items for awareness',
       '',
-      'COMMON ACTIONS:',
-      '- ADD NEW FIELD: Create a new field in the EHR form',
-      '- UPDATE VALUES: Modify dropdown/lookup values to match new spec',
-      '- CHANGE VALIDATION: Update field validation rules',
-      '- REMOVE FIELD: Deprecate or hide a field that is no longer required',
+      'ACTIONS BY CATEGORY:',
+      '',
+      'NextGen Required (YOU MUST FIX):',
+      '- ZBB Segment: Add 16 new preadmission screening fields',
+      '- DG1-6 Diagnosis Type: Add required field (A/F/W/D)',
+      '- ZAA-24 Sexual Orientation: Add required field',
+      '- PID-8 Gender: Add new codes (03A, 04A)',
+      '- ZAA-6 Drug Type: Add new codes (20A, 21A)',
+      '',
+      'Engine Fixable (PRYZMA HANDLES):',
+      '- PV1-2 Patient Class: Changed from FATAL to WARNING',
+      '- PID-19 SSN: Changed from REQUIRED to OPTIONAL',
+      '- ZAA-6 field length extension',
+      '- PV1-36 code 99A deprecation (auto-maps to 97A)',
+      '',
+      'Documentation Only (FOR REFERENCE):',
+      '- A05 Pre-Admit message documentation',
+      '- EVN-2 timezone clarification',
+      '- IN1-36 Medicaid ID format standardization',
+      '- Implementation timeline notes',
       '',
       'AFTER IMPLEMENTATION:',
       '- Mark changes as "implemented" in Pryzma Spec Manager',
@@ -286,7 +348,7 @@ export async function POST(request: NextRequest) {
     const buffer = await workbook.xlsx.writeBuffer();
 
     // Return as downloadable file
-    const fileName = `NextGen_EHR_Impact_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`;
+    const fileName = `DBHDS_V21_All_Changes_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`;
 
     return new NextResponse(buffer, {
       headers: {
@@ -304,7 +366,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// GET /api/spec-manager/nextgen-export - Get count of NextGen changes
+// GET /api/spec-manager/nextgen-export - Get count of ALL V2.1 changes
 export async function GET() {
   try {
     const result = await query(`
@@ -312,20 +374,32 @@ export async function GET() {
         COUNT(*) as total,
         COUNT(*) FILTER (WHERE severity = 'breaking') as breaking,
         COUNT(*) FILTER (WHERE severity = 'major') as major,
+        COUNT(*) FILTER (WHERE severity = 'minor') as minor,
+        COUNT(*) FILTER (WHERE change_category = 'nextgen_required') as nextgen_required,
+        COUNT(*) FILTER (WHERE change_category = 'engine_fixable') as engine_fixable,
+        COUNT(*) FILTER (WHERE change_category = 'documentation_only') as documentation_only,
         COUNT(*) FILTER (WHERE EXTRACT(DAY FROM (NOW() - created_at)) > 14) as stale
       FROM spec_changes
-      WHERE change_category = 'nextgen_required'
-        AND status NOT IN ('implemented', 'dismissed')
+      WHERE status NOT IN ('implemented', 'dismissed')
     `);
 
     return NextResponse.json({
       success: true,
-      data: result[0] || { total: 0, breaking: 0, major: 0, stale: 0 },
+      data: result[0] || {
+        total: 0,
+        breaking: 0,
+        major: 0,
+        minor: 0,
+        nextgen_required: 0,
+        engine_fixable: 0,
+        documentation_only: 0,
+        stale: 0
+      },
     });
   } catch (error) {
-    console.error('Error fetching NextGen export stats:', error);
+    console.error('Error fetching V2.1 changes export stats:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to fetch NextGen export stats' },
+      { success: false, error: 'Failed to fetch V2.1 changes export stats' },
       { status: 500 }
     );
   }
