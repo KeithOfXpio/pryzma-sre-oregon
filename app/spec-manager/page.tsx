@@ -21,6 +21,7 @@ import {
   Bell,
   TrendingUp,
   Map,
+  History,
 } from 'lucide-react';
 
 interface DashboardStats {
@@ -309,6 +310,13 @@ export default function SpecManagerDashboard() {
             >
               <Globe className="w-5 h-5 text-indigo-600" />
               <span className="font-bold text-indigo-800">URL Monitors</span>
+            </Link>
+            <Link
+              href="/spec-manager/changelog"
+              className="w-full flex items-center gap-3 p-3 bg-orange-50 border-2 border-orange-200 rounded-lg hover:bg-orange-100"
+            >
+              <History className="w-5 h-5 text-orange-600" />
+              <span className="font-bold text-orange-800">Change Log</span>
             </Link>
           </div>
         </div>
