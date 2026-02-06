@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error fetching changes:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to fetch changes' },
+      { success: false, error: 'Failed to fetch changes', details: String(error) },
       { status: 500 }
     );
   }
