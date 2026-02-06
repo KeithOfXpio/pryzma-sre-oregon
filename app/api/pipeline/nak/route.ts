@@ -265,9 +265,15 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status'); // processed, unprocessed, all
-    const limit = parseInt(searchParams.get('limit') || '50');
-    const days = parseInt(searchParams.get('days') || '7');
 
+    // Validate and sanitize numeric parameters to prevent SQL injection
+    const limitParam = searchParams.get('limit');
+    const daysParam = searchParams.get('days');
+
+    const limit = Math.min(Math.max(1, parseInt(limitParam || '50', 10) || 50), 1000);
+    const days = Math.min(Math.max(1, parseInt(daysParam || '7', 10) || 7), 365);
+
+    // Build query with parameterized days value - using $2 for days parameter
     let nakQuery = `
       SELECT
         ar.id,
@@ -292,7 +298,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN hl7_messages m ON ar.message_id = m.id
       LEFT JOIN patients p ON m.patient_id = p.id
       LEFT JOIN batches b ON m.batch_id = b.id
-      WHERE ar.received_at > NOW() - INTERVAL '${days} days'
+      WHERE ar.received_at > NOW() - INTERVAL '1 day' * $2
     `;
 
     if (status === 'processed') {
@@ -303,9 +309,9 @@ export async function GET(request: NextRequest) {
 
     nakQuery += ` ORDER BY ar.received_at DESC LIMIT $1`;
 
-    const naks = await query(nakQuery, [limit]);
+    const naks = await query(nakQuery, [limit, days]);
 
-    // Get summary stats
+    // Get summary stats with parameterized query
     const stats = await queryOne(`
       SELECT
         COUNT(*) as total,
@@ -314,8 +320,8 @@ export async function GET(request: NextRequest) {
         SUM(CASE WHEN ack_code = 'AA' THEN 1 ELSE 0 END) as accepted,
         SUM(CASE WHEN processed = FALSE THEN 1 ELSE 0 END) as unprocessed
       FROM hl7_ack_responses
-      WHERE received_at > NOW() - INTERVAL '${days} days'
-    `);
+      WHERE received_at > NOW() - INTERVAL '1 day' * $1
+    `, [days]);
 
     return NextResponse.json({
       success: true,

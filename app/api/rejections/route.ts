@@ -26,6 +26,29 @@ interface Rejection {
   days_old: number;
 }
 
+// Type guard to validate rejection data from database
+function isValidRejectionArray(data: unknown): data is Rejection[] {
+  if (!Array.isArray(data)) return false;
+  // Check at least first item has required fields
+  if (data.length === 0) return true;
+  const first = data[0];
+  return (
+    typeof first === 'object' &&
+    first !== null &&
+    'id' in first &&
+    'status' in first
+  );
+}
+
+// Safely cast query results to Rejection array
+function toRejectionArray(data: unknown): Rejection[] {
+  if (isValidRejectionArray(data)) {
+    return data;
+  }
+  console.warn('Invalid rejection data received from database:', typeof data);
+  return [];
+}
+
 // GET /api/rejections - List rejections with filters
 export async function GET(request: NextRequest) {
   try {
@@ -79,28 +102,38 @@ export async function GET(request: NextRequest) {
     let rejections: Rejection[] = [];
 
     if (patientId) {
-      rejections = await rejectionQueueQueries.getByPatientId(patientId) as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getByPatientId(patientId));
     } else if (batchId) {
-      rejections = await rejectionQueueQueries.getByBatchId(batchId) as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getByBatchId(batchId));
     } else if (errorSource && errorSource !== 'all') {
       // Filter by error_source (preflight or state_nak)
-      rejections = await rejectionQueueQueries.getByErrorSource(errorSource) as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getByErrorSource(errorSource));
     } else if (category) {
-      rejections = await rejectionQueueQueries.getByCategory(category) as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getByCategory(category));
     } else if (status) {
-      rejections = await rejectionQueueQueries.getByStatus(status) as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getByStatus(status));
     } else if (errorSource === 'all') {
       // Get all rejections when error_source=all
-      rejections = await rejectionQueueQueries.getAll() as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getAll());
     } else {
-      rejections = await rejectionQueueQueries.getPending() as Rejection[];
+      rejections = toRejectionArray(await rejectionQueueQueries.getPending());
     }
 
-    // Parse JSON fields
-    const processedRejections = rejections.map(r => ({
-      ...r,
-      valid_values: r.valid_values_json ? JSON.parse(r.valid_values_json) : null,
-    }));
+    // Parse JSON fields with error handling
+    const processedRejections = rejections.map(r => {
+      let valid_values = null;
+      if (r.valid_values_json) {
+        try {
+          valid_values = JSON.parse(r.valid_values_json);
+        } catch (parseError) {
+          console.warn(`Failed to parse valid_values_json for rejection ${r.id}:`, parseError);
+        }
+      }
+      return {
+        ...r,
+        valid_values,
+      };
+    });
 
     return NextResponse.json({
       success: true,
