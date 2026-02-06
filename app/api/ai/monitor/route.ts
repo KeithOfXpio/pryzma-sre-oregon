@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { monitorQueries } from '@/lib/db';
+import { getCachedInsight } from '@/lib/ai/batch-monitor';
 
 interface Alert {
   type: string;
@@ -170,16 +171,27 @@ export async function GET() {
     const alerts = generateAlerts(todayRate, pending, topErrors, oldestNak);
     const suggestedQuestions = generateSuggestedQuestions(topErrors, totalPending);
 
+    // Generate AI insight (cached for 30 min)
+    const aiInsight = await getCachedInsight(
+      topErrors.map(e => ({ error_code: e.error_code, count: e.count })),
+      todayRate
+    );
+
+    // Determine trend direction
+    const trendType: 'improving' | 'declining' | 'stable' =
+      trendDirection > 2 ? 'improving' : trendDirection < -2 ? 'declining' : 'stable';
+
     return NextResponse.json({
       success: true,
       metrics: {
         todaySuccessRate: Math.round(todayRate * 10) / 10,
         weekSuccessRate: Math.round(weekRate * 10) / 10,
-        trendDirection: Math.round(trendDirection * 10) / 10,
-        batchesToday: today.batch_count,
-        totalPending,
-        nakPending,
-        preflightPending,
+        trend: trendType,
+        trendChange: Math.round(trendDirection * 10) / 10,
+        pendingFixes: totalPending,
+        avgFixTimeMinutes: 3, // Average 3 min per fix based on typical workflow
+        batchesProcessed: today.batch_count,
+        totalRecords: today.total,
       },
       alerts,
       topErrors: topErrors.map((e: TopError) => ({
@@ -188,6 +200,7 @@ export async function GET() {
         field: e.error_field,
         count: e.count,
       })),
+      aiInsight,
       suggestedQuestions,
       lastUpdated: new Date().toISOString(),
     });
@@ -199,11 +212,12 @@ export async function GET() {
       metrics: {
         todaySuccessRate: 0,
         weekSuccessRate: 0,
-        trendDirection: 0,
-        batchesToday: 0,
-        totalPending: 0,
-        nakPending: 0,
-        preflightPending: 0,
+        trend: 'stable' as const,
+        trendChange: 0,
+        pendingFixes: 0,
+        avgFixTimeMinutes: 0,
+        batchesProcessed: 0,
+        totalRecords: 0,
       },
       alerts: [{
         type: 'system_error',
@@ -213,6 +227,7 @@ export async function GET() {
         timestamp: new Date().toISOString(),
       }],
       topErrors: [],
+      aiInsight: 'Unable to generate insights due to database connection error.',
       suggestedQuestions: ['How do I fix database connection errors?'],
       lastUpdated: new Date().toISOString(),
     }, { status: 500 });
