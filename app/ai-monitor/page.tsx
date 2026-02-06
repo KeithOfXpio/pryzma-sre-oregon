@@ -160,7 +160,7 @@ export default function AIMonitorPage() {
         body: JSON.stringify({
           errorCode: error.errorCode,
           description: error.description,
-          affectedPatients: error.affectedPatients,
+          field: error.field,
         }),
       });
 
@@ -237,12 +237,10 @@ export default function AIMonitorPage() {
     return instructions[error.errorCode] || `**Fix Instructions for ${error.description}:**
 
 1. Open NextGen EHR
-2. Search for the affected patient
-3. Navigate to the relevant data entry screen
+2. Search for affected patients with this error
+3. Navigate to the relevant data entry screen (Field: ${error.field || 'see error details'})
 4. Correct the field value according to DBHDS specifications
 5. Save the record
-
-📋 Affected patients: ${error.affectedPatients.join(', ')}
 
 For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design document v1.8.`;
   }
@@ -693,9 +691,9 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
               </div>
               {selectedError && (
                 <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                  <div className="font-medium text-yellow-800">Affected Patients:</div>
+                  <div className="font-medium text-yellow-800">Error Details:</div>
                   <div className="text-yellow-700 text-sm mt-1">
-                    {selectedError.affectedPatients.join(', ')}
+                    {selectedError.count} occurrence(s) | Field: {selectedError.field || 'N/A'}
                   </div>
                 </div>
               )}
