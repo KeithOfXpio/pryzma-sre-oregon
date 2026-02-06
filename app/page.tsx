@@ -162,11 +162,26 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
   },
   'DG1': {
     title: 'DG1 - Diagnosis Segment',
-    explanation: 'ICD-10 diagnosis codes for the patient. Can repeat for multiple diagnoses. Includes diagnosis code, description, type (admitting, working, final), and dates.',
+    explanation: 'ICD-10 diagnosis codes for the patient. Can repeat for multiple diagnoses. Includes diagnosis code, description, type (admitting, working, final), and dates. V2.1 UPDATE: DG1-6 Diagnosis Type is now REQUIRED for A01/A03 messages.',
     details: [
       'DG1-3: ICD-10 Diagnosis Code',
       'DG1-4: Diagnosis Description',
-      'DG1-6: Diagnosis Type (A=Admitting)',
+      'DG1-6: Diagnosis Type - NOW REQUIRED (A=Admitting, F=Final, W=Working, D=Discharge)',
+      '⚠️ V2.1 BREAKING CHANGE: DG1-6 must be populated',
+    ],
+  },
+  'ZBB': {
+    title: 'ZBB - Preadmission Screening Segment (V2.1 NEW)',
+    explanation: 'NEW in V2.1: A 16-field segment for preadmission screening data. Required for A01 and A05 messages. Captures screening status, risk assessment, presenting problems, and disposition.',
+    details: [
+      'ZBB-1: Screening Status (P=Pending, C=Complete)',
+      'ZBB-2: Screening Date',
+      'ZBB-6: Presenting Problem',
+      'ZBB-11: Risk Assessment',
+      'ZBB-12: Risk Factors',
+      'ZBB-14: Recommended Level of Care',
+      'ZBB-16: Disposition (D=Discharged, A=Admitted, R=Referred)',
+      '⚠️ BREAKING CHANGE: Requires NextGen EHR updates',
     ],
   },
   'IN1': {
@@ -227,12 +242,13 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
   // Validation Rules
   '70+ DBHDS Business Rules': {
     title: 'DBHDS Business Rule Validation',
-    explanation: 'Virginia DBHDS defines over 70 specific business rules that all submitted data must pass. These rules are documented in the DBHDS HL7 Implementation Guide and cover everything from required fields to complex cross-field logic.',
+    explanation: 'Virginia DBHDS defines over 70 specific business rules that all submitted data must pass. These rules are documented in the DBHDS HL7 Implementation Guide and cover everything from required fields to complex cross-field logic. V2.1 introduced several breaking changes.',
     details: [
       'Rules numbered BV-001 through BV-070+',
       'Each rule maps to specific HL7 segment/field',
       'FATAL rules block submission, WARNING rules are logged',
-      'Rules updated quarterly by DBHDS',
+      'V2.1 CHANGES: PV1-2 validation → WARNING, PID-19 SSN → OPTIONAL',
+      '⚠️ V2.1 BREAKING: ZBB segment required, DG1-6 required, ZAA-24 required',
     ],
   },
   'Required field validation': {
@@ -247,12 +263,13 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
   },
   'Code table lookups': {
     title: 'Code Table Validation',
-    explanation: 'DBHDS uses specific coded values for categorical data. Values must exactly match the published code tables - no free text allowed. Invalid codes cause FATAL errors.',
+    explanation: 'DBHDS uses specific coded values for categorical data. Values must exactly match the published code tables - no free text allowed. Invalid codes cause FATAL errors. V2.1 added new codes for gender and drug types.',
     details: [
-      'Gender codes: 01A (Male), 02A (Female), etc.',
-      'Race codes: 01A (White), 02A (Black), etc.',
-      'Drug codes: TEDS standard (e.g., 04=Heroin)',
-      'Employment/Education/Living codes defined by DBHDS',
+      'Gender codes: 01A (Male), 02A (Female), 03A (Non-binary - V2.1 NEW), 04A (Other - V2.1 NEW)',
+      'Race codes: 01A-08A plus 97A (Other), 98A (Unknown)',
+      'Drug codes: 01A-20A including 20A (Kratom - V2.1 NEW), 21A (Synthetic Cannabinoids - V2.1 NEW)',
+      'Discharge Status: 99A deprecated → use 97A (Unknown)',
+      '⚠️ V2.1: ZAA-24 Sexual Orientation now REQUIRED for A01/A03',
     ],
   },
   'Cross-field logic checks': {
@@ -802,6 +819,7 @@ export default function Dashboard() {
                 { code: 'PID', desc: 'Patient Identification' },
                 { code: 'PV1', desc: 'Patient Visit' },
                 { code: 'ZAA', desc: 'Behavioral Health (52 fields)' },
+                { code: 'ZBB', desc: 'Preadmission Screening (V2.1 NEW)', isNew: true },
                 { code: 'DG1', desc: 'Diagnosis' },
                 { code: 'IN1', desc: 'Insurance' },
               ].map((seg) => (
