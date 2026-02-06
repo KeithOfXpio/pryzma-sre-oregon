@@ -1,12 +1,12 @@
 {
-  "timestamp": "2026-02-06T02:07:49.006Z",
+  "timestamp": "2026-02-06T02:42:42.917Z",
   "baseUrl": "https://pryzma-sre-demo-production.up.railway.app",
   "summary": {
     "total": 12,
-    "passed": 11,
-    "warned": 1,
+    "passed": 12,
+    "warned": 0,
     "failed": 0,
-    "passRate": "91.7%"
+    "passRate": "100.0%"
   },
   "tests": [
     {
@@ -20,8 +20,8 @@
     },
     {
       "name": "Stats Cards",
-      "status": "WARN",
-      "details": "No cards found"
+      "status": "PASS",
+      "details": "5 cards found"
     },
     {
       "name": "Dashboard Elements",
@@ -65,7 +65,5 @@
   ],
   "consoleErrors": [],
   "consoleWarnings": [],
-  "issues": [
-    "No stats cards with numbers found on dashboard"
-  ]
+  "issues": []
 }

@@ -80,21 +80,27 @@ async function testDashboard(page, results) {
             results.tests.push({ name: 'DBHDS Requirements Columns', status: 'FAIL', details: `${foundColumns}/5 columns found` });
         }
 
-        // Check for stats cards with numbers
+        // Check for stats cards with numbers - look for specific stat titles
         logInfo('Checking for stats cards with numbers...');
         const statsCards = await page.evaluate(() => {
             const statsData = [];
+            const bodyText = document.body.textContent;
 
-            // Look for elements with numbers that appear to be stats
-            const possibleStats = document.querySelectorAll('[class*="card"], [class*="stat"], [class*="metric"]');
+            // Look for specific stat patterns from the dashboard
+            const statPatterns = [
+                { pattern: /Total Patients.*?(\d+)/i, name: 'Total Patients' },
+                { pattern: /Admissions.*?(\d+)/i, name: 'Admissions' },
+                { pattern: /Discharges.*?(\d+)/i, name: 'Discharges' },
+                { pattern: /Pending Records.*?(\d+)/i, name: 'Pending Records' },
+                { pattern: /Pending Rejections.*?(\d+)/i, name: 'Pending Rejections' },
+            ];
 
-            possibleStats.forEach(el => {
-                const text = el.textContent.trim();
-                const numberMatch = text.match(/\b(\d+)\b/);
-                if (numberMatch) {
+            statPatterns.forEach(stat => {
+                const match = bodyText.match(stat.pattern);
+                if (match) {
                     statsData.push({
-                        value: numberMatch[1],
-                        label: text.substring(0, 50).replace(/\n/g, ' ')
+                        value: match[1],
+                        label: stat.name
                     });
                 }
             });
