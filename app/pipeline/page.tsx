@@ -678,7 +678,7 @@ export default function PipelinePage() {
                 {showModeDropdown && (
                   <div className="absolute top-full left-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-200 z-50 min-w-[280px]">
                     <div className="p-2 border-b border-gray-100">
-                      <span className="text-xs font-bold text-gray-500 uppercase">Select Mode</span>
+                      <span className="text-xs font-bold text-gray-700 uppercase">Select Mode</span>
                     </div>
                     <button
                       onClick={() => changeEnvironmentMode('preflight')}
@@ -687,7 +687,7 @@ export default function PipelinePage() {
                       <span className="text-xl">🔍</span>
                       <div className="text-left">
                         <div className="font-bold text-gray-900">Preflight Mode</div>
-                        <div className="text-xs text-gray-500">Validate only - no submission to DBHDS</div>
+                        <div className="text-xs text-gray-700">Validate only - no submission to DBHDS</div>
                       </div>
                       {environmentMode === 'preflight' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
                     </button>
@@ -815,7 +815,7 @@ export default function PipelinePage() {
               </div>
             ) : (
               <div className="flex items-center gap-2 px-4 py-2 bg-gray-100 rounded-lg">
-                <CheckCircle2 className="w-5 h-5 text-gray-500" />
+                <CheckCircle2 className="w-5 h-5 text-gray-700" />
                 <span className="text-gray-600 font-medium">No pending changes</span>
               </div>
             )}
@@ -908,7 +908,7 @@ export default function PipelinePage() {
               )}
             </div>
             <div className="flex items-center gap-4 text-sm">
-              <span className="text-gray-400">{activityLog.length} events</span>
+              <span className="text-gray-600">{activityLog.length} events</span>
               {currentSubStep && running && (
                 <span className="text-blue-400 font-mono text-xs truncate max-w-[300px]">
                   {currentSubStep}
@@ -929,7 +929,7 @@ export default function PipelinePage() {
                 success: <CheckCircle2 className="w-4 h-4 text-green-400" />,
                 warning: <AlertTriangle className="w-4 h-4 text-yellow-400" />,
                 error: <XCircle className="w-4 h-4 text-red-400" />,
-                info: <Activity className="w-4 h-4 text-gray-400" />,
+                info: <Activity className="w-4 h-4 text-gray-600" />,
               };
               const isLatest = idx === activityLog.length - 1 && running;
               return (
@@ -955,14 +955,14 @@ export default function PipelinePage() {
                   }`}>
                     {entry.message}
                     {entry.detail && (
-                      <span className="text-gray-500 ml-2">({entry.detail})</span>
+                      <span className="text-gray-700 ml-2">({entry.detail})</span>
                     )}
                   </span>
                 </div>
               );
             })}
             {running && (
-              <div className="flex items-center gap-2 mt-2 text-gray-500">
+              <div className="flex items-center gap-2 mt-2 text-gray-700">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span className="text-xs">Processing...</span>
               </div>
@@ -1520,7 +1520,7 @@ export default function PipelinePage() {
       {/* Initial State */}
       {!result && !running && selectedTab !== 'mirth' && (
         <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <Eye className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+          <Eye className="w-16 h-16 mx-auto text-gray-600 mb-4" />
           <h2 className="text-xl font-bold text-black mb-2">Full Transparency Pipeline</h2>
           <p className="text-gray-900 mb-6">
             Click &ldquo;Run Pipeline&rdquo; to see every step of the ETL process with full visibility into:
@@ -1742,7 +1742,7 @@ export default function PipelinePage() {
             </div>
           ) : (
             <div className="text-center py-12">
-              <Radio className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+              <Radio className="w-16 h-16 mx-auto text-gray-600 mb-4" />
               <p className="text-gray-900">Click Refresh to load Mirth channel data</p>
             </div>
           )}
@@ -1841,10 +1841,10 @@ export default function PipelinePage() {
                                   {table.changes > 0 ? (
                                     <span className="font-bold text-orange-600">{table.changes}</span>
                                   ) : (
-                                    <span className="text-gray-400">0</span>
+                                    <span className="text-gray-600">0</span>
                                   )}
                                 </td>
-                                <td className="p-3 text-right text-gray-500">{table.duration}ms</td>
+                                <td className="p-3 text-right text-gray-700">{table.duration}ms</td>
                               </tr>
                             ))}
                           </tbody>

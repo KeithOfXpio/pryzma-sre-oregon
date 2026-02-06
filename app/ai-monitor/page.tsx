@@ -366,7 +366,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
 
       {/* Live Refresh Indicator */}
       <div className="flex items-center justify-between mb-4 text-sm">
-        <div className="flex items-center gap-2 text-gray-500">
+        <div className="flex items-center gap-2 text-gray-700">
           <Clock className="w-4 h-4" />
           Last updated: {mounted ? lastRefresh.toLocaleTimeString() : '--:--:--'}
           {autoRefresh && <span className="text-green-600">(Auto-refresh ON)</span>}
@@ -394,10 +394,10 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             <div>
               <h3 className="font-medium text-gray-900 mb-2">Current Status</h3>
               <div className="space-y-2 text-sm">
-                <p><span className="text-gray-500">Enabled:</span> {aiStatus?.enabled ? 'Yes' : 'No'}</p>
-                <p><span className="text-gray-500">API Key:</span> {aiStatus?.hasApiKey ? 'Configured' : 'Not Set'}</p>
-                <p><span className="text-gray-500">Model:</span> {aiStatus?.model || 'N/A'}</p>
-                <p><span className="text-gray-500">Cache TTL:</span> {aiStatus?.cacheTtl || 24} hours</p>
+                <p><span className="text-gray-700">Enabled:</span> {aiStatus?.enabled ? 'Yes' : 'No'}</p>
+                <p><span className="text-gray-700">API Key:</span> {aiStatus?.hasApiKey ? 'Configured' : 'Not Set'}</p>
+                <p><span className="text-gray-700">Model:</span> {aiStatus?.model || 'N/A'}</p>
+                <p><span className="text-gray-700">Cache TTL:</span> {aiStatus?.cacheTtl || 24} hours</p>
               </div>
             </div>
             <div>
@@ -418,7 +418,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                   Save
                 </button>
               </div>
-              <p className="mt-2 text-xs text-gray-500">
+              <p className="mt-2 text-xs text-gray-700">
                 Anthropic API keys start with &quot;sk-ant-&quot;. Get one at console.anthropic.com
               </p>
             </div>
@@ -465,7 +465,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
           <div className="space-y-4">
             <div>
               <div className="flex justify-between items-center mb-1">
-                <span className="text-sm text-gray-500">Today&apos;s Success Rate</span>
+                <span className="text-sm text-gray-700">Today&apos;s Success Rate</span>
                 <span className="text-2xl font-bold text-gray-900">{metrics.todaySuccessRate}%</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-3">
@@ -476,7 +476,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
               </div>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-500">vs Last Week</span>
+              <span className="text-gray-700">vs Last Week</span>
               <span className={`flex items-center gap-1 font-medium ${
                 metrics.trend === 'improving' ? 'text-green-600' :
                 metrics.trend === 'declining' ? 'text-red-600' : 'text-gray-600'
@@ -490,11 +490,11 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             <div className="pt-4 border-t border-gray-200 grid grid-cols-2 gap-4 text-center">
               <div>
                 <div className="text-2xl font-bold text-gray-900">{metrics.batchesProcessed}</div>
-                <div className="text-xs text-gray-500">Batches Today</div>
+                <div className="text-xs text-gray-700">Batches Today</div>
               </div>
               <div>
                 <div className="text-2xl font-bold text-gray-900">{metrics.totalRecords}</div>
-                <div className="text-xs text-gray-500">Records Processed</div>
+                <div className="text-xs text-gray-700">Records Processed</div>
               </div>
             </div>
           </div>
@@ -515,7 +515,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             <div className="text-center py-8">
               <CheckCircle className="w-12 h-12 mx-auto text-green-500 mb-2" />
               <p className="text-gray-600 font-medium">No active alerts</p>
-              <p className="text-sm text-gray-500">All systems operating normally</p>
+              <p className="text-sm text-gray-700">All systems operating normally</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -576,7 +576,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
         <p className="text-gray-700 leading-relaxed">
           &quot;{aiInsight}&quot;
         </p>
-        <p className="text-right text-sm text-gray-500 mt-2">- Delphi AI</p>
+        <p className="text-right text-sm text-gray-700 mt-2">- Delphi AI</p>
       </div>
 
       {/* Top Errors */}
@@ -598,7 +598,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                   <div className="font-medium text-gray-900">
                     {error.description} ({error.count} occurrences)
                   </div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-gray-700">
                     Code: {error.errorCode} | Affects: {error.affectedPatients.slice(0, 3).join(', ')}
                     {error.affectedPatients.length > 3 && `, +${error.affectedPatients.length - 3} more`}
                   </div>
@@ -631,14 +631,14 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
               <FileText className="w-5 h-5 text-blue-600" />
               NextGen Fix Instructions
               {selectedError && (
-                <span className="text-sm font-normal text-gray-500">
+                <span className="text-sm font-normal text-gray-700">
                   ({selectedError.description})
                 </span>
               )}
             </h2>
             <button
               onClick={() => { setSelectedError(null); setFixInstructions(null); }}
-              className="text-gray-400 hover:text-gray-600"
+              className="text-gray-600 hover:text-gray-600"
             >
               ✕
             </button>
@@ -689,7 +689,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                     : 'bg-white border border-gray-200 mr-8'
                 }`}
               >
-                <div className="text-xs text-gray-500 mb-1">
+                <div className="text-xs text-gray-700 mb-1">
                   {msg.role === 'user' ? 'You' : 'Delphi AI'}
                 </div>
                 <div className="text-sm text-gray-800 whitespace-pre-wrap">{msg.content}</div>
@@ -701,7 +701,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
         {/* Suggested Questions */}
         {chatMessages.length === 0 && (
           <div className="mb-4">
-            <div className="text-sm text-gray-500 mb-2">Suggested questions:</div>
+            <div className="text-sm text-gray-700 mb-2">Suggested questions:</div>
             <div className="flex flex-wrap gap-2">
               {suggestedQuestions.map((q, index) => (
                 <button
@@ -756,14 +756,14 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
           <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
             <History className="w-5 h-5 text-purple-600" />
             AI Audit Log
-            <span className="text-sm font-normal text-gray-500">
+            <span className="text-sm font-normal text-gray-700">
               ({auditLog.length} entries)
             </span>
           </h2>
           {showAuditLog ? (
-            <ChevronUp className="w-5 h-5 text-gray-500" />
+            <ChevronUp className="w-5 h-5 text-gray-700" />
           ) : (
-            <ChevronDown className="w-5 h-5 text-gray-500" />
+            <ChevronDown className="w-5 h-5 text-gray-700" />
           )}
         </button>
 
@@ -774,7 +774,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             </p>
 
             {auditLog.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">
+              <div className="text-center py-8 text-gray-700">
                 <History className="w-12 h-12 mx-auto mb-2 opacity-30" />
                 <p>No AI interactions logged yet</p>
               </div>
@@ -822,7 +822,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                           </div>
                         )}
                       </div>
-                      <div className="text-right text-xs text-gray-500 whitespace-nowrap ml-4">
+                      <div className="text-right text-xs text-gray-700 whitespace-nowrap ml-4">
                         <div>{mounted ? new Date(entry.created_at).toLocaleString() : '--'}</div>
                         {entry.response_time_ms && (
                           <div>{entry.response_time_ms}ms</div>

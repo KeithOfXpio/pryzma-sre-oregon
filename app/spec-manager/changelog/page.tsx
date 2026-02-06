@@ -270,7 +270,7 @@ export default function ChangeLogPage() {
             <div className="space-y-4">
               {versions.length === 0 ? (
                 <div className="text-center py-12">
-                  <GitBranch className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <GitBranch className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No version history yet</p>
                   <p className="text-gray-600 text-sm">Upload specification documents to track versions</p>
                 </div>
@@ -330,9 +330,9 @@ export default function ChangeLogPage() {
                         </div>
                         <div className="flex items-center gap-3">
                           {expandedVersion === version.id ? (
-                            <ChevronUp className="w-5 h-5 text-gray-400" />
+                            <ChevronUp className="w-5 h-5 text-gray-600" />
                           ) : (
-                            <ChevronDown className="w-5 h-5 text-gray-400" />
+                            <ChevronDown className="w-5 h-5 text-gray-600" />
                           )}
                         </div>
                       </div>
@@ -395,7 +395,7 @@ export default function ChangeLogPage() {
             <div className="relative">
               {timeline.length === 0 ? (
                 <div className="text-center py-12">
-                  <Activity className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <Activity className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No implementation events yet</p>
                   <p className="text-gray-600 text-sm">Events will appear here as changes are detected and implemented</p>
                 </div>
@@ -454,7 +454,7 @@ export default function ChangeLogPage() {
                               </span>
                             )}
                             {event.can_rollback && !event.rolled_back && (
-                              <button className="px-2 py-1 text-xs text-gray-500 hover:text-red-600 flex items-center gap-1">
+                              <button className="px-2 py-1 text-xs text-gray-700 hover:text-red-600 flex items-center gap-1">
                                 <RotateCcw className="w-3 h-3" />
                                 Rollback
                               </button>

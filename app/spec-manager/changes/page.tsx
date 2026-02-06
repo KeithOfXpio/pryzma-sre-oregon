@@ -452,7 +452,7 @@ export default function ChangesPage() {
       <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Filter className="w-5 h-5 text-gray-500" />
+            <Filter className="w-5 h-5 text-gray-700" />
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
@@ -568,15 +568,15 @@ export default function ChangesPage() {
                           <Building2 className="w-4 h-4" />
                           {change.agency_name}
                         </span>
-                        <span className="text-gray-400">•</span>
+                        <span className="text-gray-600">•</span>
                         <span>{change.change_type}</span>
                         {change.affected_field && (
                           <>
-                            <span className="text-gray-400">•</span>
+                            <span className="text-gray-600">•</span>
                             <span className="font-mono text-xs bg-gray-100 px-1 rounded">{change.affected_field}</span>
                           </>
                         )}
-                        <span className="text-gray-400">•</span>
+                        <span className="text-gray-600">•</span>
                         <span>{new Date(change.created_at).toLocaleDateString()}</span>
                       </div>
                     </div>
@@ -584,9 +584,9 @@ export default function ChangesPage() {
                   <div className="flex items-center gap-3">
                     {getStatusBadge(change.status)}
                     {expandedId === change.id ? (
-                      <ChevronUp className="w-5 h-5 text-gray-400" />
+                      <ChevronUp className="w-5 h-5 text-gray-600" />
                     ) : (
-                      <ChevronDown className="w-5 h-5 text-gray-400" />
+                      <ChevronDown className="w-5 h-5 text-gray-600" />
                     )}
                   </div>
                 </div>

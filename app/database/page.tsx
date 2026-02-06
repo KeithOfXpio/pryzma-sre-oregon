@@ -461,15 +461,15 @@ function TableCard({ table, isExpanded, onToggle }: { table: TableSchema; isExpa
           <Icon className={`w-6 h-6 ${table.iconColor}`} />
           <div>
             <div className="font-mono font-bold text-gray-900">{table.name}</div>
-            <div className="text-sm text-gray-500">{table.description}</div>
+            <div className="text-sm text-gray-700">{table.description}</div>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-400">{table.columns.length} columns</span>
+          <span className="text-xs text-gray-600">{table.columns.length} columns</span>
           {isExpanded ? (
-            <ChevronDown className="w-5 h-5 text-gray-400" />
+            <ChevronDown className="w-5 h-5 text-gray-600" />
           ) : (
-            <ChevronRight className="w-5 h-5 text-gray-400" />
+            <ChevronRight className="w-5 h-5 text-gray-600" />
           )}
         </div>
       </div>
@@ -498,7 +498,7 @@ function TableCard({ table, isExpanded, onToggle }: { table: TableSchema; isExpa
                     </td>
                     <td className="px-4 py-2 text-center">
                       {col.nullable ? (
-                        <span className="text-gray-400">NULL</span>
+                        <span className="text-gray-600">NULL</span>
                       ) : (
                         <span className="text-red-600 font-medium">NOT NULL</span>
                       )}
@@ -581,23 +581,23 @@ export default function DatabasePage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-blue-600">{tables.length}</div>
-          <div className="text-sm text-gray-500">Tables</div>
+          <div className="text-sm text-gray-700">Tables</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-green-600">
             {tables.reduce((sum, t) => sum + t.columns.length, 0)}
           </div>
-          <div className="text-sm text-gray-500">Total Columns</div>
+          <div className="text-sm text-gray-700">Total Columns</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-purple-600">
             {tables.reduce((sum, t) => sum + t.columns.filter(c => c.fk).length, 0)}
           </div>
-          <div className="text-sm text-gray-500">Foreign Keys</div>
+          <div className="text-sm text-gray-700">Foreign Keys</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-orange-600">52</div>
-          <div className="text-sm text-gray-500">ZAA Fields</div>
+          <div className="text-sm text-gray-700">ZAA Fields</div>
         </div>
       </div>
 

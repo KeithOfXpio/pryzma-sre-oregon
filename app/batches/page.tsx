@@ -197,7 +197,7 @@ export default function BatchesPage() {
       case 'processing':
         return <RefreshCw className="w-5 h-5 text-yellow-500 animate-spin" />;
       default:
-        return <Clock className="w-5 h-5 text-gray-400" />;
+        return <Clock className="w-5 h-5 text-gray-600" />;
     }
   };
 
@@ -228,7 +228,7 @@ export default function BatchesPage() {
     if (status === 'pending') {
       return <Clock className="w-4 h-4 text-yellow-500" />;
     }
-    return <Mail className="w-4 h-4 text-gray-400" />;
+    return <Mail className="w-4 h-4 text-gray-600" />;
   };
 
   const getAckBadge = (ackCode: string) => {
@@ -283,7 +283,7 @@ export default function BatchesPage() {
             {/* Search */}
             <div className="p-4 border-b border-gray-200">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
                 <input
                   type="text"
                   placeholder="Search batches..."
@@ -435,7 +435,7 @@ export default function BatchesPage() {
                   <div>
                     <label className="text-xs text-gray-800 uppercase">HL7 File</label>
                     <div className="flex items-center gap-2 mt-1">
-                      <FileText className="w-4 h-4 text-gray-400" />
+                      <FileText className="w-4 h-4 text-gray-600" />
                       <span className="text-sm text-gray-700 truncate">
                         {selectedBatch.hl7_file_path.split('/').pop()}
                       </span>
@@ -464,7 +464,7 @@ export default function BatchesPage() {
                 <h3 className="text-sm font-semibold text-gray-900 mb-3">Message Status (ACK/NAK)</h3>
                 {messagesLoading ? (
                   <div className="text-center py-4">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-gray-400" />
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-gray-600" />
                     <p className="text-sm text-gray-600">Loading messages...</p>
                   </div>
                 ) : messageSummary && messages.length > 0 ? (
@@ -514,13 +514,13 @@ export default function BatchesPage() {
                                 <div className="text-sm font-medium text-gray-900">
                                   {msg.patient_name || 'Unknown Patient'}
                                   {msg.consumer_id && (
-                                    <span className="text-gray-500 text-xs ml-1">({msg.consumer_id})</span>
+                                    <span className="text-gray-700 text-xs ml-1">({msg.consumer_id})</span>
                                   )}
                                 </div>
                               </div>
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="text-xs text-gray-500">{msg.message_type}</span>
+                              <span className="text-xs text-gray-700">{msg.message_type}</span>
                               {msg.ack && getAckBadge(msg.ack.ack_code)}
                             </div>
                           </div>
@@ -546,7 +546,7 @@ export default function BatchesPage() {
                                 </div>
                               ))}
                               {msg.validation_errors.length > 2 && (
-                                <div className="text-xs text-gray-500">
+                                <div className="text-xs text-gray-700">
                                   +{msg.validation_errors.length - 2} more errors
                                 </div>
                               )}
@@ -557,7 +557,7 @@ export default function BatchesPage() {
                     </div>
                   </>
                 ) : (
-                  <div className="text-center py-4 text-gray-500 text-sm">
+                  <div className="text-center py-4 text-gray-700 text-sm">
                     <Mail className="w-8 h-8 mx-auto mb-2 opacity-50" />
                     No message data available
                   </div>

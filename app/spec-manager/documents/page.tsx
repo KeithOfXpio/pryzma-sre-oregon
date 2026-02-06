@@ -217,7 +217,7 @@ export default function DocumentsPage() {
       <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
         <div className="flex items-center gap-4">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
             <input
               type="text"
               placeholder="Search documents..."
@@ -227,7 +227,7 @@ export default function DocumentsPage() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <Filter className="w-5 h-5 text-gray-500" />
+            <Filter className="w-5 h-5 text-gray-700" />
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
@@ -279,7 +279,7 @@ export default function DocumentsPage() {
             ) : filteredDocuments.length === 0 ? (
               <tr>
                 <td colSpan={7} className="p-8 text-center">
-                  <FileText className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <FileText className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No documents found</p>
                   <Link
                     href="/spec-manager/documents/upload"

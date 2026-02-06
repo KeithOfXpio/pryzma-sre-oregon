@@ -396,7 +396,7 @@ function RejectionsContent() {
       <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
         <div className="flex items-center gap-4">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
             <input
               type="text"
               placeholder="Search by name, ID, or error..."
@@ -406,7 +406,7 @@ function RejectionsContent() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <Filter className="w-5 h-5 text-gray-500" />
+            <Filter className="w-5 h-5 text-gray-700" />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -464,7 +464,7 @@ function RejectionsContent() {
                               {rejection.first_name} {rejection.last_name}
                             </span>
                           ) : (
-                            <span className="font-bold text-gray-500">Unknown Patient</span>
+                            <span className="font-bold text-gray-700">Unknown Patient</span>
                           )}
                           {rejection.consumer_id && (
                             <span className="text-sm font-mono text-gray-600">
@@ -474,16 +474,18 @@ function RejectionsContent() {
                           {getPriorityBadge(rejection.priority)}
                         </div>
                         <p className="text-gray-800 mt-1">{rejection.error_description}</p>
-                        <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
+                        <div className="flex items-center gap-3 mt-1 text-sm text-gray-700">
                           <span>{catInfo.label}</span>
                           {rejection.error_field && (
                             <>
-                              <span className="text-gray-400">•</span>
+                              <span className="text-gray-600">•</span>
                               <span className="font-mono">{rejection.error_segment}-{rejection.error_field}</span>
                             </>
                           )}
-                          <span className="text-gray-400">•</span>
+                          <span className="text-gray-600">•</span>
                           <span>Batch #{rejection.batch_number}</span>
+                          <span className="text-gray-600">•</span>
+                          <span className="font-medium">{new Date(rejection.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                         </div>
                       </div>
                     </div>
@@ -532,9 +534,9 @@ function RejectionsContent() {
                         </span>
                       )}
                       {expandedId === rejection.id ? (
-                        <ChevronUp className="w-5 h-5 text-gray-400" />
+                        <ChevronUp className="w-5 h-5 text-gray-600" />
                       ) : (
-                        <ChevronDown className="w-5 h-5 text-gray-400" />
+                        <ChevronDown className="w-5 h-5 text-gray-600" />
                       )}
                     </div>
                   </div>
@@ -604,7 +606,7 @@ function RejectionsContent() {
                                 </button>
                               ))}
                               {rejection.valid_values.length > 10 && (
-                                <span className="px-3 py-1 text-gray-500 text-sm">
+                                <span className="px-3 py-1 text-gray-700 text-sm">
                                   +{rejection.valid_values.length - 10} more
                                 </span>
                               )}

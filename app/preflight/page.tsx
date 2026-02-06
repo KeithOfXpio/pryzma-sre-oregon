@@ -649,7 +649,7 @@ export default function PreflightDashboard() {
                                     {err.fix_hint}
                                   </div>
                                 ) : (
-                                  <span className="text-xs text-gray-500">No hint available</span>
+                                  <span className="text-xs text-gray-700">No hint available</span>
                                 )}
                               </td>
                               <td className="px-4 py-3">
@@ -886,7 +886,7 @@ export default function PreflightDashboard() {
                                     {err.fix_hint}
                                   </div>
                                 ) : (
-                                  <span className="text-xs text-gray-500">No hint available</span>
+                                  <span className="text-xs text-gray-700">No hint available</span>
                                 )}
                               </td>
                               <td className="px-4 py-3">

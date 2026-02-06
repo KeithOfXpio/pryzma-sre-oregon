@@ -364,12 +364,12 @@ export default function SchedulerPage() {
                       </div>
 
                       {/* Time */}
-                      <div className={`mt-3 text-xl font-bold ${isActive ? 'text-black' : 'text-gray-400'}`}>
+                      <div className={`mt-3 text-xl font-bold ${isActive ? 'text-black' : 'text-gray-600'}`}>
                         {formatTime(schedule.run_time)}
                       </div>
 
                       {/* Description */}
-                      <div className={`mt-1 text-xs text-center px-2 ${isActive ? 'text-gray-700' : 'text-gray-400'}`}>
+                      <div className={`mt-1 text-xs text-center px-2 ${isActive ? 'text-gray-700' : 'text-gray-600'}`}>
                         {schedule.description?.split(' - ')[0] || schedule.schedule_name}
                       </div>
 
@@ -457,7 +457,7 @@ export default function SchedulerPage() {
                         </div>
                       </div>
                     ) : (
-                      <span className="text-gray-500">Never</span>
+                      <span className="text-gray-700">Never</span>
                     )}
                   </td>
                   <td className="p-4 text-center">
@@ -522,7 +522,7 @@ export default function SchedulerPage() {
         <div className="divide-y divide-gray-200">
           {recentRuns.length === 0 ? (
             <div className="p-8 text-center">
-              <Clock className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+              <Clock className="w-12 h-12 mx-auto text-gray-600 mb-3" />
               <p className="text-gray-800 font-medium">No batch runs recorded yet</p>
               <p className="text-gray-600 text-sm">Batches will appear here once they run</p>
             </div>

@@ -356,7 +356,7 @@ export default function MirthPage() {
         </div>
       ) : (
         <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <Radio className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+          <Radio className="w-16 h-16 mx-auto text-gray-600 mb-4" />
           <p className="text-gray-900 text-lg">Click Refresh to load Mirth channel data</p>
         </div>
       )}

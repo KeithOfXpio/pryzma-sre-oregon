@@ -244,12 +244,12 @@ function DocumentUploadContent() {
                   onClick={() => setSelectedFile(null)}
                   className="ml-4 p-2 hover:bg-gray-100 rounded-full"
                 >
-                  <X className="w-5 h-5 text-gray-500" />
+                  <X className="w-5 h-5 text-gray-700" />
                 </button>
               </div>
             ) : (
               <>
-                <FileText className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                <FileText className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                 <p className="text-black font-medium mb-1">
                   Drag and drop your file here, or{' '}
                   <label className="text-purple-600 hover:underline cursor-pointer">

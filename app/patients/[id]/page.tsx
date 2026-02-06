@@ -155,7 +155,7 @@ export default function PatientDetailPage() {
             <h1 className="text-2xl font-bold text-gray-900">
               {patient.last_name}, {patient.first_name} {patient.middle_name || ''}
             </h1>
-            <p className="text-gray-500">Consumer ID: {patient.consumer_id}</p>
+            <p className="text-gray-700">Consumer ID: {patient.consumer_id}</p>
           </div>
         </div>
         <Link
@@ -177,14 +177,14 @@ export default function PatientDetailPage() {
             </h2>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="text-sm text-gray-500">Date of Birth</label>
+                <label className="text-sm text-gray-700">Date of Birth</label>
                 <p className="font-medium text-gray-900 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-gray-400" />
+                  <Calendar className="w-4 h-4 text-gray-600" />
                   {patient.date_of_birth || 'Not specified'}
                 </p>
               </div>
               <div>
-                <label className="text-sm text-gray-500">Gender (PID-8)</label>
+                <label className="text-sm text-gray-700">Gender (PID-8)</label>
                 <p className="font-medium text-gray-900">
                   {patient.gender_code
                     ? `${GENDER_LABELS[patient.gender_code] || patient.gender_code} (${patient.gender_code})`
@@ -192,7 +192,7 @@ export default function PatientDetailPage() {
                 </p>
               </div>
               <div>
-                <label className="text-sm text-gray-500">Race (PID-10)</label>
+                <label className="text-sm text-gray-700">Race (PID-10)</label>
                 <p className="font-medium text-gray-900">
                   {patient.race_code
                     ? `${RACE_LABELS[patient.race_code] || patient.race_code} (${patient.race_code})`
@@ -200,7 +200,7 @@ export default function PatientDetailPage() {
                 </p>
               </div>
               <div>
-                <label className="text-sm text-gray-500">SSN (PID-19)</label>
+                <label className="text-sm text-gray-700">SSN (PID-19)</label>
                 <p className="font-medium text-gray-900">
                   {patient.ssn ? `***-**-${patient.ssn.slice(-4)}` : 'Not provided'}
                 </p>
@@ -215,7 +215,7 @@ export default function PatientDetailPage() {
             </h2>
             <div className="space-y-3">
               <div>
-                <label className="text-sm text-gray-500">Address (PID-11)</label>
+                <label className="text-sm text-gray-700">Address (PID-11)</label>
                 <p className="font-medium text-gray-900">
                   {patient.street_address
                     ? `${patient.street_address}, ${patient.city}, ${patient.state} ${patient.zip_code}`
@@ -224,16 +224,16 @@ export default function PatientDetailPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-sm text-gray-500">Phone (PID-13)</label>
+                  <label className="text-sm text-gray-700">Phone (PID-13)</label>
                   <p className="font-medium text-gray-900 flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-gray-400" />
+                    <Phone className="w-4 h-4 text-gray-600" />
                     {patient.phone || 'Not provided'}
                   </p>
                 </div>
                 <div>
-                  <label className="text-sm text-gray-500">Email (PID-13)</label>
+                  <label className="text-sm text-gray-700">Email (PID-13)</label>
                   <p className="font-medium text-gray-900 flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-gray-400" />
+                    <Mail className="w-4 h-4 text-gray-600" />
                     {patient.email || 'Not provided'}
                   </p>
                 </div>
@@ -248,7 +248,7 @@ export default function PatientDetailPage() {
               Service Episodes (PV1 Segment)
             </h2>
             {visits.length === 0 ? (
-              <p className="text-gray-500 text-center py-4">No visits on record</p>
+              <p className="text-gray-700 text-center py-4">No visits on record</p>
             ) : (
               <div className="space-y-3">
                 {visits.map((visit) => (
@@ -272,7 +272,7 @@ export default function PatientDetailPage() {
                         <div className="font-medium text-gray-900">
                           {visit.message_type} - {visit.visit_number}
                         </div>
-                        <div className="text-sm text-gray-500">
+                        <div className="text-sm text-gray-700">
                           Admitted: {visit.admission_date || 'N/A'}
                           {visit.discharge_date && ` | Discharged: ${visit.discharge_date}`}
                         </div>
@@ -375,7 +375,7 @@ export default function PatientDetailPage() {
                       >
                         {rejection.status}
                       </span>
-                      <span className="text-gray-500">
+                      <span className="text-gray-700">
                         {new Date(rejection.created_at).toLocaleDateString()}
                       </span>
                     </div>

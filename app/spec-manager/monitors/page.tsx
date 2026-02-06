@@ -104,7 +104,7 @@ export default function MonitorsPage() {
               <Globe className="w-6 h-6 text-indigo-600" />
               URL Monitors
             </h1>
-            <p className="text-gray-500">
+            <p className="text-gray-700">
               Monitor specification URLs for changes
             </p>
           </div>
@@ -119,25 +119,25 @@ export default function MonitorsPage() {
       <div className="grid grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-lg shadow p-4 border-2 border-gray-200">
           <div className="text-2xl font-bold text-gray-900">{monitors.length}</div>
-          <div className="text-sm text-gray-500">Total Monitors</div>
+          <div className="text-sm text-gray-700">Total Monitors</div>
         </div>
         <div className="bg-white rounded-lg shadow p-4 border-2 border-green-200">
           <div className="text-2xl font-bold text-green-600">
             {monitors.filter((m) => m.status === 'active').length}
           </div>
-          <div className="text-sm text-gray-500">Active</div>
+          <div className="text-sm text-gray-700">Active</div>
         </div>
         <div className="bg-white rounded-lg shadow p-4 border-2 border-yellow-200">
           <div className="text-2xl font-bold text-yellow-600">
             {monitors.filter((m) => m.changeDetected).length}
           </div>
-          <div className="text-sm text-gray-500">Changes Detected</div>
+          <div className="text-sm text-gray-700">Changes Detected</div>
         </div>
         <div className="bg-white rounded-lg shadow p-4 border-2 border-gray-200">
           <div className="text-2xl font-bold text-gray-600">
             {monitors.filter((m) => m.status === 'paused').length}
           </div>
-          <div className="text-sm text-gray-500">Paused</div>
+          <div className="text-sm text-gray-700">Paused</div>
         </div>
       </div>
 
@@ -186,7 +186,7 @@ export default function MonitorsPage() {
                   <ExternalLink className="w-3 h-3" />
                 </a>
 
-                <div className="flex items-center gap-6 text-sm text-gray-500">
+                <div className="flex items-center gap-6 text-sm text-gray-700">
                   <div className="flex items-center gap-1">
                     <Clock className="w-4 h-4" />
                     Check: {monitor.checkInterval}
@@ -216,7 +216,7 @@ export default function MonitorsPage() {
                   title="Check Now"
                 >
                   <RefreshCw
-                    className={`w-5 h-5 text-gray-500 ${
+                    className={`w-5 h-5 text-gray-700 ${
                       refreshing === monitor.id ? 'animate-spin' : ''
                     }`}
                   />
@@ -226,13 +226,13 @@ export default function MonitorsPage() {
                   title={monitor.status === 'active' ? 'Pause' : 'Resume'}
                 >
                   {monitor.status === 'active' ? (
-                    <Pause className="w-5 h-5 text-gray-500" />
+                    <Pause className="w-5 h-5 text-gray-700" />
                   ) : (
                     <Play className="w-5 h-5 text-green-500" />
                   )}
                 </button>
                 <button className="p-2 hover:bg-gray-100 rounded-lg" title="Settings">
-                  <Settings className="w-5 h-5 text-gray-500" />
+                  <Settings className="w-5 h-5 text-gray-700" />
                 </button>
                 <button className="p-2 hover:bg-red-100 rounded-lg" title="Delete">
                   <Trash2 className="w-5 h-5 text-red-500" />

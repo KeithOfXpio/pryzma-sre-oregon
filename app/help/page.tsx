@@ -236,7 +236,7 @@ export default function HelpPage() {
           <div>
             <h1 className="text-2xl font-bold text-black">DBHDS State Reporting Technical Reference</h1>
             <p className="text-black font-medium">
-              Virginia DBHDS Interface Design v1.8 - CCS3 Sunset / TEDS Standards
+              Virginia DBHDS Interface Design v2.0 - TEDS Compliant / HL7 v2.8 Standards
             </p>
           </div>
         </div>
@@ -245,7 +245,7 @@ export default function HelpPage() {
       {/* Search */}
       <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
           <input
             type="text"
             placeholder="Search codes, fields, segments..."

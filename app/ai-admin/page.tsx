@@ -265,7 +265,7 @@ export default function AIAdminPage() {
               {/* Core Controls (Locked) */}
               <div>
                 <h3 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-gray-500" />
+                  <Lock className="w-4 h-4 text-gray-700" />
                   Core Controls (Locked)
                 </h3>
                 <div className="space-y-3">
@@ -288,7 +288,7 @@ export default function AIAdminPage() {
                     </span>
                   </div>
                 </div>
-                <p className="mt-2 text-xs text-gray-500">
+                <p className="mt-2 text-xs text-gray-700">
                   These settings are locked and cannot be changed for compliance.
                 </p>
               </div>
@@ -391,7 +391,7 @@ export default function AIAdminPage() {
                   }`}
                 >
                   <div className="font-medium text-gray-900">{prompt.name}</div>
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div className="text-xs text-gray-700 mt-1">
                     v{prompt.version} • {prompt.owner}
                   </div>
                   {prompt.requiresApproval && (
@@ -403,7 +403,7 @@ export default function AIAdminPage() {
                 </button>
               ))}
               {prompts.length === 0 && (
-                <p className="text-gray-500 text-center py-4">No prompts found</p>
+                <p className="text-gray-700 text-center py-4">No prompts found</p>
               )}
             </div>
           </div>
@@ -461,9 +461,9 @@ export default function AIAdminPage() {
                 )}
               </>
             ) : (
-              <div className="flex items-center justify-center h-[500px] text-gray-500">
+              <div className="flex items-center justify-center h-[500px] text-gray-700">
                 <div className="text-center">
-                  <Eye className="w-12 h-12 mx-auto mb-2 text-gray-400" />
+                  <Eye className="w-12 h-12 mx-auto mb-2 text-gray-600" />
                   <p>Select a prompt to view its content</p>
                 </div>
               </div>
@@ -500,7 +500,7 @@ export default function AIAdminPage() {
                 <span className="text-gray-600">Total Requests</span>
               </div>
               <div className="text-3xl font-bold text-gray-900">{metrics?.totalRequests || 0}</div>
-              <div className="text-sm text-gray-500 mt-1">
+              <div className="text-sm text-gray-700 mt-1">
                 {metrics?.cachedRequests || 0} cached ({metrics?.totalRequests ? Math.round((metrics.cachedRequests / metrics.totalRequests) * 100) : 0}%)
               </div>
             </div>
@@ -511,7 +511,7 @@ export default function AIAdminPage() {
                 <span className="text-gray-600">Total Tokens</span>
               </div>
               <div className="text-3xl font-bold text-gray-900">{metrics?.totalTokens?.toLocaleString() || 0}</div>
-              <div className="text-sm text-gray-500 mt-1">
+              <div className="text-sm text-gray-700 mt-1">
                 ~{metrics?.totalRequests ? Math.round(metrics.totalTokens / metrics.totalRequests) : 0} per request
               </div>
             </div>
@@ -522,7 +522,7 @@ export default function AIAdminPage() {
                 <span className="text-gray-600">Avg Latency</span>
               </div>
               <div className="text-3xl font-bold text-gray-900">{metrics?.avgLatencyMs || 0}ms</div>
-              <div className="text-sm text-gray-500 mt-1">
+              <div className="text-sm text-gray-700 mt-1">
                 Response time
               </div>
             </div>
@@ -533,7 +533,7 @@ export default function AIAdminPage() {
                 <span className="text-gray-600">Est. Cost</span>
               </div>
               <div className="text-3xl font-bold text-gray-900">${metrics?.costEstimate?.toFixed(2) || '0.00'}</div>
-              <div className="text-sm text-gray-500 mt-1">
+              <div className="text-sm text-gray-700 mt-1">
                 This {metricsPeriod}
               </div>
             </div>
@@ -566,7 +566,7 @@ export default function AIAdminPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-gray-500 text-center py-8">No request data for this period</p>
+              <p className="text-gray-700 text-center py-8">No request data for this period</p>
             )}
           </div>
         </div>
@@ -579,7 +579,7 @@ export default function AIAdminPage() {
             <History className="w-5 h-5 text-purple-600" />
             Recent AI Requests
           </h2>
-          <p className="text-gray-500 text-center py-12">
+          <p className="text-gray-700 text-center py-12">
             Audit log will populate as AI requests are made.
             <br />
             <span className="text-sm">All requests are logged with input/output previews, tokens used, and latency.</span>

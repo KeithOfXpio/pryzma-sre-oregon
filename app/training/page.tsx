@@ -362,7 +362,7 @@ export default function TrainingPage() {
                       {pathComplete && <CheckCircle2 className="w-5 h-5 text-green-600" />}
                     </div>
                     <p className="text-sm text-gray-600">{path.description}</p>
-                    <p className="text-xs text-gray-500 mt-1">{path.modules.length} modules</p>
+                    <p className="text-xs text-gray-700 mt-1">{path.modules.length} modules</p>
                   </div>
                 </div>
               </button>
@@ -410,7 +410,7 @@ export default function TrainingPage() {
                         <span className={`px-2 py-0.5 ${colors.light} ${colors.text} rounded text-xs font-bold`}>
                           Module {module.number}
                         </span>
-                        <span className="text-xs text-gray-500 flex items-center gap-1">
+                        <span className="text-xs text-gray-700 flex items-center gap-1">
                           <Clock className="w-3 h-3" /> {module.duration}
                         </span>
                         {isCompleted && (
@@ -433,7 +433,7 @@ export default function TrainingPage() {
                         </div>
                       )}
                     </div>
-                    <ArrowRight className={`w-5 h-5 flex-shrink-0 ${isCompleted ? 'text-green-600' : 'text-gray-400'}`} />
+                    <ArrowRight className={`w-5 h-5 flex-shrink-0 ${isCompleted ? 'text-green-600' : 'text-gray-600'}`} />
                   </div>
                 </Link>
               );

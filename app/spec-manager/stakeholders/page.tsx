@@ -93,7 +93,7 @@ export default function StakeholdersPage() {
               <Users className="w-6 h-6 text-green-600" />
               Stakeholder Management
             </h1>
-            <p className="text-gray-500">
+            <p className="text-gray-700">
               Manage contacts for spec change notifications
             </p>
           </div>
@@ -107,7 +107,7 @@ export default function StakeholdersPage() {
       {/* Search */}
       <div className="mb-6">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
           <input
             type="text"
             placeholder="Search stakeholders by name, email, or agency..."
@@ -132,12 +132,12 @@ export default function StakeholdersPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-gray-900">{stakeholder.name}</h3>
-                  <p className="text-sm text-gray-500">{stakeholder.role}</p>
+                  <p className="text-sm text-gray-700">{stakeholder.role}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <button className="p-2 hover:bg-gray-100 rounded-lg">
-                  <Edit className="w-4 h-4 text-gray-500" />
+                  <Edit className="w-4 h-4 text-gray-700" />
                 </button>
                 <button className="p-2 hover:bg-red-100 rounded-lg">
                   <Trash2 className="w-4 h-4 text-red-500" />
@@ -147,25 +147,25 @@ export default function StakeholdersPage() {
 
             <div className="space-y-2 text-sm">
               <div className="flex items-center gap-2 text-gray-600">
-                <Building2 className="w-4 h-4 text-gray-400" />
+                <Building2 className="w-4 h-4 text-gray-600" />
                 {stakeholder.agency}
               </div>
               <div className="flex items-center gap-2 text-gray-600">
-                <Mail className="w-4 h-4 text-gray-400" />
+                <Mail className="w-4 h-4 text-gray-600" />
                 <a href={`mailto:${stakeholder.email}`} className="text-blue-600 hover:underline">
                   {stakeholder.email}
                 </a>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
-                <Phone className="w-4 h-4 text-gray-400" />
+                <Phone className="w-4 h-4 text-gray-600" />
                 {stakeholder.phone}
               </div>
             </div>
 
             <div className="mt-4 pt-4 border-t border-gray-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Bell className={`w-4 h-4 ${stakeholder.notifications ? 'text-green-500' : 'text-gray-400'}`} />
-                <span className={`text-sm ${stakeholder.notifications ? 'text-green-600' : 'text-gray-500'}`}>
+                <Bell className={`w-4 h-4 ${stakeholder.notifications ? 'text-green-500' : 'text-gray-600'}`} />
+                <span className={`text-sm ${stakeholder.notifications ? 'text-green-600' : 'text-gray-700'}`}>
                   {stakeholder.notifications ? 'Notifications ON' : 'Notifications OFF'}
                 </span>
               </div>
@@ -185,9 +185,9 @@ export default function StakeholdersPage() {
 
       {filteredStakeholders.length === 0 && (
         <div className="text-center py-12 bg-gray-50 rounded-xl">
-          <Users className="w-12 h-12 mx-auto text-gray-400 mb-4" />
+          <Users className="w-12 h-12 mx-auto text-gray-600 mb-4" />
           <h3 className="text-lg font-medium text-gray-900">No stakeholders found</h3>
-          <p className="text-gray-500">Try adjusting your search criteria</p>
+          <p className="text-gray-700">Try adjusting your search criteria</p>
         </div>
       )}
 

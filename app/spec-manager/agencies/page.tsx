@@ -123,7 +123,7 @@ function AgenciesContent() {
       <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
         <div className="flex items-center gap-4">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
             <input
               type="text"
               placeholder="Search by name, code, or state..."
@@ -179,7 +179,7 @@ function AgenciesContent() {
             ) : filteredAgencies.length === 0 ? (
               <tr>
                 <td colSpan={8} className="p-8 text-center">
-                  <Building2 className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <Building2 className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No agencies found</p>
                   <Link
                     href="/spec-manager/agencies/new"
@@ -197,7 +197,7 @@ function AgenciesContent() {
                       <div className="font-bold text-black text-lg">{agency.name}</div>
                       <div className="text-sm text-gray-600 font-mono">{agency.code}</div>
                       {agency.full_name && (
-                        <div className="text-xs text-gray-500 mt-1">{agency.full_name}</div>
+                        <div className="text-xs text-gray-700 mt-1">{agency.full_name}</div>
                       )}
                     </Link>
                   </td>
@@ -232,7 +232,7 @@ function AgenciesContent() {
                         <AlertTriangle className="w-4 h-4" /> {agency.pending_changes}
                       </span>
                     ) : (
-                      <span className="text-gray-500">0</span>
+                      <span className="text-gray-700">0</span>
                     )}
                   </td>
                   <td className="p-4 text-center">

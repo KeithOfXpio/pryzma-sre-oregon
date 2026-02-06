@@ -330,7 +330,7 @@ export default function SpecManagerDashboard() {
             Agencies by State
           </h2>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-600" />
             <input
               type="text"
               placeholder="Search agencies..."
@@ -343,7 +343,7 @@ export default function SpecManagerDashboard() {
         <div className="p-6">
           {Object.keys(stateGroups).length === 0 ? (
             <div className="text-center py-8">
-              <Building2 className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+              <Building2 className="w-12 h-12 mx-auto text-gray-600 mb-3" />
               <p className="text-gray-800 font-medium">No agencies found</p>
               <Link
                 href="/spec-manager/agencies/new"
@@ -378,7 +378,7 @@ export default function SpecManagerDashboard() {
                 href="/spec-manager/agencies/new"
                 className="p-4 rounded-xl border-2 border-dashed border-gray-300 text-center hover:border-purple-400 hover:bg-purple-50 flex flex-col items-center justify-center"
               >
-                <Plus className="w-6 h-6 text-gray-400 mb-1" />
+                <Plus className="w-6 h-6 text-gray-600 mb-1" />
                 <div className="text-sm font-bold text-gray-600">Add State</div>
               </Link>
             </div>

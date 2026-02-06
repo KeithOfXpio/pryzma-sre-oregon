@@ -578,7 +578,7 @@ export default function Dashboard() {
                 {explainerMode ? (
                   <HelpCircle className="w-4 h-4 text-yellow-500" />
                 ) : (
-                  <ArrowRight className="w-4 h-4 text-gray-400" />
+                  <ArrowRight className="w-4 h-4 text-gray-600" />
                 )}
               </div>
               <div className="text-2xl font-bold text-black">
@@ -618,7 +618,7 @@ export default function Dashboard() {
                 </div>
               </div>
               {index < arr.length - 1 && (
-                <ArrowRight className="w-6 h-6 text-gray-400 mx-1" />
+                <ArrowRight className="w-6 h-6 text-gray-600 mx-1" />
               )}
             </div>
           ))}
@@ -685,7 +685,7 @@ export default function Dashboard() {
           </div>
           {recentBatches.length === 0 ? (
             <div className="text-center py-8 text-black">
-              <Clock className="w-12 h-12 mx-auto mb-2 text-gray-500" />
+              <Clock className="w-12 h-12 mx-auto mb-2 text-gray-700" />
               <p className="font-medium">No batches processed yet</p>
               <p className="text-sm mt-1 text-gray-700">
                 Submit an admission to start processing
@@ -972,7 +972,7 @@ export default function Dashboard() {
                     <h2 className="text-xl font-bold text-gray-900">
                       {EXPLAINERS[activeExplainer].title}
                     </h2>
-                    <p className="text-sm text-gray-500">AI Explanation</p>
+                    <p className="text-sm text-gray-700">AI Explanation</p>
                   </div>
                 </div>
                 <button

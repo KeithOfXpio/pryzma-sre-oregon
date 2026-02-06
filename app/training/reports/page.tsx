@@ -490,7 +490,7 @@ export default function ReportsModule() {
 
             <div className="bg-white border-2 border-gray-200 rounded-xl p-4 mb-6">
               <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-gray-500">
+                <div className="flex items-center gap-2 text-gray-700">
                   <Calendar className="w-4 h-4" />
                   <span>January 27, 2025 at 2:45 PM</span>
                 </div>

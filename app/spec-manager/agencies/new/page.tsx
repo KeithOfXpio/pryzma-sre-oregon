@@ -157,7 +157,7 @@ export default function NewAgencyPage() {
       <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
         <div className="flex items-center gap-4">
           <Link href="/spec-manager/agencies" className="p-2 hover:bg-gray-100 rounded-lg">
-            <ArrowLeft className="w-6 h-6 text-gray-600" />
+            <ArrowLeft className="w-6 h-6 text-gray-700" />
           </Link>
           <Building2 className="w-10 h-10 text-purple-600" />
           <div>
@@ -364,7 +364,7 @@ export default function NewAgencyPage() {
                   onChange={(e) => setFormData({ ...formData, check_frequency_hours: e.target.value })}
                   className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
                 />
-                <p className="text-xs text-gray-600 mt-1">168 = weekly, 24 = daily</p>
+                <p className="text-xs text-gray-700 mt-1">168 = weekly, 24 = daily</p>
               </div>
             </div>
             <div>
@@ -387,7 +387,7 @@ export default function NewAgencyPage() {
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-gray-600 mt-2">
+              <p className="text-xs text-gray-700 mt-2">
                 Selected: {formData.message_types.join(', ') || 'None'}
               </p>
             </div>

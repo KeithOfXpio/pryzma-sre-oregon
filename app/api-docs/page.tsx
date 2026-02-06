@@ -828,11 +828,11 @@ function EndpointCard({ endpoint }: { endpoint: Endpoint }) {
           <code className="text-sm font-mono text-gray-900">{endpoint.path}</code>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-sm text-gray-500">{endpoint.description}</span>
+          <span className="text-sm text-gray-700">{endpoint.description}</span>
           {isExpanded ? (
-            <ChevronDown className="w-5 h-5 text-gray-400" />
+            <ChevronDown className="w-5 h-5 text-gray-600" />
           ) : (
-            <ChevronRight className="w-5 h-5 text-gray-400" />
+            <ChevronRight className="w-5 h-5 text-gray-600" />
           )}
         </div>
       </div>
@@ -887,18 +887,18 @@ function ApiSectionCard({ section }: { section: ApiSection }) {
           <Icon className={`w-6 h-6 ${section.iconColor}`} />
           <div>
             <div className="font-bold text-gray-900">{section.name}</div>
-            <div className="text-sm text-gray-500">{section.description}</div>
+            <div className="text-sm text-gray-700">{section.description}</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <code className="text-xs font-mono text-gray-400 bg-gray-100 px-2 py-1 rounded">
+          <code className="text-xs font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded">
             {section.basePath}
           </code>
-          <span className="text-sm text-gray-400">{section.endpoints.length} endpoints</span>
+          <span className="text-sm text-gray-600">{section.endpoints.length} endpoints</span>
           {isExpanded ? (
-            <ChevronDown className="w-5 h-5 text-gray-400" />
+            <ChevronDown className="w-5 h-5 text-gray-600" />
           ) : (
-            <ChevronRight className="w-5 h-5 text-gray-400" />
+            <ChevronRight className="w-5 h-5 text-gray-600" />
           )}
         </div>
       </div>
@@ -942,21 +942,21 @@ export default function ApiDocsPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-blue-600">{apiSections.length}</div>
-          <div className="text-sm text-gray-500">API Sections</div>
+          <div className="text-sm text-gray-700">API Sections</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-green-600">
             {apiSections.reduce((sum, s) => sum + s.endpoints.length, 0)}
           </div>
-          <div className="text-sm text-gray-500">Endpoints</div>
+          <div className="text-sm text-gray-700">Endpoints</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-purple-600">JSON</div>
-          <div className="text-sm text-gray-500">Content Type</div>
+          <div className="text-sm text-gray-700">Content Type</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4 text-center">
           <div className="text-2xl font-bold text-orange-600">v2.8</div>
-          <div className="text-sm text-gray-500">HL7 Version</div>
+          <div className="text-sm text-gray-700">HL7 Version</div>
         </div>
       </div>
 
@@ -1032,22 +1032,22 @@ export default function ApiDocsPage() {
           <div className="border border-gray-200 rounded-lg p-4">
             <div className="text-lg font-bold text-blue-600">A01</div>
             <div className="text-sm font-medium text-gray-900">Admission</div>
-            <div className="text-xs text-gray-500 mt-1">New patient admission to service</div>
+            <div className="text-xs text-gray-700 mt-1">New patient admission to service</div>
           </div>
           <div className="border border-gray-200 rounded-lg p-4">
             <div className="text-lg font-bold text-purple-600">A03</div>
             <div className="text-sm font-medium text-gray-900">Discharge</div>
-            <div className="text-xs text-gray-500 mt-1">Patient discharge from service</div>
+            <div className="text-xs text-gray-700 mt-1">Patient discharge from service</div>
           </div>
           <div className="border border-gray-200 rounded-lg p-4">
             <div className="text-lg font-bold text-green-600">A05</div>
             <div className="text-sm font-medium text-gray-900">Pre-Admit</div>
-            <div className="text-xs text-gray-500 mt-1">Pending admission registration</div>
+            <div className="text-xs text-gray-700 mt-1">Pending admission registration</div>
           </div>
           <div className="border border-gray-200 rounded-lg p-4">
             <div className="text-lg font-bold text-orange-600">A08</div>
             <div className="text-sm font-medium text-gray-900">Update</div>
-            <div className="text-xs text-gray-500 mt-1">Patient information update</div>
+            <div className="text-xs text-gray-700 mt-1">Patient information update</div>
           </div>
         </div>
       </div>

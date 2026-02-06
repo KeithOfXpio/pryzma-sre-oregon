@@ -143,7 +143,7 @@ export default function AgencyDetailPage() {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <Building2 className="w-12 h-12 mx-auto text-gray-400 mb-4" />
+          <Building2 className="w-12 h-12 mx-auto text-gray-600 mb-4" />
           <p className="text-gray-800 font-medium">Agency not found</p>
           <Link href="/spec-manager/agencies" className="mt-4 inline-flex items-center gap-2 text-purple-600 font-bold hover:underline">
             <ArrowLeft className="w-4 h-4" /> Back to agencies
@@ -319,7 +319,7 @@ export default function AgencyDetailPage() {
               </div>
               {agency.documents.length === 0 ? (
                 <div className="text-center py-8 bg-gray-50 rounded-lg">
-                  <FileText className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <FileText className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No documents uploaded yet</p>
                 </div>
               ) : (
@@ -369,7 +369,7 @@ export default function AgencyDetailPage() {
               </div>
               {agency.codeTables.length === 0 ? (
                 <div className="text-center py-8 bg-gray-50 rounded-lg">
-                  <Database className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <Database className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No code tables defined yet</p>
                   <p className="text-gray-600 text-sm mt-1">Upload a spec document to extract code tables automatically</p>
                 </div>
@@ -435,7 +435,7 @@ export default function AgencyDetailPage() {
               </div>
               {agency.contacts.length === 0 ? (
                 <div className="text-center py-8 bg-gray-50 rounded-lg">
-                  <Users className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <Users className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No contacts added yet</p>
                 </div>
               ) : (
@@ -456,12 +456,12 @@ export default function AgencyDetailPage() {
                       </div>
                       <div className="space-y-1 text-sm">
                         <div className="flex items-center gap-2 text-gray-800">
-                          <Mail className="w-4 h-4 text-gray-400" />
+                          <Mail className="w-4 h-4 text-gray-600" />
                           {contact.email}
                         </div>
                         {contact.phone && (
                           <div className="flex items-center gap-2 text-gray-800">
-                            <Phone className="w-4 h-4 text-gray-400" />
+                            <Phone className="w-4 h-4 text-gray-600" />
                             {contact.phone}
                           </div>
                         )}
@@ -485,7 +485,7 @@ export default function AgencyDetailPage() {
               </div>
               {agency.monitors.length === 0 ? (
                 <div className="text-center py-8 bg-gray-50 rounded-lg">
-                  <Globe className="w-12 h-12 mx-auto text-gray-400 mb-3" />
+                  <Globe className="w-12 h-12 mx-auto text-gray-600 mb-3" />
                   <p className="text-gray-800 font-medium">No URL monitors configured</p>
                   <p className="text-gray-600 text-sm mt-1">Add a monitor to watch for spec updates automatically</p>
                 </div>

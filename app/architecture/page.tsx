@@ -250,7 +250,7 @@ export default function ArchitecturePage() {
         <div className="relative">
           {/* Row 1: Data Sources */}
           <div className="flex justify-center mb-4">
-            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+            <div className="text-center text-sm font-medium text-gray-700 bg-gray-100 px-4 py-1 rounded-full">
               DATA SOURCES
             </div>
           </div>
@@ -262,7 +262,7 @@ export default function ArchitecturePage() {
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-blue-600" />
               <div className="font-semibold text-gray-900">NextGen EHR</div>
-              <div className="text-xs text-gray-500">Patient Records</div>
+              <div className="text-xs text-gray-700">Patient Records</div>
             </div>
             <div
               className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'manual' ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -270,7 +270,7 @@ export default function ArchitecturePage() {
             >
               <FileText className="w-8 h-8 mx-auto mb-2 text-green-600" />
               <div className="font-semibold text-gray-900">Manual Entry</div>
-              <div className="text-xs text-gray-500">Admission Form</div>
+              <div className="text-xs text-gray-700">Admission Form</div>
             </div>
             <div
               className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'import' ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -278,18 +278,18 @@ export default function ArchitecturePage() {
             >
               <Layers className="w-8 h-8 mx-auto mb-2 text-purple-600" />
               <div className="font-semibold text-gray-900">CSV Import</div>
-              <div className="text-xs text-gray-500">Batch Upload</div>
+              <div className="text-xs text-gray-700">Batch Upload</div>
             </div>
           </div>
 
           {/* Arrow */}
           <div className="flex justify-center mb-6">
-            <ArrowDown className="w-8 h-8 text-gray-400" />
+            <ArrowDown className="w-8 h-8 text-gray-600" />
           </div>
 
           {/* Row 2: Pryzma Core */}
           <div className="flex justify-center mb-4">
-            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+            <div className="text-center text-sm font-medium text-gray-700 bg-gray-100 px-4 py-1 rounded-full">
               PRYZMA SRE CORE
             </div>
           </div>
@@ -302,7 +302,7 @@ export default function ArchitecturePage() {
               >
                 <Shield className="w-8 h-8 mx-auto mb-2 text-yellow-600" />
                 <div className="font-semibold text-gray-900">Validation Engine</div>
-                <div className="text-xs text-gray-500">70+ DBHDS Rules</div>
+                <div className="text-xs text-gray-700">70+ DBHDS Rules</div>
               </div>
               <div
                 className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'transform' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -310,7 +310,7 @@ export default function ArchitecturePage() {
               >
                 <Zap className="w-8 h-8 mx-auto mb-2 text-purple-600" />
                 <div className="font-semibold text-gray-900">Code Mapper</div>
-                <div className="text-xs text-gray-500">Lookup Tables</div>
+                <div className="text-xs text-gray-700">Lookup Tables</div>
               </div>
               <div
                 className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'hl7' ? 'ring-2 ring-green-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -318,7 +318,7 @@ export default function ArchitecturePage() {
               >
                 <FileText className="w-8 h-8 mx-auto mb-2 text-green-600" />
                 <div className="font-semibold text-gray-900">HL7 Builder</div>
-                <div className="text-xs text-gray-500">v2.8 ADT Messages</div>
+                <div className="text-xs text-gray-700">v2.8 ADT Messages</div>
               </div>
               <div
                 className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'scheduler' ? 'ring-2 ring-blue-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -326,7 +326,7 @@ export default function ArchitecturePage() {
               >
                 <Clock className="w-8 h-8 mx-auto mb-2 text-blue-600" />
                 <div className="font-semibold text-gray-900">Scheduler</div>
-                <div className="text-xs text-gray-500">5x Daily Batches</div>
+                <div className="text-xs text-gray-700">5x Daily Batches</div>
               </div>
             </div>
 
@@ -338,7 +338,7 @@ export default function ArchitecturePage() {
               >
                 <Database className="w-8 h-8 mx-auto mb-2 text-orange-600" />
                 <div className="font-semibold text-gray-900">PostgreSQL Database</div>
-                <div className="text-xs text-gray-500">Patients, Visits, Batches, Rejections</div>
+                <div className="text-xs text-gray-700">Patients, Visits, Batches, Rejections</div>
               </div>
               <div
                 className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'ai' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -346,19 +346,19 @@ export default function ArchitecturePage() {
               >
                 <Bot className="w-8 h-8 mx-auto mb-2 text-purple-600" />
                 <div className="font-semibold text-gray-900">AI Monitor</div>
-                <div className="text-xs text-gray-500">Delphi AI Analysis & Insights</div>
+                <div className="text-xs text-gray-700">Delphi AI Analysis & Insights</div>
               </div>
             </div>
           </div>
 
           {/* Arrow */}
           <div className="flex justify-center mb-6">
-            <ArrowDown className="w-8 h-8 text-gray-400" />
+            <ArrowDown className="w-8 h-8 text-gray-600" />
           </div>
 
           {/* Row 3: Integration */}
           <div className="flex justify-center mb-4">
-            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+            <div className="text-center text-sm font-medium text-gray-700 bg-gray-100 px-4 py-1 rounded-full">
               INTEGRATION LAYER
             </div>
           </div>
@@ -370,18 +370,18 @@ export default function ArchitecturePage() {
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-orange-600" />
               <div className="font-semibold text-gray-900">NextGen Mirth</div>
-              <div className="text-xs text-gray-500">HL7 Router / TCP Sender</div>
+              <div className="text-xs text-gray-700">HL7 Router / TCP Sender</div>
             </div>
           </div>
 
           {/* Arrow */}
           <div className="flex justify-center mb-6">
-            <ArrowDown className="w-8 h-8 text-gray-400" />
+            <ArrowDown className="w-8 h-8 text-gray-600" />
           </div>
 
           {/* Row 4: Destination */}
           <div className="flex justify-center mb-4">
-            <div className="text-center text-sm font-medium text-gray-500 bg-gray-100 px-4 py-1 rounded-full">
+            <div className="text-center text-sm font-medium text-gray-700 bg-gray-100 px-4 py-1 rounded-full">
               STATE SYSTEM
             </div>
           </div>
@@ -393,8 +393,8 @@ export default function ArchitecturePage() {
             >
               <Globe className="w-8 h-8 mx-auto mb-2 text-red-600" />
               <div className="font-semibold text-gray-900">VA DBHDS</div>
-              <div className="text-xs text-gray-500">State Reporting System</div>
-              <div className="text-xs text-gray-400 mt-1">ACK/NAK Responses</div>
+              <div className="text-xs text-gray-700">State Reporting System</div>
+              <div className="text-xs text-gray-600 mt-1">ACK/NAK Responses</div>
             </div>
           </div>
         </div>
@@ -553,7 +553,7 @@ export default function ArchitecturePage() {
                 <div className="text-xs opacity-80">{item.desc}</div>
               </div>
               {index < arr.length - 1 && (
-                <ArrowRight className="w-6 h-6 text-gray-400 mx-1" />
+                <ArrowRight className="w-6 h-6 text-gray-600 mx-1" />
               )}
             </div>
           ))}
@@ -652,7 +652,7 @@ export default function ArchitecturePage() {
               <span><strong>HIPAA Compliant</strong> - PHI data protection</span>
             </li>
           </ul>
-          <p className="text-xs text-gray-500 mt-3">
+          <p className="text-xs text-gray-700 mt-3">
             Note: Uses Railway PostgreSQL for demo. Production uses AWS RDS PostgreSQL with full MFA enforcement.
           </p>
         </div>
@@ -686,7 +686,7 @@ export default function ArchitecturePage() {
             <p className="text-sm text-gray-600">AI chatbot answers questions about DBHDS rules, HL7 segments, and system usage</p>
           </div>
         </div>
-        <div className="mt-4 text-sm text-gray-500">
+        <div className="mt-4 text-sm text-gray-700">
           <strong>Configuration:</strong> Set <code className="bg-gray-100 px-1 rounded">ANTHROPIC_API_KEY</code> environment variable.
           AI can be enabled/disabled via <code className="bg-gray-100 px-1 rounded">AI_ENABLED</code> setting or the AI Monitor dashboard.
         </div>

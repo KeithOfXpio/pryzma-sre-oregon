@@ -251,7 +251,7 @@ export default function NextGenSimPage() {
             </div>
             <div className="flex items-center gap-4 text-sm">
               <div className="flex items-center gap-1">
-                <Clock className="w-4 h-4 text-gray-400" />
+                <Clock className="w-4 h-4 text-gray-600" />
                 <span className="text-gray-600">
                   Last Scan: {etlStatus?.lastScan ? new Date(etlStatus.lastScan).toLocaleTimeString() : 'Never'}
                 </span>
@@ -301,18 +301,18 @@ export default function NextGenSimPage() {
               <User className="w-5 h-5 text-orange-600" />
               Patient Records
             </h2>
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-gray-700 mt-1">
               Click to edit state reporting fields
             </p>
           </div>
           <div className="max-h-[500px] overflow-y-auto">
             {loading ? (
-              <div className="p-8 text-center text-gray-500">
+              <div className="p-8 text-center text-gray-700">
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
                 Loading patients...
               </div>
             ) : patients.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
+              <div className="p-8 text-center text-gray-700">
                 <Database className="w-8 h-8 mx-auto mb-2 text-gray-300" />
                 <p>No patients in database</p>
                 <Link href="/ai-admin" className="text-blue-600 text-sm hover:underline">
@@ -354,7 +354,7 @@ export default function NextGenSimPage() {
                     </div>
                   </div>
                   {patient.visit && (
-                    <div className="mt-2 text-xs text-gray-500 flex items-center gap-2">
+                    <div className="mt-2 text-xs text-gray-700 flex items-center gap-2">
                       <Calendar className="w-3 h-3" />
                       Admitted: {patient.visit.admission_date || 'N/A'}
                     </div>
@@ -394,7 +394,7 @@ export default function NextGenSimPage() {
                 <div className="p-6 space-y-6">
                   {/* Demographics Section */}
                   <div>
-                    <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">
+                    <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider mb-3">
                       Demographics (PID)
                     </h3>
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -531,7 +531,7 @@ export default function NextGenSimPage() {
 
                   {/* Action Buttons */}
                   <div className="flex items-center justify-between pt-4 border-t border-gray-200">
-                    <div className="text-sm text-gray-500">
+                    <div className="text-sm text-gray-700">
                       Simulates clinician saving changes in NextGen EHR
                     </div>
                     <button
@@ -540,7 +540,7 @@ export default function NextGenSimPage() {
                       className={`flex items-center gap-2 px-6 py-3 rounded-lg font-medium transition-all ${
                         hasChanges
                           ? 'bg-orange-600 text-white hover:bg-orange-700 shadow-lg'
-                          : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                          : 'bg-gray-200 text-gray-700 cursor-not-allowed'
                       }`}
                     >
                       {saving ? (
@@ -554,7 +554,7 @@ export default function NextGenSimPage() {
                 </div>
               </>
             ) : (
-              <div className="p-12 text-center text-gray-500">
+              <div className="p-12 text-center text-gray-700">
                 <User className="w-12 h-12 mx-auto mb-3 text-gray-300" />
                 <p className="text-lg font-medium">Select a patient to edit</p>
                 <p className="text-sm">Changes will be detected and queued for state submission</p>
@@ -571,20 +571,20 @@ export default function NextGenSimPage() {
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-blue-600" />
                 <span className="font-bold text-gray-900">Change Detection Log</span>
-                <span className="text-sm text-gray-500">
+                <span className="text-sm text-gray-700">
                   ({recentChanges.filter(c => !c.processed).length} pending)
                 </span>
               </div>
               {showChanges ? (
-                <ChevronUp className="w-5 h-5 text-gray-400" />
+                <ChevronUp className="w-5 h-5 text-gray-600" />
               ) : (
-                <ChevronDown className="w-5 h-5 text-gray-400" />
+                <ChevronDown className="w-5 h-5 text-gray-600" />
               )}
             </button>
             {showChanges && (
               <div className="max-h-[300px] overflow-y-auto">
                 {recentChanges.length === 0 ? (
-                  <div className="p-8 text-center text-gray-500">
+                  <div className="p-8 text-center text-gray-700">
                     <Activity className="w-8 h-8 mx-auto mb-2 text-gray-300" />
                     <p>No changes detected yet</p>
                     <p className="text-sm">Edit a patient above to see change detection in action</p>
@@ -606,7 +606,7 @@ export default function NextGenSimPage() {
                             <div className="text-sm font-medium text-gray-900">
                               Patient #{change.patient_id} - {change.operation}
                             </div>
-                            <div className="text-xs text-gray-500">
+                            <div className="text-xs text-gray-700">
                               {new Date(change.created_at).toLocaleString()}
                             </div>
                           </div>
