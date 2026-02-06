@@ -74,6 +74,23 @@ const CATEGORY_LABELS: Record<string, { label: string; icon: typeof AlertTriangl
   other: { label: 'Other', icon: AlertTriangle, color: 'gray' },
 };
 
+// Full Tailwind class mappings - required for JIT compiler to see full class names
+const COLOR_BG_100: Record<string, string> = {
+  red: 'bg-red-100',
+  orange: 'bg-orange-100',
+  yellow: 'bg-yellow-100',
+  blue: 'bg-blue-100',
+  gray: 'bg-gray-100',
+};
+
+const COLOR_TEXT_600: Record<string, string> = {
+  red: 'text-red-600',
+  orange: 'text-orange-600',
+  yellow: 'text-yellow-600',
+  blue: 'text-blue-600',
+  gray: 'text-gray-600',
+};
+
 const STATUS_FILTERS = [
   { value: '', label: 'All Pending' },
   { value: 'pending', label: 'Pending' },
@@ -363,7 +380,7 @@ function RejectionsContent() {
                       : 'border-gray-200 hover:border-gray-300'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 text-${info.color}-600`} />
+                  <Icon className={`w-4 h-4 ${COLOR_TEXT_600[info.color] || 'text-gray-600'}`} />
                   <span className="font-medium text-black">{info.label}</span>
                   <span className="px-2 py-0.5 bg-gray-100 text-gray-800 rounded-full text-sm font-bold">
                     {cat.pending}
@@ -437,8 +454,8 @@ function RejectionsContent() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      <div className={`p-2 bg-${catInfo.color}-100 rounded-lg`}>
-                        <CatIcon className={`w-5 h-5 text-${catInfo.color}-600`} />
+                      <div className={`p-2 ${COLOR_BG_100[catInfo.color] || 'bg-gray-100'} rounded-lg`}>
+                        <CatIcon className={`w-5 h-5 ${COLOR_TEXT_600[catInfo.color] || 'text-gray-600'}`} />
                       </div>
                       <div>
                         <div className="flex items-center gap-2">

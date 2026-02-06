@@ -527,7 +527,8 @@ function validateFormats(
     } else {
       // Rule 4.3: Cannot start with 000, 666, or 900-999
       const prefix = cleanSSN.substring(0, 3);
-      if (prefix === '000' || prefix === '666' || parseInt(prefix) >= 900) {
+      // Use Number() instead of parseInt() to avoid octal interpretation issues
+      if (prefix === '000' || prefix === '666' || Number(prefix) >= 900) {
         errors.push({
           field: 'ssn',
           segment: 'PID',

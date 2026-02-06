@@ -396,11 +396,12 @@ export default function PreflightDashboard() {
                   {['email', 'sftp', 'api_push'].map(type => {
                     const notification = data?.notifications?.find(n => n.notification_type === type);
                     const status = notification?.status || 'pending';
-                    const statusColor = status === 'sent' ? 'green' : status === 'failed' ? 'red' : 'yellow';
+                    // Use full Tailwind class names for JIT compiler
+                    const statusBgClass = status === 'sent' ? 'bg-green-500' : status === 'failed' ? 'bg-red-500' : 'bg-yellow-500';
 
                     return (
                       <div key={type} className="flex items-center gap-3">
-                        <div className={`w-3 h-3 rounded-full bg-${statusColor}-500`}></div>
+                        <div className={`w-3 h-3 rounded-full ${statusBgClass}`}></div>
                         <div>
                           <div className="font-semibold text-gray-900 capitalize">
                             {type.replace('_', ' ')}

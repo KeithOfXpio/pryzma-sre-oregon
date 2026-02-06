@@ -89,7 +89,8 @@ export async function isDatabaseAvailable(): Promise<boolean> {
     await client.query('SELECT 1');
     client.release();
     return true;
-  } catch {
+  } catch (error) {
+    console.warn('Database availability check failed:', error instanceof Error ? error.message : String(error));
     return false;
   }
 }
