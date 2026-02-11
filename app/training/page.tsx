@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   BookOpen,
   CheckCircle2,
-  Circle,
   Clock,
   Award,
   Play,
@@ -16,11 +15,10 @@ import {
   AlertTriangle,
   Zap,
   Database,
-  BarChart3,
-  Settings,
   HelpCircle,
   Star,
-  Lock,
+  BarChart3,
+  Settings,
 } from 'lucide-react';
 
 // Training module definitions

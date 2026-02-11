@@ -253,7 +253,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const batchId = searchParams.get('batch');
     const messageControlId = searchParams.get('controlId');
-    const limit = parseInt(searchParams.get('limit') || '50');
+    const limit = parseInt(searchParams.get('limit') || '50', 10);
 
     if (messageControlId) {
       // Get specific ACK by control ID

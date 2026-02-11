@@ -167,7 +167,7 @@ async function processAck(ack: ParsedAck): Promise<{ notFound: boolean; rejectio
           visit_id: message.visit_id,
           error_source: 'ack',
           error_category: category,
-          error_code: error.errorCode,
+          error_code: error.errorCode ?? 'UNKNOWN',
           error_field: fieldName,
           error_segment: error.errorSegment,
           error_description: error.errorMessage,

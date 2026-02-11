@@ -35,13 +35,13 @@ export async function GET(request: NextRequest) {
 
     // If id is provided, return single patient with all details
     if (patientId) {
-      const patient = await patientQueries.getById(parseInt(patientId));
+      const patient = await patientQueries.getById(parseInt(patientId, 10));
       if (!patient) {
         return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
       }
 
       // Get latest visit for this patient
-      const visits = await visitQueries.getByPatientId(parseInt(patientId));
+      const visits = await visitQueries.getByPatientId(parseInt(patientId, 10));
       const visit = visits[0] || null;
 
       // Get ZAA segment
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
       const diagnoses = visit ? await diagnosisQueries.getByVisitId((visit as { id: number }).id) : [];
 
       // Get insurances
-      const insurances = await insuranceQueries.getByPatientId(parseInt(patientId));
+      const insurances = await insuranceQueries.getByPatientId(parseInt(patientId, 10));
 
       return NextResponse.json({
         patient,
@@ -63,8 +63,8 @@ export async function GET(request: NextRequest) {
     }
 
     // Otherwise, return list of patients
-    const limit = parseInt(searchParams.get('limit') || '100');
-    const offset = parseInt(searchParams.get('offset') || '0');
+    const limit = parseInt(searchParams.get('limit') || '100', 10);
+    const offset = parseInt(searchParams.get('offset') || '0', 10);
 
     // Get patients with their latest visit message type
     const patients = await query(`
@@ -113,7 +113,7 @@ export async function GET(request: NextRequest) {
     `, [limit, offset]);
 
     const totalResult = await queryOne<{ count: string }>('SELECT COUNT(*) as count FROM patients');
-    const total = parseInt(totalResult?.count || '0');
+    const total = parseInt(totalResult?.count || '0', 10);
 
     return NextResponse.json({
       patients,

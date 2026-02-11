@@ -149,8 +149,8 @@ async function seedTestChanges() {
         change.implementation_effort
       ]);
       inserted++;
-    } catch (e) {
-      // Ignore duplicates
+    } catch {
+      // Ignore duplicates (unique constraint violations)
     }
   }
 

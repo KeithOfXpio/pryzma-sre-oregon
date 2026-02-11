@@ -77,9 +77,9 @@ async function testButtons(page, name) {
         if (errorText.toLowerCase().includes('error')) {
           logError(`${name} - Button`, `"${text}" triggered: ${errorText.substring(0, 50)}`);
         }
-      } catch (e) {}
+      } catch { /* Ignore click errors */ }
     }
-  } catch (e) {}
+  } catch { /* Ignore button test errors */ }
 }
 
 async function main() {

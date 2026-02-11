@@ -14,7 +14,7 @@ export async function GET(
     const { id } = await params;
     const patientId = parseInt(id, 10);
 
-    if (isNaN(patientId)) {
+    if (Number.isNaN(patientId)) {
       return NextResponse.json(
         { error: 'Invalid patient ID' },
         { status: 400 }

@@ -8,7 +8,6 @@ import {
   ArrowRight,
   ArrowDown,
   CheckCircle,
-  AlertTriangle,
   Clock,
   Layers,
   Globe,

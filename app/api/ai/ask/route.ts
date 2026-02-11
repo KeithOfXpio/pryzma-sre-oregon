@@ -18,7 +18,7 @@ function logAIRequest(params: {
   tokens_output: number | null;
   response_time_ms: number | null;
   ip_address: string | null;
-  success: number;
+  success: boolean;
   error_message: string | null;
 }) {
   aiAuditLogQueries.insert({
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
         tokens_output: null,
         response_time_ms: Date.now() - startTime,
         ip_address: ip,
-        success: 0,
+        success: false,
         error_message: 'AI features disabled',
       });
       return NextResponse.json({
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
           tokens_output: null,
           response_time_ms: Date.now() - startTime,
           ip_address: ip,
-          success: 1,
+          success: true,
           error_message: null,
         });
 
@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
           tokens_output: null,
           response_time_ms: Date.now() - startTime,
           ip_address: ip,
-          success: 1,
+          success: true,
           error_message: null,
         });
 
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
       tokens_output: null,
       response_time_ms: Date.now() - startTime,
       ip_address: ip,
-      success: 0,
+      success: false,
       error_message: String(err),
     });
 

@@ -124,10 +124,10 @@ export async function GET(request: NextRequest) {
     const eventCount = await query(`SELECT COUNT(*) as count FROM implementation_history`);
 
     results.summary = {
-      totalVersions: parseInt(versionCount[0]?.count || '0'),
+      totalVersions: parseInt(versionCount[0]?.count || '0', 10),
       activeVersion: activeDoc[0]?.version || null,
       productionDate: activeDoc[0]?.effective_date || null,
-      totalEvents: parseInt(eventCount[0]?.count || '0'),
+      totalEvents: parseInt(eventCount[0]?.count || '0', 10),
       lastActivity: lastEvent[0]?.created_at || null,
     };
 

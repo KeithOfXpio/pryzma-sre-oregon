@@ -427,8 +427,8 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       seeded: {
-        v21Changes: parseInt(changes[0]?.count || '0'),
-        zbbFields: parseInt(fields[0]?.count || '0'),
+        v21Changes: parseInt(changes[0]?.count || '0', 10),
+        zbbFields: parseInt(fields[0]?.count || '0', 10),
       },
     });
   } catch (error) {

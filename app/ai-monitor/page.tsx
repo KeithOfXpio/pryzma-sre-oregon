@@ -59,6 +59,19 @@ interface Metrics {
   totalRecords: number;
 }
 
+interface AuditLogEntry {
+  id: number;
+  success: boolean;
+  request_type: string;
+  action_taken: string;
+  request_input: string;
+  response_summary?: string;
+  error_message?: string;
+  created_at: string;
+  response_time_ms?: number;
+  tokens_input?: number;
+}
+
 export default function AIMonitorPage() {
   const [aiStatus, setAIStatus] = useState<AIStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,7 +87,7 @@ export default function AIMonitorPage() {
   const [loadingInstructions, setLoadingInstructions] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [auditLog, setAuditLog] = useState<any[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
   const [showAuditLog, setShowAuditLog] = useState(false);
   const [mounted, setMounted] = useState(false);
   const REFRESH_INTERVAL = 60000; // 60 seconds
@@ -815,7 +828,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
               </div>
             ) : (
               <div className="space-y-3 max-h-96 overflow-y-auto">
-                {auditLog.map((entry: any, index: number) => (
+                {auditLog.map((entry, index) => (
                   <div
                     key={entry.id || index}
                     className={`p-3 rounded-lg border ${

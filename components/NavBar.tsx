@@ -10,13 +10,7 @@ export default function NavBar() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
 
-  const { viewMode, setViewMode, currentAgency, isAdmin } = useRole();
-
-  const closeAllMenus = () => {
-    setOperationsOpen(false);
-    setAdminOpen(false);
-    setRoleMenuOpen(false);
-  };
+  const { setViewMode, currentAgency, isAdmin } = useRole();
 
   return (
     <nav className="bg-gradient-to-r from-blue-900 to-blue-700 text-white shadow-lg">

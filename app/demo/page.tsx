@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Shield,
@@ -19,11 +19,11 @@ import {
   Users,
   Zap,
   ChevronDown,
+  Download,
 } from 'lucide-react';
 import {
-  demoPatient,
-  demoPatientFixed,
   demoErrors,
+  demoPatient,
   sampleHL7Message,
   demoStats,
   pipelineSteps,
@@ -37,7 +37,6 @@ export default function DemoPage() {
   const [activityLog, setActivityLog] = useState<string[]>([]);
   const [errorsRevealed, setErrorsRevealed] = useState(false);
   const [fixesApplied, setFixesApplied] = useState<Set<number>>(new Set());
-  const [showFixedHL7, setShowFixedHL7] = useState(false);
   const pipelineSectionRef = useRef<HTMLDivElement>(null);
 
   const scrollToPipeline = () => {
@@ -88,8 +87,62 @@ export default function DemoPage() {
 
   const applyAllFixes = () => {
     setFixesApplied(new Set([0, 1, 2]));
-    setTimeout(() => setShowFixedHL7(true), 500);
   };
+
+  // Generate and download demo fix file as CSV
+  const downloadFixFile = useCallback(() => {
+    // Build CSV content with fix file data
+    const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
+    const headers = [
+      'Consumer ID',
+      'Patient Name',
+      'Field',
+      'Segment',
+      'Rule ID',
+      'Current Value',
+      'Severity',
+      'Error Description',
+      'AI Suggestion',
+      'Valid Values',
+    ];
+
+    const rows = demoErrors.map(error => [
+      demoPatient.consumer_id,
+      `${demoPatient.last_name}, ${demoPatient.first_name}`,
+      error.displayName,
+      error.segment,
+      error.ruleId,
+      error.currentValue,
+      error.severity,
+      error.error,
+      error.aiSuggestion,
+      (error.validValues || []).join('; '),
+    ]);
+
+    // Escape CSV values properly
+    const escapeCSV = (value: string) => {
+      if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+        return `"${value.replace(/"/g, '""')}"`;
+      }
+      return value;
+    };
+
+    const csvContent = [
+      headers.map(escapeCSV).join(','),
+      ...rows.map(row => row.map(escapeCSV).join(',')),
+    ].join('\n');
+
+    // Create and trigger download
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `DBHDS_FixFile_PF-${today}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, []);
 
   const allFixesApplied = fixesApplied.size === 3;
 
@@ -535,17 +588,16 @@ export default function DemoPage() {
                       <FileText className="w-8 h-8 text-white" />
                     </div>
                     <div>
-                      <h4 className="text-white font-bold text-lg">DBHDS_FixFile_PF-20250203.xlsx</h4>
-                      <p className="text-slate-400 text-sm">Excel file with all errors + valid values for each field</p>
+                      <h4 className="text-white font-bold text-lg">DBHDS_FixFile_PF-{new Date().toISOString().split('T')[0].replace(/-/g, '')}.csv</h4>
+                      <p className="text-slate-400 text-sm">CSV file with all errors + valid values for each field</p>
                       <p className="text-green-400 text-xs mt-1">3 errors | 1 patient | Generated just now</p>
                     </div>
                   </div>
                   <button
+                    onClick={downloadFixFile}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white font-bold rounded-xl hover:bg-green-500 transition-all"
                   >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
+                    <Download className="w-5 h-5" />
                     Download Fix File
                   </button>
                 </div>

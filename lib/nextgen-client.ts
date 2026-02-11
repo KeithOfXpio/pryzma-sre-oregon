@@ -4,7 +4,7 @@
 // Configuration from environment
 const NEXTGEN_API_URL = process.env.NEXTGEN_API_URL || '';
 const NEXTGEN_API_KEY = process.env.NEXTGEN_API_KEY || '';
-const NEXTGEN_API_TIMEOUT = parseInt(process.env.NEXTGEN_API_TIMEOUT || '30000');
+const NEXTGEN_API_TIMEOUT = parseInt(process.env.NEXTGEN_API_TIMEOUT || '30000', 10);
 const NEXTGEN_ENABLED = process.env.NEXTGEN_PUSH_ENABLED === 'true';
 
 export interface NextGenError {

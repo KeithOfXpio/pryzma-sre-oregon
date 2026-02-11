@@ -42,7 +42,7 @@ export async function GET(
     const { batchId } = await params;
     const batchIdNum = parseInt(batchId, 10);
 
-    if (isNaN(batchIdNum)) {
+    if (Number.isNaN(batchIdNum)) {
       return NextResponse.json(
         { success: false, error: 'Invalid batch ID' },
         { status: 400 }

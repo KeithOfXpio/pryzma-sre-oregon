@@ -108,8 +108,8 @@ export default function NewAgencyPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
-          sftp_port: parseInt(formData.sftp_port) || 22,
-          check_frequency_hours: parseInt(formData.check_frequency_hours) || 168,
+          sftp_port: parseInt(formData.sftp_port, 10) || 22,
+          check_frequency_hours: parseInt(formData.check_frequency_hours, 10) || 168,
         }),
       });
 

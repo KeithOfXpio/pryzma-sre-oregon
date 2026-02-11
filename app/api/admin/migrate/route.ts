@@ -97,8 +97,8 @@ export async function POST() {
       success: true,
       message: 'Migration completed',
       results,
-      patient_visits_columns: visitCols.map((c: any) => c.column_name),
-      change_log_columns: changeLogCols.map((c: any) => c.column_name),
+      patient_visits_columns: visitCols.map((c: { column_name: string }) => c.column_name),
+      change_log_columns: changeLogCols.map((c: { column_name: string }) => c.column_name),
     });
 
   } catch (error) {

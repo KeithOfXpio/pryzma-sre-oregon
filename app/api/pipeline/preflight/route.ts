@@ -96,6 +96,18 @@ interface PatientRecord {
   assessment_tuberculosis_value: string | null;
 }
 
+// Preflight batch type
+interface PreflightBatch {
+  id: number;
+  preflight_id: string;
+  status: string;
+  total_records: number;
+  valid_records: number;
+  rejected_records: number;
+  created_at: string;
+  completed_at: string | null;
+}
+
 // Format date for validation
 function safeFormatDate(dateVal: string | Date | null | undefined): string | undefined {
   if (!dateVal) return undefined;
@@ -478,7 +490,7 @@ export async function GET(request: NextRequest) {
 
     if (preflightId) {
       // Get specific preflight batch
-      const batch = await queryOne(
+      const batch = await queryOne<PreflightBatch>(
         `SELECT * FROM preflight_batches WHERE preflight_id = $1`,
         [preflightId]
       );
@@ -505,20 +517,20 @@ export async function GET(request: NextRequest) {
         LEFT JOIN patient_visits v ON pes.visit_id = v.id
         WHERE pes.preflight_batch_id = $1
         ORDER BY pes.priority, pes.created_at`,
-        [(batch as any).id]
+        [batch.id]
       );
 
       // Get notification status
       const notifications = await query(
         `SELECT * FROM preflight_notifications WHERE preflight_batch_id = $1`,
-        [(batch as any).id]
+        [batch.id]
       );
 
       // Calculate fix progress
-      const fixedCount = errors.filter((e: any) => e.status === 'fixed').length;
-      const pendingCount = errors.filter((e: any) => e.status === 'pending').length;
+      const fixedCount = errors.filter((e: { status: string }) => e.status === 'fixed').length;
+      const pendingCount = errors.filter((e: { status: string }) => e.status === 'pending').length;
       const fatalPending = errors.filter(
-        (e: any) => e.status === 'pending' && e.priority === 1
+        (e: { status: string; priority: number }) => e.status === 'pending' && e.priority === 1
       ).length;
 
       return NextResponse.json({
@@ -559,7 +571,7 @@ export async function GET(request: NextRequest) {
     `, [todayStart.toISOString()]);
 
     // Get overall pending error count
-    const pendingErrors = await queryOne(`
+    const pendingErrors = await queryOne<{ count: string }>(`
       SELECT COUNT(*) as count
       FROM preflight_error_status
       WHERE status = 'pending'
@@ -568,7 +580,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       recentBatches,
       summary: summary || { total_batches: 0, total_records: 0, total_valid: 0, total_errors: 0 },
-      pendingErrorCount: parseInt((pendingErrors as any)?.count || '0'),
+      pendingErrorCount: parseInt(pendingErrors?.count || '0', 10),
     });
   } catch (error) {
     console.error('Error getting preflight status:', error);

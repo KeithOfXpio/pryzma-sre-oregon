@@ -300,7 +300,7 @@ class AISafetyService {
   logAuditRecord(record: Omit<AIAuditRecord, 'id'>): AIAuditRecord {
     const fullRecord: AIAuditRecord = {
       ...record,
-      id: `audit-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      id: `audit-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`,
     };
 
     this.auditLog.push(fullRecord);

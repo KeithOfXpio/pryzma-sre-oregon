@@ -8,7 +8,7 @@ import path from 'path';
 // Configuration from environment
 const SFTP_CONFIG = {
   host: process.env.SFTP_HOST || '',
-  port: parseInt(process.env.SFTP_PORT || '22'),
+  port: parseInt(process.env.SFTP_PORT || '22', 10),
   username: process.env.SFTP_USER || '',
   password: process.env.SFTP_PASSWORD,
   privateKey: process.env.SFTP_KEY_PATH

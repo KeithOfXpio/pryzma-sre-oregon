@@ -81,7 +81,7 @@ export default function AIAdminPage() {
   // Safety data
   const [safetyConfig, setSafetyConfig] = useState<SafetyConfig | null>(null);
   const [compliance, setCompliance] = useState<ComplianceStatus | null>(null);
-  const [lockedSettings, setLockedSettings] = useState<string[]>([]);
+  const [, setLockedSettings] = useState<string[]>([]);
 
   // Prompts data
   const [prompts, setPrompts] = useState<PromptMetadata[]>([]);

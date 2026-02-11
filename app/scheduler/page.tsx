@@ -183,7 +183,7 @@ export default function SchedulerPage() {
   }
 
   const getTimeIcon = (runTime: string) => {
-    const hour = parseInt(runTime.split(':')[0]);
+    const hour = parseInt(runTime.split(':')[0], 10);
     if (hour < 10) return <Sunrise className="w-5 h-5 text-orange-500" />;
     if (hour < 14) return <Sun className="w-5 h-5 text-yellow-500" />;
     if (hour < 18) return <Sunset className="w-5 h-5 text-orange-600" />;
@@ -192,7 +192,7 @@ export default function SchedulerPage() {
 
   const formatTime = (time: string) => {
     const [hours, minutes] = time.split(':');
-    const hour = parseInt(hours);
+    const hour = parseInt(hours, 10);
     const ampm = hour >= 12 ? 'PM' : 'AM';
     const hour12 = hour % 12 || 12;
     return `${hour12}:${minutes} ${ampm}`;

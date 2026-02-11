@@ -3,10 +3,8 @@
 import { useState } from 'react';
 import {
   Code,
-  Server,
   ChevronDown,
   ChevronRight,
-  Send,
   FileText,
   AlertTriangle,
   CheckCircle,

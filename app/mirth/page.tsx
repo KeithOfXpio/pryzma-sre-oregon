@@ -66,7 +66,6 @@ export default function MirthPage() {
     try {
       const response = await fetch('/api/mirth?action=dashboard');
       const data = await response.json();
-      console.log('Mirth dashboard data:', data);
       setMirthData(data);
     } catch (error) {
       console.error('Failed to fetch Mirth data:', error);

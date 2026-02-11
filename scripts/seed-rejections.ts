@@ -47,8 +47,8 @@ async function seedRejections() {
           VALUES ($1, $2, $3, $4, $5)
           ON CONFLICT (consumer_id) DO NOTHING
         `, [p.consumer_id, p.first_name, p.last_name, p.gender_code, p.date_of_birth]);
-      } catch (e) {
-        // Ignore duplicates
+      } catch {
+        // Ignore duplicates (unique constraint violations)
       }
     }
     patientsResult = await pool.query('SELECT * FROM patients LIMIT 5');

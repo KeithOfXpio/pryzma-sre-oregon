@@ -817,7 +817,7 @@ export async function GET() {
     const envMode = getEnvironmentMode();
 
     return NextResponse.json({
-      pendingRecords: parseInt(pendingChanges?.count || '0'),
+      pendingRecords: parseInt(pendingChanges?.count || '0', 10),
       lastBatch,
       submissionMode: getSubmissionModeLabel(submissionMode),
       submissionConfig: {

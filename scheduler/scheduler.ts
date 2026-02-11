@@ -144,7 +144,7 @@ async function runPipeline(batchName: string): Promise<void> {
     const pendingResult = await pool.query(
       'SELECT COUNT(*) as count FROM change_log WHERE processed = FALSE'
     );
-    const pendingCount = parseInt(pendingResult.rows[0]?.count || '0');
+    const pendingCount = parseInt(pendingResult.rows[0]?.count || '0', 10);
 
     if (pendingCount === 0) {
       log('No pending changes to process.');
@@ -268,13 +268,13 @@ async function runSubmissionBatch(batchName: string): Promise<void> {
       SELECT COUNT(*) as count FROM preflight_error_status
       WHERE preflight_batch_id = $1 AND status = 'fixed'
     `, [preflightBatch.id]);
-    const fixedCount = parseInt(fixedErrorsResult.rows[0]?.count || '0');
+    const fixedCount = parseInt(fixedErrorsResult.rows[0]?.count || '0', 10);
 
     const pendingErrorsResult = await pool.query(`
       SELECT COUNT(*) as count FROM preflight_error_status
       WHERE preflight_batch_id = $1 AND status = 'pending' AND priority = 1
     `, [preflightBatch.id]);
-    const pendingFatalCount = parseInt(pendingErrorsResult.rows[0]?.count || '0');
+    const pendingFatalCount = parseInt(pendingErrorsResult.rows[0]?.count || '0', 10);
 
     log(`Pre-flight status: ${preflightBatch.valid_records} clean, ${fixedCount} fixed, ${pendingFatalCount} still pending fatal errors`);
 

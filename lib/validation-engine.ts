@@ -888,7 +888,7 @@ function validateDrugRules(
     const validArrestCodes = ['97A', '98A'];
     const numericArrest = parseInt(arrests, 10);
 
-    if (!validArrestCodes.includes(arrests) && (isNaN(numericArrest) || numericArrest < 0 || numericArrest > 31)) {
+    if (!validArrestCodes.includes(arrests) && (Number.isNaN(numericArrest) || numericArrest < 0 || numericArrest > 31)) {
       warnings.push({
         field: 'arrests_prior_30_days',
         segment: 'ZAA',
@@ -1581,7 +1581,7 @@ function parseDate(dateStr: string): Date | null {
 
   // Try ISO format
   const parsed = new Date(dateStr);
-  if (!isNaN(parsed.getTime())) {
+  if (!Number.isNaN(parsed.getTime())) {
     return parsed;
   }
 

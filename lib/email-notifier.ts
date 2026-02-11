@@ -8,7 +8,7 @@ import nodemailer from 'nodemailer';
 // Configuration from environment
 const SMTP_CONFIG = {
   host: process.env.SMTP_HOST || 'smtp.example.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
+  port: parseInt(process.env.SMTP_PORT || '587', 10),
   secure: process.env.SMTP_SECURE === 'true',
   auth: {
     user: process.env.SMTP_USER || '',

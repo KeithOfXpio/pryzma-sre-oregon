@@ -185,8 +185,8 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       data: {
-        totalRecords: parseInt(result[0]?.total || '0'),
-        recordsWithZBBData: parseInt(result[0]?.with_zbb_data || '0'),
+        totalRecords: parseInt(result[0]?.total || '0', 10),
+        recordsWithZBBData: parseInt(result[0]?.with_zbb_data || '0', 10),
       },
     });
   } catch (error) {

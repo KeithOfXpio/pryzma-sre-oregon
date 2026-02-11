@@ -115,7 +115,10 @@ export async function POST(request: NextRequest) {
           updates.cacheTtlHours = parseInt(body.cacheTtlHours, 10);
         }
         if (body.alertThreshold !== undefined) {
-          updates.alertThreshold = parseFloat(body.alertThreshold);
+          const threshold = parseFloat(body.alertThreshold);
+          if (!Number.isNaN(threshold)) {
+            updates.alertThreshold = threshold;
+          }
         }
         if (body.maxTokensPerRequest !== undefined) {
           updates.maxTokensPerRequest = parseInt(body.maxTokensPerRequest, 10);

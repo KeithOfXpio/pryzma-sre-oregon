@@ -56,7 +56,7 @@ export async function GET() {
 
     const typeCounts: Record<string, number> = {};
     typeCountResult.forEach((row) => {
-      typeCounts[row.message_type] = parseInt(row.count);
+      typeCounts[row.message_type] = parseInt(row.count, 10);
     });
 
     return NextResponse.json({
@@ -65,7 +65,7 @@ export async function GET() {
       a01Count: typeCounts['A01'] || 0,
       a03Count: typeCounts['A03'] || 0,
       a08Count: typeCounts['A08'] || 0,
-      pendingChanges: parseInt(pendingResult[0]?.count) || 0,
+      pendingChanges: parseInt(pendingResult[0]?.count || '0', 10),
       syncDurationMs: syncStatus[0]?.sync_duration_ms || 0,
       demoMode: false,
     });
