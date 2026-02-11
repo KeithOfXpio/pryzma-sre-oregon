@@ -657,3 +657,38 @@ CREATE INDEX IF NOT EXISTS idx_preflight_batches_created ON preflight_batches(cr
 CREATE INDEX IF NOT EXISTS idx_preflight_error_status_batch ON preflight_error_status(preflight_batch_id);
 CREATE INDEX IF NOT EXISTS idx_preflight_error_status_status ON preflight_error_status(status);
 CREATE INDEX IF NOT EXISTS idx_preflight_notifications_batch ON preflight_notifications(preflight_batch_id);
+
+-- =============================================================================
+-- EHR Integration Tables (v1 API — SP1 wrapper script → Pryzma)
+-- =============================================================================
+
+-- EHR API Keys — per-CSB authentication for /api/v1/* endpoints
+CREATE TABLE IF NOT EXISTS ehr_api_keys (
+    id SERIAL PRIMARY KEY,
+    api_key TEXT UNIQUE NOT NULL,
+    agency_code TEXT NOT NULL,
+    csb_name TEXT NOT NULL,
+    ehr_system TEXT,                          -- 'NextGen', 'Credible', 'Netsmart', etc.
+    enabled BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    last_used_at TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ehr_api_keys_key ON ehr_api_keys(api_key);
+CREATE INDEX IF NOT EXISTS idx_ehr_api_keys_agency ON ehr_api_keys(agency_code);
+
+-- EHR Extraction Log — tracks every POST /api/v1/extract call
+CREATE TABLE IF NOT EXISTS ehr_extractions (
+    id SERIAL PRIMARY KEY,
+    extraction_id TEXT UNIQUE NOT NULL,
+    api_key_id INTEGER REFERENCES ehr_api_keys(id),
+    agency_code TEXT NOT NULL,
+    extraction_run_id TEXT,                   -- SP1's run ID (e.g., RUN-20260210-103000)
+    total_records INTEGER DEFAULT 0,
+    accepted_records INTEGER DEFAULT 0,
+    rejected_records INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ehr_extractions_agency ON ehr_extractions(agency_code);
+CREATE INDEX IF NOT EXISTS idx_ehr_extractions_created ON ehr_extractions(created_at);

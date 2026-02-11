@@ -4,6 +4,234 @@ import { Pool, QueryResult } from 'pg';
 import fs from 'fs';
 import path from 'path';
 
+// ============================================
+// Type Definitions for Database Operations
+// ============================================
+
+export interface PatientInsertData {
+  consumer_id: string;
+  first_name: string;
+  last_name: string;
+  middle_name?: string | null;
+  date_of_birth?: string | null;
+  gender_code?: string | null;
+  race_code?: string | null;
+  hispanic_origin_code?: string | null;
+  military_status?: string | null;
+  ssn?: string | null;
+  street_address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip_code?: string | null;
+  county_fips?: string | null;
+  phone?: string | null;
+  email?: string | null;
+}
+
+export interface PatientUpdateData extends PatientInsertData {
+  id: number;
+}
+
+export interface VisitInsertData {
+  patient_id: number;
+  visit_number: string;
+  patient_class?: string | null;
+  referral_source_code?: string | null;
+  admission_date?: string | null;
+  discharge_date?: string | null;
+  discharge_status?: string | null;
+  message_type: string;
+}
+
+export interface BatchInsertData {
+  batch_id: string;
+  status: string;
+  total_records: number;
+  valid_records: number;
+  rejected_records: number;
+  hl7_file_path?: string | null;
+  started_at?: string | null;
+}
+
+export interface BatchUpdateData {
+  id: number;
+  status: string;
+  total_records: number;
+  valid_records: number;
+  rejected_records: number;
+  hl7_file_path?: string | null;
+  completed_at?: string | null;
+}
+
+export interface RejectionQueueInsertData {
+  message_id?: number | null;
+  batch_id?: number | null;
+  patient_id?: number | null;
+  visit_id?: number | null;
+  error_source: string;
+  error_category: string;
+  error_code: string;
+  error_field?: string | null;
+  error_segment?: string | null;
+  error_description: string;
+  current_value?: string | null;
+  valid_values_json?: string | null;
+  suggested_fix?: string | null;
+  fix_type?: string | null;
+  status: string;
+  priority: number;
+}
+
+export interface RejectionFixData {
+  id: number;
+  fixed_value: string;
+  fixed_by: string;
+}
+
+export interface RejectionDismissData {
+  id: number;
+  dismissed_reason: string;
+  dismissed_by: string;
+}
+
+export interface RejectionAssignData {
+  id: number;
+  assigned_to: string;
+}
+
+export interface RejectionNoteData {
+  id: number;
+  notes: string;
+}
+
+export interface HL7MessageInsertData {
+  batch_id: number;
+  patient_id?: number | null;
+  visit_id?: number | null;
+  message_control_id: string;
+  message_type: string;
+  hl7_content: string;
+  status: string;
+  validation_status?: string | null;
+  validation_errors_json?: string | null;
+}
+
+export interface HL7AckInsertData {
+  message_id: number;
+  ack_code: string;
+  ack_type?: string | null;
+  error_code?: string | null;
+  error_segment?: string | null;
+  error_field?: string | null;
+  error_message?: string | null;
+  raw_ack: string;
+  processed?: boolean;
+}
+
+export interface AgencyInsertData {
+  code: string;
+  name: string;
+  full_name?: string | null;
+  state_code?: string | null;
+  agency_type?: string | null;
+  website_url?: string | null;
+  hl7_version?: string | null;
+}
+
+export interface PipelineLogInsertData {
+  batch_id?: string | null;
+  run_id?: string | null;
+  event_type?: string | null;
+  phase?: string | null;
+  level?: string | null;
+  message?: string | null;
+  details?: string | null;
+  error_code?: string | null;
+  error_stack?: string | null;
+  environment_mode?: string | null;
+  records_processed?: number | null;
+  records_valid?: number | null;
+  records_rejected?: number | null;
+  duration_ms?: number | null;
+}
+
+export interface AIAuditLogInsertData {
+  request_type: string;
+  request_input?: string | null;
+  response_summary?: string | null;
+  action_taken?: string | null;
+  model_used?: string | null;
+  tokens_input?: number | null;
+  tokens_output?: number | null;
+  response_time_ms?: number | null;
+  user_session?: string | null;
+  ip_address?: string | null;
+  success: boolean;
+  error_message?: string | null;
+  related_patient_id?: number | null;
+  related_batch_id?: number | null;
+}
+
+export interface ZAAInsertData {
+  patient_id: number;
+  visit_id: number;
+  type_of_residence?: string | null;
+  school_attendance?: string | null;
+  education_level?: string | null;
+  employment_status?: string | null;
+  prior_episodes?: string | null;
+  drug_type_primary?: string | null;
+  method_primary?: string | null;
+  frequency_primary?: string | null;
+  age_first_use_primary?: string | null;
+  drug_type_secondary?: string | null;
+  method_secondary?: string | null;
+  frequency_secondary?: string | null;
+  age_first_use_secondary?: string | null;
+  drug_type_tertiary?: string | null;
+  method_tertiary?: string | null;
+  frequency_tertiary?: string | null;
+  age_first_use_tertiary?: string | null;
+  pregnant_status?: string | null;
+  gender_identity?: string | null;
+  smi_sed_status?: string | null;
+  independent_living_status?: string | null;
+  first_available_appointment?: string | null;
+  system_transaction_type?: string | null;
+}
+
+export interface DiagnosisInsertData {
+  patient_id: number;
+  visit_id: number;
+  set_id: number;
+  diagnosis_code: string;
+  diagnosis_description?: string | null;
+  diagnosis_start_date?: string | null;
+  diagnosis_end_date?: string | null;
+  diagnosis_type?: string | null;
+}
+
+export interface InsuranceInsertData {
+  patient_id: number;
+  set_id: number;
+  plan_id?: string | null;
+  company_id?: string | null;
+  insurance_type?: string | null;
+  medicaid_number?: string | null;
+}
+
+export interface ValidationErrorInsertData {
+  batch_id: number;
+  patient_id?: number | null;
+  visit_id?: number | null;
+  rule_id: string;
+  field?: string | null;
+  segment?: string | null;
+  severity: string;
+  message: string;
+  value?: string | null;
+}
+
 // Connection pool singleton
 let _pool: Pool | null = null;
 let _initialized = false;
@@ -126,7 +354,7 @@ export const patientQueries = {
   async getByConsumerId(consumerId: string) {
     return queryOne('SELECT * FROM patients WHERE consumer_id = $1', [consumerId]);
   },
-  async insert(data: any) {
+  async insert(data: PatientInsertData) {
     const result = await execute(
       `INSERT INTO patients (
         consumer_id, first_name, last_name, middle_name,
@@ -142,7 +370,7 @@ export const patientQueries = {
     );
     return result.rows[0];
   },
-  async update(data: any) {
+  async update(data: PatientUpdateData) {
     return execute(
       `UPDATE patients SET
         consumer_id = $1, first_name = $2, last_name = $3, middle_name = $4,
@@ -180,7 +408,7 @@ export const visitQueries = {
   async getByPatientId(patientId: number) {
     return query('SELECT * FROM patient_visits WHERE patient_id = $1 ORDER BY admission_date DESC', [patientId]);
   },
-  async insert(data: any) {
+  async insert(data: VisitInsertData) {
     const result = await execute(
       `INSERT INTO patient_visits (
         patient_id, visit_number, patient_class, referral_source_code,
@@ -210,7 +438,7 @@ export const batchQueries = {
   async getByBatchId(batchId: string) {
     return queryOne('SELECT * FROM batches WHERE batch_id = $1', [batchId]);
   },
-  async insert(data: any) {
+  async insert(data: BatchInsertData) {
     const result = await execute(
       `INSERT INTO batches (
         batch_id, status, total_records, valid_records, rejected_records,
@@ -221,7 +449,7 @@ export const batchQueries = {
     );
     return result.rows[0];
   },
-  async update(data: any) {
+  async update(data: BatchUpdateData) {
     return execute(
       `UPDATE batches SET
         status = $1, total_records = $2, valid_records = $3,
@@ -306,7 +534,7 @@ export const rejectionQueueQueries = {
       GROUP BY error_category
     `);
   },
-  async insert(data: any) {
+  async insert(data: RejectionQueueInsertData) {
     const result = await execute(
       `INSERT INTO rejection_queue (
         message_id, batch_id, patient_id, visit_id, error_source, error_category,
@@ -323,7 +551,7 @@ export const rejectionQueueQueries = {
   async updateStatus(id: number, status: string) {
     return execute('UPDATE rejection_queue SET status = $1, updated_at = NOW() WHERE id = $2', [status, id]);
   },
-  async markFixed(data: any) {
+  async markFixed(data: RejectionFixData) {
     return execute(
       `UPDATE rejection_queue SET
         status = 'fixed', fixed_value = $1, fixed_by = $2, fixed_at = NOW(), updated_at = NOW()
@@ -331,7 +559,7 @@ export const rejectionQueueQueries = {
       [data.fixed_value, data.fixed_by, data.id]
     );
   },
-  async markDismissed(data: any) {
+  async markDismissed(data: RejectionDismissData) {
     return execute(
       `UPDATE rejection_queue SET
         status = 'dismissed', dismissed_reason = $1, dismissed_by = $2, dismissed_at = NOW(), updated_at = NOW()
@@ -339,13 +567,13 @@ export const rejectionQueueQueries = {
       [data.dismissed_reason, data.dismissed_by, data.id]
     );
   },
-  async assignTo(data: any) {
+  async assignTo(data: RejectionAssignData) {
     return execute(
       `UPDATE rejection_queue SET assigned_to = $1, status = 'in_progress', updated_at = NOW() WHERE id = $2`,
       [data.assigned_to, data.id]
     );
   },
-  async addNote(data: any) {
+  async addNote(data: RejectionNoteData) {
     return execute(
       `UPDATE rejection_queue SET notes = COALESCE(notes || E'\n', '') || $1, updated_at = NOW() WHERE id = $2`,
       [data.notes, data.id]
@@ -403,26 +631,26 @@ export const rejectionQueueQueries = {
 export const statsQueries = {
   async getTotalPatients() {
     const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM patients');
-    return parseInt(result?.count || '0');
+    return parseInt(result?.count || '0', 10);
   },
   async getTotalAdmissions() {
     const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM patient_visits WHERE message_type = $1', ['A01']);
-    return parseInt(result?.count || '0');
+    return parseInt(result?.count || '0', 10);
   },
   async getTotalDischarges() {
     const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM patient_visits WHERE message_type = $1', ['A03']);
-    return parseInt(result?.count || '0');
+    return parseInt(result?.count || '0', 10);
   },
   async getPendingRecords() {
     const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM change_log WHERE processed = FALSE');
-    return parseInt(result?.count || '0');
+    return parseInt(result?.count || '0', 10);
   },
   async getRecentErrors() {
     const result = await queryOne<{count: string}>(`
       SELECT COUNT(*) as count FROM rejection_queue
       WHERE status = 'pending' AND created_at > NOW() - INTERVAL '24 hours'
     `);
-    return parseInt(result?.count || '0');
+    return parseInt(result?.count || '0', 10);
   },
   async getRecentBatches() {
     return query('SELECT * FROM batches ORDER BY created_at DESC LIMIT 10');
@@ -446,7 +674,7 @@ export const hl7MessageQueries = {
   async getByControlId(controlId: string) {
     return queryOne('SELECT * FROM hl7_messages WHERE message_control_id = $1', [controlId]);
   },
-  async insert(data: any) {
+  async insert(data: HL7MessageInsertData) {
     const result = await execute(
       `INSERT INTO hl7_messages (
         batch_id, patient_id, visit_id, message_control_id, message_type,
@@ -477,7 +705,7 @@ export const hl7AckQueries = {
   async getUnprocessed() {
     return query('SELECT * FROM hl7_ack_responses WHERE processed = FALSE ORDER BY received_at');
   },
-  async insert(data: any) {
+  async insert(data: HL7AckInsertData) {
     const result = await execute(
       `INSERT INTO hl7_ack_responses (
         message_id, ack_code, ack_type, error_code, error_segment, error_field, error_message, raw_ack, processed
@@ -506,7 +734,7 @@ export const agencyQueries = {
   async getByCode(code: string) {
     return queryOne('SELECT * FROM state_agencies WHERE code = $1', [code]);
   },
-  async insert(data: any) {
+  async insert(data: AgencyInsertData) {
     const result = await execute(
       `INSERT INTO state_agencies (code, name, full_name, state_code, agency_type, website_url, hl7_version)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -608,7 +836,7 @@ export const pipelineLogQueries = {
       WHERE created_at > NOW() - INTERVAL '30 days'
     `);
   },
-  async insert(data: any) {
+  async insert(data: PipelineLogInsertData) {
     return execute(
       `INSERT INTO pipeline_logs (
         batch_id, run_id, event_type, phase, level, message, details,
@@ -647,7 +875,7 @@ export const aiAuditLogQueries = {
   async getByType(requestType: string) {
     return query('SELECT * FROM ai_audit_log WHERE request_type = $1 ORDER BY created_at DESC LIMIT 50', [requestType]);
   },
-  async insert(data: any) {
+  async insert(data: AIAuditLogInsertData) {
     return execute(
       `INSERT INTO ai_audit_log (
         request_type, request_input, response_summary, action_taken,
@@ -714,7 +942,7 @@ export const zaaQueries = {
   async getByVisitId(visitId: number) {
     return queryOne('SELECT * FROM zaa_segments WHERE visit_id = $1', [visitId]);
   },
-  async insert(data: any) {
+  async insert(data: ZAAInsertData) {
     const result = await execute(
       `INSERT INTO zaa_segments (
         patient_id, visit_id, type_of_residence, school_attendance,
@@ -746,7 +974,7 @@ export const diagnosisQueries = {
   async getByVisitId(visitId: number) {
     return query('SELECT * FROM diagnoses WHERE visit_id = $1 ORDER BY set_id', [visitId]);
   },
-  async insert(data: any) {
+  async insert(data: DiagnosisInsertData) {
     const result = await execute(
       `INSERT INTO diagnoses (
         patient_id, visit_id, set_id, diagnosis_code, diagnosis_description,
@@ -771,7 +999,7 @@ export const insuranceQueries = {
   async getByPatientId(patientId: number) {
     return query('SELECT * FROM insurances WHERE patient_id = $1 ORDER BY set_id', [patientId]);
   },
-  async insert(data: any) {
+  async insert(data: InsuranceInsertData) {
     const result = await execute(
       `INSERT INTO insurances (
         patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number
@@ -846,7 +1074,7 @@ export const validationErrorQueries = {
   async getByBatchId(batchId: number) {
     return query('SELECT * FROM validation_errors WHERE batch_id = $1 ORDER BY created_at DESC', [batchId]);
   },
-  async insert(data: any) {
+  async insert(data: ValidationErrorInsertData) {
     const result = await execute(
       `INSERT INTO validation_errors (
         batch_id, patient_id, visit_id, rule_id, field, segment, severity, message, value
@@ -942,6 +1170,51 @@ export const monitorQueries = {
     SELECT MIN(created_at) as oldest
     FROM rejection_queue WHERE status = 'pending' AND error_source = 'state_nak'
   `),
+};
+
+// =============================================================================
+// EHR Integration Queries — /api/v1/* endpoints (SP1 wrapper → Pryzma)
+// =============================================================================
+
+export const ehrExtractionQueries = {
+  async insert(data: {
+    extraction_id: string;
+    api_key_id: number;
+    agency_code: string;
+    extraction_run_id?: string;
+    total_records: number;
+    accepted_records: number;
+    rejected_records: number;
+  }) {
+    return execute(
+      `INSERT INTO ehr_extractions
+       (extraction_id, api_key_id, agency_code, extraction_run_id, total_records, accepted_records, rejected_records)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        data.extraction_id,
+        data.api_key_id,
+        data.agency_code,
+        data.extraction_run_id || null,
+        data.total_records,
+        data.accepted_records,
+        data.rejected_records,
+      ]
+    );
+  },
+
+  async getByExtractionId(extractionId: string) {
+    return queryOne(
+      'SELECT * FROM ehr_extractions WHERE extraction_id = $1',
+      [extractionId]
+    );
+  },
+
+  async getRecent(agencyCode: string, limit: number = 20) {
+    return query(
+      'SELECT * FROM ehr_extractions WHERE agency_code = $1 ORDER BY created_at DESC LIMIT $2',
+      [agencyCode, limit]
+    );
+  },
 };
 
 // Default export for backward compatibility
