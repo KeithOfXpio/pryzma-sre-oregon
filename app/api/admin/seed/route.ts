@@ -893,10 +893,29 @@ export async function POST() {
       }
     }
 
+    // ========== SEED EHR API KEYS ==========
+    let ehrApiKeys = 0;
+    try {
+      const existingKey = await query(
+        "SELECT id FROM ehr_api_keys WHERE agency_code = '23A'",
+        []
+      );
+      if (existingKey.length === 0) {
+        await execute(
+          `INSERT INTO ehr_api_keys (api_key, agency_code, csb_name, ehr_system, enabled)
+           VALUES ($1, $2, $3, $4, TRUE)`,
+          ['fairfax-23a-demo-key-2026', '23A', 'Fairfax-Falls Church CSB', 'NextGen']
+        );
+        ehrApiKeys++;
+      }
+    } catch (err) {
+      results.errors.push(`EHR API Key: ${err}`);
+    }
+
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections`,
-      results: { ...results, nakRejections },
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
+      results: { ...results, nakRejections, ehrApiKeys },
     });
 
   } catch (error) {

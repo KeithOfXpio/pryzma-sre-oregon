@@ -82,6 +82,49 @@ export async function POST() {
       results.push(`source_modified_at: ${e}`);
     }
 
+    // EHR API Keys table (for v1 integration endpoints)
+    try {
+      await execute(`
+        CREATE TABLE IF NOT EXISTS ehr_api_keys (
+          id SERIAL PRIMARY KEY,
+          api_key TEXT UNIQUE NOT NULL,
+          agency_code TEXT NOT NULL,
+          csb_name TEXT NOT NULL,
+          ehr_system TEXT,
+          enabled BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT NOW(),
+          last_used_at TIMESTAMP
+        )
+      `);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_ehr_api_keys_key ON ehr_api_keys(api_key)`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_ehr_api_keys_agency ON ehr_api_keys(agency_code)`);
+      results.push('Ensured ehr_api_keys table exists');
+    } catch (e) {
+      results.push(`ehr_api_keys: ${e}`);
+    }
+
+    // EHR Extractions log table
+    try {
+      await execute(`
+        CREATE TABLE IF NOT EXISTS ehr_extractions (
+          id SERIAL PRIMARY KEY,
+          extraction_id TEXT UNIQUE NOT NULL,
+          api_key_id INTEGER REFERENCES ehr_api_keys(id),
+          agency_code TEXT NOT NULL,
+          extraction_run_id TEXT,
+          total_records INTEGER DEFAULT 0,
+          accepted_records INTEGER DEFAULT 0,
+          rejected_records INTEGER DEFAULT 0,
+          created_at TIMESTAMP DEFAULT NOW()
+        )
+      `);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_ehr_extractions_agency ON ehr_extractions(agency_code)`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_ehr_extractions_created ON ehr_extractions(created_at)`);
+      results.push('Ensured ehr_extractions table exists');
+    } catch (e) {
+      results.push(`ehr_extractions: ${e}`);
+    }
+
     // Verify the columns exist now
     const visitCols = await query(`
       SELECT column_name FROM information_schema.columns
