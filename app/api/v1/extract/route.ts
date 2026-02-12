@@ -18,10 +18,7 @@
 import { NextResponse } from 'next/server';
 import {
   execute,
-<<<<<<< HEAD
-=======
   query,
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
   queryOne,
   patientQueries,
   visitQueries,
@@ -29,16 +26,10 @@ import {
   diagnosisQueries,
   insuranceQueries,
   ehrExtractionQueries,
-<<<<<<< HEAD
-} from '@/lib/db';
-import { validateApiKey } from '@/lib/ehr-auth';
-import { validateRecord, type RecordToValidate, type ValidationError } from '@/lib/validation-engine';
-=======
   agencyQueries,
 } from '@/lib/db';
 import { validateApiKey } from '@/lib/ehr-auth';
 import { validateRecordForAgency, type RecordToValidate, type ValidationError } from '@/lib/validation-engine-db';
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
 
 // ── Request types ──
 
@@ -280,13 +271,10 @@ export async function POST(request: Request) {
       );
     }
 
-<<<<<<< HEAD
-=======
     // 2b. Resolve agency ID for DB-driven validation
     const agency = await agencyQueries.getByCode(body.agency_code);
     const agencyId = agency?.id ?? 1;
 
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
     // 3. Generate extraction ID
     const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
     const extractionId = `EXT-${body.agency_code}-${timestamp}`;
@@ -314,15 +302,9 @@ export async function POST(request: Request) {
         continue;
       }
 
-<<<<<<< HEAD
-      // Run preflight validation
-      const validationRecord = mapToValidationRecord(rec, body.agency_code);
-      const validationResult = validateRecord(validationRecord);
-=======
       // Run preflight validation against DB-driven rules
       const validationRecord = mapToValidationRecord(rec, body.agency_code);
       const validationResult = await validateRecordForAgency(validationRecord, agencyId);
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
       const fatalErrors = validationResult.errors.filter((e: ValidationError) => e.severity === 'FATAL');
 
       const preflightErrors = validationResult.errors.map((e: ValidationError) => ({

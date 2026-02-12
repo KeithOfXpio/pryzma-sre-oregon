@@ -274,13 +274,8 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('ehr')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-blue-600" />
-<<<<<<< HEAD
-              <div className="font-semibold text-gray-900">NextGen EHR</div>
-              <div className="text-xs text-gray-700">Patient Records</div>
-=======
               <div className="font-semibold text-gray-900">{ehrSystem} EHR</div>
               <div className="text-xs text-gray-500">Patient Records</div>
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </div>
             <div
               className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'manual' ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -320,11 +315,7 @@ export default function ArchitecturePage() {
               >
                 <Shield className="w-8 h-8 mx-auto mb-2 text-yellow-600" />
                 <div className="font-semibold text-gray-900">Validation Engine</div>
-<<<<<<< HEAD
-                <div className="text-xs text-gray-700">70+ DBHDS Rules</div>
-=======
                 <div className="text-xs text-gray-500">{agencyName} Rules</div>
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
               </div>
               <div
                 className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'transform' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -391,13 +382,8 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('mirth')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-orange-600" />
-<<<<<<< HEAD
-              <div className="font-semibold text-gray-900">NextGen Mirth</div>
-              <div className="text-xs text-gray-700">HL7 Router / TCP Sender</div>
-=======
               <div className="font-semibold text-gray-900">{ehrSystem} Mirth</div>
               <div className="text-xs text-gray-500">HL7 Router / TCP Sender</div>
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </div>
           </div>
 
@@ -419,15 +405,9 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('dbhds')}
             >
               <Globe className="w-8 h-8 mx-auto mb-2 text-red-600" />
-<<<<<<< HEAD
-              <div className="font-semibold text-gray-900">VA DBHDS</div>
-              <div className="text-xs text-gray-700">State Reporting System</div>
-              <div className="text-xs text-gray-600 mt-1">ACK/NAK Responses</div>
-=======
               <div className="font-semibold text-gray-900">{agencyName}</div>
               <div className="text-xs text-gray-500">State Reporting System</div>
               <div className="text-xs text-gray-400 mt-1">ACK/NAK Responses</div>
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </div>
           </div>
         </div>

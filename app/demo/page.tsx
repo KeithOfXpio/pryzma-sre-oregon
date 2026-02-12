@@ -595,13 +595,8 @@ export default function DemoPage() {
                       <FileText className="w-8 h-8 text-white" />
                     </div>
                     <div>
-<<<<<<< HEAD
-                      <h4 className="text-white font-bold text-lg">DBHDS_FixFile_PF-{new Date().toISOString().split('T')[0].replace(/-/g, '')}.csv</h4>
-                      <p className="text-slate-400 text-sm">CSV file with all errors + valid values for each field</p>
-=======
                       <h4 className="text-white font-bold text-lg">{agencyName}_FixFile_PF-20250203.xlsx</h4>
                       <p className="text-slate-400 text-sm">Excel file with all errors + valid values for each field</p>
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
                       <p className="text-green-400 text-xs mt-1">3 errors | 1 patient | Generated just now</p>
                     </div>
                   </div>

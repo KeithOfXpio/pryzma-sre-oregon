@@ -11,9 +11,6 @@ export default function NavBar() {
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
 
-<<<<<<< HEAD
-  const { setViewMode, currentAgency, isAdmin } = useRole();
-=======
   const { viewMode, setViewMode, currentAgency, isAdmin, availableCustomers, currentCustomer, setCurrentCustomer } = useRole();
 
   const closeAllMenus = () => {
@@ -22,7 +19,6 @@ export default function NavBar() {
     setRoleMenuOpen(false);
     setCustomerMenuOpen(false);
   };
->>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
 
   return (
     <nav className="bg-gradient-to-r from-blue-900 to-blue-700 text-white shadow-lg">
