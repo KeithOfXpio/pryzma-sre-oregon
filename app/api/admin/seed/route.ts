@@ -629,7 +629,13 @@ export async function POST() {
         await execute(
           `INSERT INTO ehr_api_keys (api_key, agency_code, csb_name, ehr_system)
            VALUES ($1, $2, $3, $4)`,
-          ['fairfax-23a-demo-key-2026', '23A', 'Fairfax-Falls Church CSB', 'NextGen']
+          ['pryzma-fairfax-demo-key-2025', '23A', 'Fairfax-Falls Church CSB', 'NextGen']
+        );
+      } else {
+        // Update existing key to match test script
+        await execute(
+          `UPDATE ehr_api_keys SET api_key = $1, csb_name = $2, ehr_system = $3, enabled = TRUE WHERE agency_code = $4`,
+          ['pryzma-fairfax-demo-key-2025', 'Fairfax-Falls Church CSB', 'NextGen', '23A']
         );
       }
     } catch (err) {
@@ -921,18 +927,424 @@ export async function POST() {
         await execute(
           `INSERT INTO ehr_api_keys (api_key, agency_code, csb_name, ehr_system, enabled)
            VALUES ($1, $2, $3, $4, TRUE)`,
-          ['fairfax-23a-demo-key-2026', '23A', 'Fairfax-Falls Church CSB', 'NextGen']
+          ['pryzma-fairfax-demo-key-2025', '23A', 'Fairfax-Falls Church CSB', 'NextGen']
         );
         ehrApiKeys++;
+      } else {
+        // Update existing key to match test script
+        await execute(
+          `UPDATE ehr_api_keys SET api_key = $1, enabled = TRUE WHERE agency_code = $2`,
+          ['pryzma-fairfax-demo-key-2025', '23A']
+        );
       }
     } catch (err) {
       results.errors.push(`EHR API Key: ${err}`);
     }
 
+    // ========== SEED CUSTOMERS ==========
+    let customersSeeded = 0;
+    try {
+      const dbhdsAgency = await query("SELECT id FROM state_agencies WHERE code = 'DBHDS'", []);
+      const akaimsAgency = await query("SELECT id FROM state_agencies WHERE code = 'AKAIMS'", []);
+
+      const customerData = [
+        {
+          code: 'fairfax_csb',
+          name: 'Fairfax-Falls Church CSB',
+          short_name: 'Fairfax',
+          agency_id: dbhdsAgency[0]?.id,
+          state_code: 'VA',
+          ehr_system: 'NextGen',
+          submission_format: 'hl7_v28',
+          agency_reporting_code: '23A',
+          timezone: 'America/New_York',
+          agency_name: 'DBHDS',
+        },
+        {
+          code: 'assets_ak',
+          name: 'Assets Inc.',
+          short_name: 'Assets',
+          agency_id: akaimsAgency[0]?.id,
+          state_code: 'AK',
+          ehr_system: 'CareLogic',
+          submission_format: 'akaims_csv',
+          agency_reporting_code: null,
+          timezone: 'America/Anchorage',
+          agency_name: 'AKAIMS',
+        },
+      ];
+
+      for (const cust of customerData) {
+        if (!cust.agency_id) {
+          results.errors.push(`Customer ${cust.code}: agency not found`);
+          continue;
+        }
+        try {
+          const existing = await query('SELECT id FROM customers WHERE code = $1', [cust.code]);
+          if (existing.length === 0) {
+            await execute(
+              `INSERT INTO customers (code, name, short_name, agency_id, state_code, ehr_system, submission_format, agency_reporting_code, timezone, active)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)`,
+              [cust.code, cust.name, cust.short_name, cust.agency_id, cust.state_code, cust.ehr_system, cust.submission_format, cust.agency_reporting_code, cust.timezone]
+            );
+          } else {
+            await execute(
+              `UPDATE customers SET name=$1, short_name=$2, agency_id=$3, state_code=$4, ehr_system=$5, submission_format=$6, agency_reporting_code=$7, timezone=$8, active=TRUE, updated_at=NOW() WHERE code=$9`,
+              [cust.name, cust.short_name, cust.agency_id, cust.state_code, cust.ehr_system, cust.submission_format, cust.agency_reporting_code, cust.timezone, cust.code]
+            );
+          }
+          customersSeeded++;
+        } catch (err) {
+          results.errors.push(`Customer ${cust.code}: ${err}`);
+        }
+      }
+    } catch (err) {
+      results.errors.push(`Customers setup: ${err}`);
+    }
+
+    // ========== SEED DBHDS CODE TABLES ==========
+    let codeTablesSeeded = 0;
+    let codeValuesSeeded = 0;
+    try {
+      const dbhdsResult = await query("SELECT id FROM state_agencies WHERE code = 'DBHDS'", []);
+      const dbhdsAgencyId = dbhdsResult[0]?.id;
+
+      if (dbhdsAgencyId) {
+        // All DBHDS code tables with their values
+        const codeTables: Array<{ name: string; segment: string; field: string; description: string; values: Array<{ code: string; description: string }> }> = [
+          { name: 'gender', segment: 'PID', field: '8', description: 'Administrative Sex', values: [
+            { code: '01A', description: 'Male' }, { code: '02A', description: 'Female' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'race', segment: 'PID', field: '10', description: 'Race', values: [
+            { code: '01A', description: 'Alaska Native' }, { code: '02A', description: 'American Indian' }, { code: '03A', description: 'Asian' }, { code: '04A', description: 'Black/African American' },
+            { code: '05A', description: 'Native Hawaiian/Pacific Islander' }, { code: '06A', description: 'White' }, { code: '07A', description: 'Two or more races' },
+            { code: '10A', description: 'Asian Indian' }, { code: '11A', description: 'Chinese' }, { code: '12A', description: 'Filipino' }, { code: '13A', description: 'Japanese' },
+            { code: '14A', description: 'Korean' }, { code: '15A', description: 'Vietnamese' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'hispanic_origin', segment: 'PID', field: '22', description: 'Hispanic Origin', values: [
+            { code: '01A', description: 'Mexican' }, { code: '02A', description: 'Puerto Rican' }, { code: '03A', description: 'Cuban' },
+            { code: '04A', description: 'Other Hispanic' }, { code: '05A', description: 'Not of Hispanic Origin' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'military_status', segment: 'PID', field: '27', description: 'Military Status', values: [
+            { code: '00A', description: 'Never served' }, { code: '01A', description: 'Active duty' }, { code: '02A', description: 'Reserves' },
+            { code: '03A', description: 'Discharged/Separated - General' }, { code: '04A', description: 'Discharged/Separated - Honorable' },
+            { code: '05A', description: 'Discharged/Separated - Other than Honorable' }, { code: '06A', description: 'Retired' },
+            { code: '07A', description: 'National Guard' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'patient_class', segment: 'PV1', field: '2', description: 'Patient Class', values: [
+            { code: 'E', description: 'Emergency' }, { code: 'O', description: 'Outpatient' }, { code: 'I', description: 'Inpatient' },
+            { code: 'P', description: 'Pre-Admit' }, { code: 'N', description: 'Not applicable' },
+          ]},
+          { name: 'referral_source', segment: 'PV1', field: '16', description: 'Referral Source', values: [
+            { code: '01A', description: 'Individual/Self' }, { code: '02A', description: 'Alcohol/Drug abuse provider' }, { code: '03A', description: 'Other health care provider' },
+            { code: '04A', description: 'School (educational)' }, { code: '05A', description: 'Employer/EAP' }, { code: '06A', description: 'Other community referral' },
+            { code: '07A', description: 'Court/Criminal justice' }, { code: '08A', description: 'TANF/SRS' }, { code: '09A', description: 'IEC Transfer' },
+            { code: '10A', description: 'Transfer from another CSB' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'discharge_status', segment: 'PV1', field: '36', description: 'Discharge Status', values: [
+            { code: '01A', description: 'Treatment completed' }, { code: '02A', description: 'Dropped out' }, { code: '03A', description: 'Terminated by provider' },
+            { code: '04A', description: 'Transferred' }, { code: '05A', description: 'Incarcerated' }, { code: '06A', description: 'Death' },
+            { code: '07A', description: 'Discharged for non-compliance' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+            { code: '96A', description: 'Not applicable' },
+          ]},
+          { name: 'type_of_residence', segment: 'ZAA', field: '1', description: 'Type of Residence', values: [
+            { code: '01A', description: 'Private residence - independent' }, { code: '02A', description: 'Private residence - dependent' },
+            { code: '03A', description: 'Residential care' }, { code: '04A', description: 'Crisis residence' },
+            { code: '05A', description: 'Institutional (hospital)' }, { code: '06A', description: 'Jail/correctional' },
+            { code: '07A', description: 'Homeless' }, { code: '08A', description: 'Residential treatment' },
+            { code: '09A', description: 'Foster care' }, { code: '10A', description: 'Supervised housing' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'school_attendance', segment: 'ZAA', field: '2', description: 'School Attendance', values: [
+            { code: '01A', description: 'Full time' }, { code: '02A', description: 'Part time' }, { code: '03A', description: 'Not enrolled' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
+          ]},
+          { name: 'education', segment: 'ZAA', field: '3', description: 'Education Level', values: [
+            { code: '00D', description: 'No formal education' }, { code: '01D', description: 'Grade 1' }, { code: '02D', description: 'Grade 2' },
+            { code: '03D', description: 'Grade 3' }, { code: '04D', description: 'Grade 4' }, { code: '05D', description: 'Grade 5' },
+            { code: '06D', description: 'Grade 6' }, { code: '07D', description: 'Grade 7' }, { code: '08D', description: 'Grade 8' },
+            { code: '09D', description: 'Grade 9' }, { code: '10D', description: 'Grade 10' }, { code: '11D', description: 'Grade 11' },
+            { code: '12D', description: 'Grade 12/High school diploma/GED' },
+            { code: '13D', description: 'Some college' }, { code: '14D', description: 'Associates degree' },
+            { code: '15D', description: 'Bachelors degree' }, { code: '16D', description: 'Graduate/Professional degree' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'employment', segment: 'ZAA', field: '4', description: 'Employment Status', values: [
+            { code: '01A', description: 'Full time (35+ hrs/week)' }, { code: '02A', description: 'Part time (< 35 hrs/week)' },
+            { code: '03A', description: 'Unemployed - looking' }, { code: '04A', description: 'Unemployed - not looking' },
+            { code: '05A', description: 'Not in labor force - retired' }, { code: '06A', description: 'Not in labor force - disabled' },
+            { code: '07A', description: 'Not in labor force - student' }, { code: '08A', description: 'Not in labor force - homemaker' },
+            { code: '09A', description: 'Not in labor force - inmate' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'prior_episodes', segment: 'ZAA', field: '5', description: 'Prior Episodes', values: [
+            { code: '00A', description: 'No prior episodes' }, { code: '01A', description: '1 prior episode' },
+            { code: '02A', description: '2 prior episodes' }, { code: '03A', description: '3 prior episodes' },
+            { code: '04A', description: '4+ prior episodes' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'drug_type', segment: 'ZAA', field: '6/10/14', description: 'Drug Type', values: [
+            { code: '01A', description: 'None' }, { code: '02A', description: 'Alcohol' }, { code: '03A', description: 'Cocaine/Crack' },
+            { code: '04A', description: 'Marijuana/Hashish' }, { code: '05A', description: 'Heroin' },
+            { code: '06A', description: 'Non-prescription methadone' }, { code: '07A', description: 'Other opiates/synthetics' },
+            { code: '08A', description: 'PCP' }, { code: '09A', description: 'Hallucinogens' },
+            { code: '10A', description: 'Methamphetamine/Speed' }, { code: '11A', description: 'Other amphetamines' },
+            { code: '12A', description: 'Other stimulants' }, { code: '13A', description: 'Benzodiazepines' },
+            { code: '14A', description: 'Other tranquilizers' }, { code: '15A', description: 'Barbiturates' },
+            { code: '16A', description: 'Other sedatives/hypnotics' }, { code: '17A', description: 'Inhalants' },
+            { code: '18A', description: 'Over-the-counter medications' }, { code: '19A', description: 'Other' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
+            { code: '99A', description: 'None reported' },
+          ]},
+          { name: 'method_of_use', segment: 'ZAA', field: '7/11/15', description: 'Method of Use', values: [
+            { code: '01A', description: 'Oral' }, { code: '02A', description: 'Smoking' }, { code: '03A', description: 'Inhalation' },
+            { code: '04A', description: 'Injection (IV)' }, { code: '05A', description: 'Injection (IM)' },
+            { code: '06A', description: 'Other' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'frequency_of_use', segment: 'ZAA', field: '8/12/16', description: 'Frequency of Use', values: [
+            { code: '01A', description: 'No use in past month' }, { code: '02A', description: '1-3 times in past month' },
+            { code: '03A', description: '1-2 times per week' }, { code: '04A', description: '3-6 times per week' },
+            { code: '05A', description: 'Daily' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'age_first_use', segment: 'ZAA', field: '9/13/17', description: 'Age at First Use', values: [
+            { code: '01A', description: 'Under 11' }, { code: '02A', description: '11-14' }, { code: '03A', description: '15-17' },
+            { code: '04A', description: '18-20' }, { code: '05A', description: '21-24' }, { code: '06A', description: '25-29' },
+            { code: '07A', description: '30-34' }, { code: '08A', description: '35-39' }, { code: '09A', description: '40-44' },
+            { code: '10A', description: '45-49' }, { code: '11A', description: '50-54' }, { code: '12A', description: '55-64' },
+            { code: '13A', description: '65+' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
+          ]},
+          { name: 'gender_identity', segment: 'ZAA', field: '19', description: 'Gender Identity', values: [
+            { code: '01A', description: 'Male' }, { code: '02A', description: 'Female' },
+            { code: '03A', description: 'Transgender male/Trans man/FTM' }, { code: '04A', description: 'Transgender female/Trans woman/MTF' },
+            { code: '05A', description: 'Genderqueer/Gender nonconforming' }, { code: '06A', description: 'Additional gender category' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Declined to answer' },
+          ]},
+          { name: 'smi_sed', segment: 'ZAA', field: '20', description: 'SMI/SED Status', values: [
+            { code: '01A', description: 'SMI (Serious Mental Illness)' }, { code: '02A', description: 'SED (Serious Emotional Disturbance)' },
+            { code: '03A', description: 'Both SMI and SED' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'insurance_type', segment: 'IN1', field: '15', description: 'Insurance Type', values: [
+            { code: '01A', description: 'Private insurance' }, { code: '02A', description: 'Medicaid' }, { code: '03A', description: 'Medicare' },
+            { code: '04A', description: 'TRICARE/CHAMPVA' }, { code: '05A', description: 'No insurance' },
+            { code: '06A', description: 'Worker\'s compensation' }, { code: '07A', description: 'Self-pay' },
+            { code: '08A', description: 'Other government' }, { code: '09A', description: 'FAMIS/FAMIS Plus' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'diagnosis_type', segment: 'DG1', field: '6', description: 'Diagnosis Type', values: [
+            { code: 'A', description: 'Admitting diagnosis' }, { code: 'F', description: 'Final diagnosis' },
+            { code: 'W', description: 'Working diagnosis' }, { code: 'D', description: 'Discharge diagnosis' },
+          ]},
+          { name: 'message_type', segment: 'MSH', field: '9', description: 'Message Type', values: [
+            { code: 'A01', description: 'Admit/Visit Notification' }, { code: 'A03', description: 'Discharge/End Visit' },
+            { code: 'A05', description: 'Pre-Admit' }, { code: 'A08', description: 'Update Patient Information' },
+          ]},
+          { name: 'transaction_type', segment: 'ZAA', field: '23', description: 'Transaction Type', values: [
+            { code: 'A', description: 'Add (new record)' }, { code: 'C', description: 'Change (update existing)' }, { code: 'D', description: 'Delete (void record)' },
+          ]},
+          { name: 'social_connectedness', segment: 'ZAA', field: '25', description: 'Social Connectedness', values: [
+            { code: '01A', description: 'Highly connected' }, { code: '02A', description: 'Moderately connected' },
+            { code: '03A', description: 'Somewhat connected' }, { code: '04A', description: 'Isolated' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'yes_no', segment: 'ZAA', field: 'various', description: 'Yes/No Codes', values: [
+            { code: '01A', description: 'Yes' }, { code: '02A', description: 'No' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+        ];
+
+        for (const table of codeTables) {
+          try {
+            // Upsert code table
+            let tableId: number;
+            const existingTable = await query(
+              'SELECT id FROM agency_code_tables WHERE agency_id = $1 AND table_name = $2',
+              [dbhdsAgencyId, table.name]
+            );
+
+            if (existingTable.length > 0) {
+              tableId = existingTable[0].id;
+            } else {
+              const insertResult = await execute(
+                `INSERT INTO agency_code_tables (agency_id, table_name, hl7_segment, hl7_field, description, version, status)
+                 VALUES ($1, $2, $3, $4, $5, '1.8', 'active') RETURNING id`,
+                [dbhdsAgencyId, table.name, table.segment, table.field, table.description]
+              );
+              tableId = insertResult.rows[0].id;
+              codeTablesSeeded++;
+            }
+
+            // Upsert values
+            for (let i = 0; i < table.values.length; i++) {
+              const val = table.values[i];
+              try {
+                const existingVal = await query(
+                  'SELECT id FROM agency_code_values WHERE code_table_id = $1 AND code = $2',
+                  [tableId, val.code]
+                );
+                if (existingVal.length === 0) {
+                  await execute(
+                    `INSERT INTO agency_code_values (code_table_id, code, description, display_text, sort_order, active)
+                     VALUES ($1, $2, $3, $4, $5, TRUE)`,
+                    [tableId, val.code, val.description, val.description, i + 1]
+                  );
+                  codeValuesSeeded++;
+                }
+              } catch (valErr) {
+                results.errors.push(`Code value ${table.name}/${val.code}: ${valErr}`);
+              }
+            }
+          } catch (tableErr) {
+            results.errors.push(`Code table ${table.name}: ${tableErr}`);
+          }
+        }
+      } else {
+        results.errors.push('DBHDS agency not found for code table seeding');
+      }
+    } catch (err) {
+      results.errors.push(`Code tables setup: ${err}`);
+    }
+
+    // ========== SEED VALIDATION RULES ==========
+    let validationRulesSeeded = 0;
+    try {
+      const dbhdsResult2 = await query("SELECT id FROM state_agencies WHERE code = 'DBHDS'", []);
+      const dbhdsAgencyId2 = dbhdsResult2[0]?.id;
+
+      if (dbhdsAgencyId2) {
+        const validationRules: Array<{
+          rule_code: string; rule_type: string; severity: string; field_name: string;
+          segment: string; field_number: string; applies_to: string[];
+          description: string; error_template: string;
+          code_table_name?: string; validation_regex?: string;
+          min_length?: number; max_length?: number; custom_validator_key?: string;
+          condition_json?: string;
+        }> = [
+          // Required field rules
+          { rule_code: 'REQ-PID-02', rule_type: 'required_field', severity: 'FATAL', field_name: 'consumer_id', segment: 'PID', field_number: '2',
+            applies_to: ['A01','A03','A05','A08'], description: 'Consumer ID is required', error_template: 'Consumer ID (PID-2) is required for all messages' },
+          { rule_code: 'REQ-PID-05-2', rule_type: 'required_field', severity: 'FATAL', field_name: 'first_name', segment: 'PID', field_number: '5.2',
+            applies_to: ['A01','A03','A05','A08'], description: 'First name is required', error_template: 'First name (PID-5.2) is required' },
+          { rule_code: 'REQ-PID-05-1', rule_type: 'required_field', severity: 'FATAL', field_name: 'last_name', segment: 'PID', field_number: '5.1',
+            applies_to: ['A01','A03','A05','A08'], description: 'Last name is required', error_template: 'Last name (PID-5.1) is required' },
+          { rule_code: 'REQ-PID-07', rule_type: 'required_field', severity: 'FATAL', field_name: 'date_of_birth', segment: 'PID', field_number: '7',
+            applies_to: ['A01','A03'], description: 'Date of birth required for A01/A03', error_template: 'Date of birth (PID-7) required for admission/discharge' },
+          { rule_code: 'REQ-PID-08', rule_type: 'required_field', severity: 'FATAL', field_name: 'gender_code', segment: 'PID', field_number: '8',
+            applies_to: ['A01','A03'], description: 'Gender code required for A01/A03', error_template: 'Gender (PID-8) required for admission/discharge' },
+          { rule_code: 'REQ-PV1-44', rule_type: 'required_field', severity: 'FATAL', field_name: 'admission_date', segment: 'PV1', field_number: '44',
+            applies_to: ['A01','A03','A05','A08'], description: 'Admission date is required', error_template: 'Admission date (PV1-44) is required' },
+          { rule_code: 'REQ-PV1-45', rule_type: 'required_field', severity: 'FATAL', field_name: 'discharge_date', segment: 'PV1', field_number: '45',
+            applies_to: ['A03'], description: 'Discharge date required for A03', error_template: 'Discharge date (PV1-45) required for discharge messages' },
+          { rule_code: 'REQ-PV1-36', rule_type: 'required_field', severity: 'FATAL', field_name: 'discharge_status', segment: 'PV1', field_number: '36',
+            applies_to: ['A03'], description: 'Discharge status required for A03', error_template: 'Discharge status (PV1-36) required for discharge messages' },
+
+          // Code table rules (major ones)
+          { rule_code: 'CT-PID-08', rule_type: 'code_table', severity: 'FATAL', field_name: 'gender_code', segment: 'PID', field_number: '8',
+            applies_to: ['A01','A03','A05','A08'], description: 'Gender must be valid code', error_template: 'Gender (PID-8) value "{value}" is not a valid DBHDS code', code_table_name: 'gender' },
+          { rule_code: 'CT-PID-10', rule_type: 'code_table', severity: 'WARNING', field_name: 'race_code', segment: 'PID', field_number: '10',
+            applies_to: ['A01','A03'], description: 'Race must be valid code', error_template: 'Race (PID-10) value "{value}" is not a valid DBHDS code', code_table_name: 'race' },
+          { rule_code: 'CT-PID-22', rule_type: 'code_table', severity: 'WARNING', field_name: 'hispanic_origin_code', segment: 'PID', field_number: '22',
+            applies_to: ['A01','A03'], description: 'Hispanic origin must be valid code', error_template: 'Hispanic origin (PID-22) value "{value}" is not valid', code_table_name: 'hispanic_origin' },
+          { rule_code: 'CT-PID-27', rule_type: 'code_table', severity: 'WARNING', field_name: 'military_status', segment: 'PID', field_number: '27',
+            applies_to: ['A01','A03'], description: 'Military status must be valid code', error_template: 'Military status (PID-27) value "{value}" is not valid', code_table_name: 'military_status' },
+          { rule_code: 'CT-PV1-02', rule_type: 'code_table', severity: 'FATAL', field_name: 'patient_class', segment: 'PV1', field_number: '2',
+            applies_to: ['A01','A03','A05','A08'], description: 'Patient class must be valid', error_template: 'Patient class (PV1-2) value "{value}" is not valid', code_table_name: 'patient_class' },
+          { rule_code: 'CT-PV1-16', rule_type: 'code_table', severity: 'WARNING', field_name: 'referral_source_code', segment: 'PV1', field_number: '16',
+            applies_to: ['A01'], description: 'Referral source must be valid code', error_template: 'Referral source (PV1-16) value "{value}" is not valid', code_table_name: 'referral_source' },
+          { rule_code: 'CT-PV1-36', rule_type: 'code_table', severity: 'FATAL', field_name: 'discharge_status', segment: 'PV1', field_number: '36',
+            applies_to: ['A03'], description: 'Discharge status must be valid code', error_template: 'Discharge status (PV1-36) value "{value}" is not valid', code_table_name: 'discharge_status' },
+          { rule_code: 'CT-ZAA-01', rule_type: 'code_table', severity: 'WARNING', field_name: 'type_of_residence', segment: 'ZAA', field_number: '1',
+            applies_to: ['A01','A03'], description: 'Type of residence must be valid', error_template: 'Type of residence (ZAA-1) value "{value}" is not valid', code_table_name: 'type_of_residence' },
+          { rule_code: 'CT-ZAA-04', rule_type: 'code_table', severity: 'WARNING', field_name: 'employment_status', segment: 'ZAA', field_number: '4',
+            applies_to: ['A01','A03'], description: 'Employment status must be valid', error_template: 'Employment (ZAA-4) value "{value}" is not valid', code_table_name: 'employment' },
+          { rule_code: 'CT-ZAA-06', rule_type: 'code_table', severity: 'WARNING', field_name: 'drug_type_primary', segment: 'ZAA', field_number: '6',
+            applies_to: ['A01','A03'], description: 'Primary drug type must be valid', error_template: 'Primary drug type (ZAA-6) value "{value}" is not valid', code_table_name: 'drug_type' },
+          { rule_code: 'CT-ZAA-19', rule_type: 'code_table', severity: 'WARNING', field_name: 'gender_identity', segment: 'ZAA', field_number: '19',
+            applies_to: ['A01','A03'], description: 'Gender identity must be valid', error_template: 'Gender identity (ZAA-19) value "{value}" is not valid', code_table_name: 'gender_identity' },
+          { rule_code: 'CT-ZAA-20', rule_type: 'code_table', severity: 'WARNING', field_name: 'smi_sed_status', segment: 'ZAA', field_number: '20',
+            applies_to: ['A01','A03'], description: 'SMI/SED status must be valid', error_template: 'SMI/SED status (ZAA-20) value "{value}" is not valid', code_table_name: 'smi_sed' },
+          { rule_code: 'CT-IN1-15', rule_type: 'code_table', severity: 'WARNING', field_name: 'insurance_type', segment: 'IN1', field_number: '15',
+            applies_to: ['A01','A03'], description: 'Insurance type must be valid', error_template: 'Insurance type (IN1-15) value "{value}" is not valid', code_table_name: 'insurance_type' },
+
+          // Format rules
+          { rule_code: 'FMT-SSN', rule_type: 'format', severity: 'WARNING', field_name: 'ssn', segment: 'PID', field_number: '19',
+            applies_to: ['A01','A03'], description: 'SSN must be 9 digits', error_template: 'SSN (PID-19) must be exactly 9 digits, no dashes',
+            custom_validator_key: 'ssn_format' },
+          { rule_code: 'FMT-PHONE', rule_type: 'format', severity: 'WARNING', field_name: 'phone', segment: 'PID', field_number: '13',
+            applies_to: ['A01','A03'], description: 'Phone must be 10 digits', error_template: 'Phone (PID-13) must be 10 digits',
+            custom_validator_key: 'phone_format' },
+          { rule_code: 'FMT-ZIP', rule_type: 'format', severity: 'WARNING', field_name: 'zip_code', segment: 'PID', field_number: '11.5',
+            applies_to: ['A01','A03'], description: 'ZIP must be 5 or 9 digits', error_template: 'ZIP code must be 5 or 9 digits',
+            validation_regex: '^\\d{5}(-?\\d{4})?$' },
+          { rule_code: 'FMT-MEDICAID', rule_type: 'format', severity: 'WARNING', field_name: 'medicaid_number', segment: 'IN1', field_number: '15',
+            applies_to: ['A01','A03'], description: 'Medicaid number must be 12 digits', error_template: 'Medicaid number must be exactly 12 digits',
+            validation_regex: '^\\d{12}$' },
+
+          // Date rules
+          { rule_code: 'DATE-DOB-PAST', rule_type: 'date', severity: 'FATAL', field_name: 'date_of_birth', segment: 'PID', field_number: '7',
+            applies_to: ['A01','A03'], description: 'DOB must be in the past', error_template: 'Date of birth cannot be in the future' },
+          { rule_code: 'DATE-ADMIT-AFTERDOB', rule_type: 'date', severity: 'FATAL', field_name: 'admission_date', segment: 'PV1', field_number: '44',
+            applies_to: ['A01','A03'], description: 'Admission date must be after DOB', error_template: 'Admission date must be after date of birth' },
+          { rule_code: 'DATE-DISCH-AFTERADMIT', rule_type: 'date', severity: 'FATAL', field_name: 'discharge_date', segment: 'PV1', field_number: '45',
+            applies_to: ['A03'], description: 'Discharge date must be after admission', error_template: 'Discharge date must be on or after admission date' },
+
+          // Cross-field rules
+          { rule_code: 'CROSS-PREGNANT-GENDER', rule_type: 'cross_field', severity: 'WARNING', field_name: 'pregnant_status', segment: 'ZAA', field_number: '18',
+            applies_to: ['A01','A03'], description: 'Pregnant status requires female gender', error_template: 'Pregnant status is only valid when gender is Female (02A)',
+            custom_validator_key: 'pregnant_gender_check' },
+          { rule_code: 'CROSS-SMISED-AGE', rule_type: 'cross_field', severity: 'WARNING', field_name: 'smi_sed_status', segment: 'ZAA', field_number: '20',
+            applies_to: ['A01','A03'], description: 'SMI/SED age requirements', error_template: 'SMI requires age 18+; SED requires age under 18',
+            custom_validator_key: 'smi_sed_age_check' },
+          { rule_code: 'CROSS-DISCH-DATE-STATUS', rule_type: 'cross_field', severity: 'FATAL', field_name: 'discharge_date', segment: 'PV1', field_number: '45',
+            applies_to: ['A03'], description: 'Discharge requires both date and status', error_template: 'Discharge date and status must both be present for A03',
+            condition_json: '{"requires_field":"discharge_status","on_message_type":"A03"}' },
+        ];
+
+        for (const rule of validationRules) {
+          try {
+            const existingRule = await query(
+              'SELECT id FROM validation_rules WHERE agency_id = $1 AND rule_code = $2',
+              [dbhdsAgencyId2, rule.rule_code]
+            );
+
+            if (existingRule.length === 0) {
+              await execute(
+                `INSERT INTO validation_rules (
+                  agency_id, rule_code, rule_type, severity, field_name, segment, field_number,
+                  applies_to_message_types, description, error_message_template,
+                  code_table_name, validation_regex, min_length, max_length,
+                  custom_validator_key, condition_json, active, version, source_document
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, TRUE, '1.0', 'DBHDS EDW Interface Design v1.8')`,
+                [
+                  dbhdsAgencyId2, rule.rule_code, rule.rule_type, rule.severity,
+                  rule.field_name, rule.segment, rule.field_number,
+                  `{${rule.applies_to.join(',')}}`, rule.description, rule.error_template,
+                  rule.code_table_name || null, rule.validation_regex || null,
+                  rule.min_length || null, rule.max_length || null,
+                  rule.custom_validator_key || null, rule.condition_json || null,
+                ]
+              );
+              validationRulesSeeded++;
+            }
+          } catch (ruleErr) {
+            results.errors.push(`Validation rule ${rule.rule_code}: ${ruleErr}`);
+          }
+        }
+      } else {
+        results.errors.push('DBHDS agency not found for validation rule seeding');
+      }
+    } catch (err) {
+      results.errors.push(`Validation rules setup: ${err}`);
+    }
+
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
-      results: { ...results, nakRejections, ehrApiKeys },
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
+      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys },
     });
 
   } catch (error) {
