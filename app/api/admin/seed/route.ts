@@ -1329,6 +1329,24 @@ export async function POST() {
                 ]
               );
               validationRulesSeeded++;
+            } else {
+              // Update existing rule to pick up field_name and other changes
+              await execute(
+                `UPDATE validation_rules SET
+                  rule_type = $1, severity = $2, field_name = $3, segment = $4, field_number = $5,
+                  applies_to_message_types = $6, description = $7, error_message_template = $8,
+                  code_table_name = $9, validation_regex = $10, min_length = $11, max_length = $12,
+                  custom_validator_key = $13, condition_json = $14, updated_at = NOW()
+                WHERE agency_id = $15 AND rule_code = $16`,
+                [
+                  rule.rule_type, rule.severity, rule.field_name, rule.segment, rule.field_number,
+                  `{${rule.applies_to.join(',')}}`, rule.description, rule.error_template,
+                  rule.code_table_name || null, rule.validation_regex || null,
+                  rule.min_length || null, rule.max_length || null,
+                  rule.custom_validator_key || null, rule.condition_json || null,
+                  dbhdsAgencyId2, rule.rule_code,
+                ]
+              );
             }
           } catch (ruleErr) {
             results.errors.push(`Validation rule ${rule.rule_code}: ${ruleErr}`);
