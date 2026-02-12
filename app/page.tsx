@@ -376,7 +376,15 @@ export default function Dashboard() {
   const [activeExplainer, setActiveExplainer] = useState<string | null>(null);
   const [explainerMode, setExplainerMode] = useState(false);
 
-  const { isAdmin, currentAgency } = useRole();
+  const { isAdmin, currentAgency, currentCustomer } = useRole();
+
+  // Derive display values from the current customer (or fall back to DBHDS defaults)
+  const agencyName = currentCustomer?.agency_name || 'DBHDS';
+  const customerName = currentCustomer?.name || 'Fairfax-Falls Church CSB';
+  const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code;
+  const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
+  const submissionFormat = currentCustomer?.submission_format || 'hl7_v28';
+  const formatLabel = submissionFormat === 'hl7_v28' ? 'HL7 v2.8' : submissionFormat === 'akaims_csv' ? 'AKAIMS' : submissionFormat;
 
   // Show explainer for a term (only if explainer mode is on)
   function showExplainer(term: string, e?: React.MouseEvent) {
@@ -498,16 +506,18 @@ export default function Dashboard() {
             </h1>
             <p className={`text-lg mb-4 ${isAdmin ? 'text-blue-100' : 'text-green-100'}`}>
               {isAdmin
-                ? 'Virginia DBHDS ADT Submission - Fairfax-Falls Church CSB (23A)'
-                : 'Virginia DBHDS State Reporting - Daily Operations'}
+                ? `${agencyName} Submission — ${customerName} (${agencyCode})`
+                : `${agencyName} State Reporting — Daily Operations`}
             </p>
             <div className="flex flex-wrap gap-2">
               <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
-                HL7 v2.8
+                {formatLabel}
               </span>
-              <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
-                ADT: A01, A03, A05, A08
-              </span>
+              {submissionFormat === 'hl7_v28' && (
+                <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
+                  ADT: A01, A03, A05, A08
+                </span>
+              )}
               <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
                 70+ Validation Rules
               </span>
@@ -543,7 +553,7 @@ export default function Dashboard() {
               }`}
             >
               <FileText className="w-5 h-5" />
-              New CSB Admission
+              New Admission
             </Link>
             <Link
               href="/pipeline"
@@ -736,7 +746,7 @@ export default function Dashboard() {
                 <FileText className="w-6 h-6 text-blue-600" />
                 <div>
                   <div className="font-semibold text-blue-900">
-                    New CSB Admission Form
+                    New Admission Form
                   </div>
                   <div className="text-sm text-blue-700">
                     Create A01 admission record
@@ -837,7 +847,7 @@ export default function Dashboard() {
         !isAdmin ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'
       }`}>
         <h2 className="text-xl font-bold text-black mb-4 flex items-center gap-2">
-          {isAdmin ? 'DBHDS Reporting Requirements' : 'Understanding State Reporting'}
+          {isAdmin ? `${agencyName} Reporting Requirements` : 'Understanding State Reporting'}
           {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any item for details)</span>}
           {!isAdmin && !explainerMode && (
             <span className="text-xs bg-blue-600 text-white px-2 py-1 rounded-full font-normal">Training Reference</span>

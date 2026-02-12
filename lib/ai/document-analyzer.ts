@@ -5,7 +5,7 @@
  */
 
 import { getClaudeClient } from './claude-client';
-import * as lookups from '../lookups';
+import { getAllCodeTablesForAgency } from '../db-lookups';
 
 // =============================================================================
 // Types
@@ -67,107 +67,45 @@ export interface CurrentRuleSet {
 // Extract current rules from codebase
 // =============================================================================
 
+// Static segment/field metadata for each code table (DB stores codes, not HL7 positions)
+const CODE_TABLE_META: Record<string, { segment: string; fieldNum: string }> = {
+  gender:            { segment: 'PID', fieldNum: '8' },
+  race:              { segment: 'PID', fieldNum: '10' },
+  hispanic_origin:   { segment: 'PID', fieldNum: '22' },
+  military_status:   { segment: 'PID', fieldNum: '27' },
+  patient_class:     { segment: 'PV1', fieldNum: '2' },
+  referral_source:   { segment: 'PV1', fieldNum: '18' },
+  discharge_status:  { segment: 'PV1', fieldNum: '36' },
+  type_of_residence: { segment: 'ZAA', fieldNum: '1' },
+  school_attendance: { segment: 'ZAA', fieldNum: '2' },
+  education:         { segment: 'ZAA', fieldNum: '3' },
+  employment:        { segment: 'ZAA', fieldNum: '4' },
+  prior_episodes:    { segment: 'ZAA', fieldNum: '5' },
+  drug_type:         { segment: 'ZAA', fieldNum: '6' },
+  method_of_use:     { segment: 'ZAA', fieldNum: '7' },
+  frequency_of_use:  { segment: 'ZAA', fieldNum: '8' },
+  age_first_use:     { segment: 'ZAA', fieldNum: '9' },
+  smi_sed:           { segment: 'ZAA', fieldNum: '20' },
+  gender_identity:   { segment: 'ZAA', fieldNum: '28' },
+  insurance_type:    { segment: 'IN1', fieldNum: '15' },
+};
+
 /**
- * Extract current validation rules from the codebase
+ * Extract current validation rules from the database for a given agency
  */
-export function extractCurrentRules(): CurrentRuleSet {
-  const lookupTables: CurrentRuleSet['lookupTables'] = {
-    gender: {
-      segment: 'PID',
-      fieldNum: '8',
-      codes: lookups.genderOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    race: {
-      segment: 'PID',
-      fieldNum: '10',
-      codes: lookups.raceOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    hispanic_origin: {
-      segment: 'PID',
-      fieldNum: '22',
-      codes: lookups.hispanicOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    military_status: {
-      segment: 'PID',
-      fieldNum: '27',
-      codes: lookups.militaryStatusOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    patient_class: {
-      segment: 'PV1',
-      fieldNum: '2',
-      codes: lookups.patientClassOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    referral_source: {
-      segment: 'PV1',
-      fieldNum: '18',
-      codes: lookups.referralSourceOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    discharge_status: {
-      segment: 'PV1',
-      fieldNum: '36',
-      codes: lookups.dischargeStatusOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    type_of_residence: {
-      segment: 'ZAA',
-      fieldNum: '1',
-      codes: lookups.typeOfResidenceOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    school_attendance: {
-      segment: 'ZAA',
-      fieldNum: '2',
-      codes: lookups.schoolAttendanceOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    education: {
-      segment: 'ZAA',
-      fieldNum: '3',
-      codes: lookups.educationOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    employment: {
-      segment: 'ZAA',
-      fieldNum: '4',
-      codes: lookups.employmentOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    prior_episodes: {
-      segment: 'ZAA',
-      fieldNum: '5',
-      codes: lookups.priorEpisodesOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    drug_type: {
-      segment: 'ZAA',
-      fieldNum: '6',
-      codes: lookups.drugTypeOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    method_of_use: {
-      segment: 'ZAA',
-      fieldNum: '7',
-      codes: lookups.methodOfUseOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    frequency_of_use: {
-      segment: 'ZAA',
-      fieldNum: '8',
-      codes: lookups.frequencyOfUseOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    age_first_use: {
-      segment: 'ZAA',
-      fieldNum: '9',
-      codes: lookups.ageFirstUseOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    smi_sed: {
-      segment: 'ZAA',
-      fieldNum: '20',
-      codes: lookups.smiSedOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    gender_identity: {
-      segment: 'ZAA',
-      fieldNum: '28',
-      codes: lookups.genderIdentityOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-    insurance_type: {
-      segment: 'IN1',
-      fieldNum: '15',
-      codes: lookups.insuranceTypeOptions.map(o => ({ code: o.code, description: o.description })),
-    },
-  };
+export async function extractCurrentRules(agencyId: number): Promise<CurrentRuleSet> {
+  // Load all code tables for this agency from DB (cached)
+  const dbTables = await getAllCodeTablesForAgency(agencyId);
+
+  const lookupTables: CurrentRuleSet['lookupTables'] = {};
+  for (const [tableName, meta] of Object.entries(CODE_TABLE_META)) {
+    const codes = dbTables[tableName] || [];
+    lookupTables[tableName] = {
+      segment: meta.segment,
+      fieldNum: meta.fieldNum,
+      codes: codes.map(o => ({ code: o.code, description: o.description })),
+    };
+  }
 
   // Required fields by message type
   const requiredFields: CurrentRuleSet['requiredFields'] = {
@@ -178,16 +116,16 @@ export function extractCurrentRules(): CurrentRuleSet {
 
   // Key validation rules
   const validationRules = [
-    { ruleNum: 13, field: 'gender', description: 'Gender must be valid DBHDS code (01A, 02A, 97A, 98A)' },
+    { ruleNum: 13, field: 'gender', description: 'Gender must be valid agency code' },
     { ruleNum: 14, field: 'gender_identity', description: 'Gender Identity must be valid code if provided' },
-    { ruleNum: 15, field: 'race', description: 'Race must be valid DBHDS code' },
+    { ruleNum: 15, field: 'race', description: 'Race must be valid agency code' },
     { ruleNum: 16, field: 'hispanic_origin', description: 'Hispanic Origin must be valid code' },
     { ruleNum: 18, field: 'pregnant', description: 'Pregnant status only valid for females' },
     { ruleNum: 19, field: 'military_status', description: 'Military status must be valid code' },
     { ruleNum: 20, field: 'type_of_residence', description: 'Type of Residence required' },
     { ruleNum: 27, field: 'drug_type_primary', description: 'Primary drug type required for substance abuse admissions' },
     { ruleNum: 41, field: 'smi_sed', description: 'SMI/SED status has age-based requirements' },
-    { ruleNum: 48, field: 'discharge_status', description: 'Discharge status required for A03 messages' },
+    { ruleNum: 48, field: 'discharge_status', description: 'Discharge status required for discharge messages' },
   ];
 
   return { lookupTables, requiredFields, validationRules };
@@ -293,11 +231,12 @@ Respond with JSON in this exact format:
  */
 export async function analyzeDocument(
   documentContent: string,
-  documentTitle: string
+  documentTitle: string,
+  agencyId: number
 ): Promise<DocumentAnalysisResult> {
   try {
     const claude = getClaudeClient();
-    const currentRules = extractCurrentRules();
+    const currentRules = await extractCurrentRules(agencyId);
 
     // Build the analysis prompt
     const prompt = `
@@ -461,11 +400,12 @@ Identify every change between these versions. For each change, classify it as:
  */
 export async function analyzeCodeTableChanges(
   documentContent: string,
-  targetTable: string
+  targetTable: string,
+  agencyId: number
 ): Promise<DetectedChange[]> {
   try {
     const claude = getClaudeClient();
-    const currentRules = extractCurrentRules();
+    const currentRules = await extractCurrentRules(agencyId);
     const currentTable = currentRules.lookupTables[targetTable];
 
     if (!currentTable) {

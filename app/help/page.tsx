@@ -1,6 +1,10 @@
 'use client';
 
+<<<<<<< HEAD
 import { useState, useEffect, useRef } from 'react';
+=======
+import { useState, useMemo } from 'react';
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
 import {
   BookOpen,
   Database,
@@ -25,165 +29,142 @@ import {
   User,
   Bot,
 } from 'lucide-react';
-import {
-  genderOptions,
-  raceOptions,
-  hispanicOptions,
-  militaryStatusOptions,
-  patientClassOptions,
-  referralSourceOptions,
-  dischargeStatusOptions,
-  typeOfResidenceOptions,
-  schoolAttendanceOptions,
-  educationOptions,
-  employmentOptions,
-  priorEpisodesOptions,
-  drugTypeOptions,
-  methodOfUseOptions,
-  frequencyOfUseOptions,
-  ageFirstUseOptions,
-  genderIdentityOptions,
-  smiSedOptions,
-  insuranceTypeOptions,
-  diagnosisTypeOptions,
-  messageTypeOptions,
-  transactionTypeOptions,
-  agencyOptions,
-  LookupOption,
-} from '@/lib/lookups';
+import { useLookups, type LookupOption } from '@/lib/hooks/use-lookups';
+import { useRole } from '@/lib/role-context';
 
-// Code table sections
-const codeTables = [
-  { id: 'gender', name: 'Gender (PID-8)', segment: 'PID', field: '8', options: genderOptions },
-  { id: 'race', name: 'Race (PID-10)', segment: 'PID', field: '10', options: raceOptions },
-  { id: 'hispanic', name: 'Hispanic Origin (PID-22)', segment: 'PID', field: '22', options: hispanicOptions },
-  { id: 'military', name: 'Military Status (PID-27)', segment: 'PID', field: '27', options: militaryStatusOptions },
-  { id: 'patientClass', name: 'Patient Class (PV1-2)', segment: 'PV1', field: '2', options: patientClassOptions },
-  { id: 'referral', name: 'Referral Source (PV1-16)', segment: 'PV1', field: '16', options: referralSourceOptions },
-  { id: 'discharge', name: 'Discharge Status (PV1-36)', segment: 'PV1', field: '36', options: dischargeStatusOptions },
-  { id: 'residence', name: 'Type of Residence (ZAA-1)', segment: 'ZAA', field: '1', options: typeOfResidenceOptions },
-  { id: 'school', name: 'School Attendance (ZAA-2)', segment: 'ZAA', field: '2', options: schoolAttendanceOptions },
-  { id: 'education', name: 'Education Level (ZAA-3)', segment: 'ZAA', field: '3', options: educationOptions },
-  { id: 'employment', name: 'Employment Status (ZAA-4)', segment: 'ZAA', field: '4', options: employmentOptions },
-  { id: 'priorEpisodes', name: 'Prior Episodes (ZAA-5)', segment: 'ZAA', field: '5', options: priorEpisodesOptions },
-  { id: 'drugType', name: 'Drug Type (ZAA-6,10,14)', segment: 'ZAA', field: '6/10/14', options: drugTypeOptions },
-  { id: 'method', name: 'Method of Use (ZAA-7,11,15)', segment: 'ZAA', field: '7/11/15', options: methodOfUseOptions },
-  { id: 'frequency', name: 'Frequency of Use (ZAA-8,12,16)', segment: 'ZAA', field: '8/12/16', options: frequencyOfUseOptions },
-  { id: 'ageFirstUse', name: 'Age at First Use (ZAA-9,13,17)', segment: 'ZAA', field: '9/13/17', options: ageFirstUseOptions },
-  { id: 'genderIdentity', name: 'Gender Identity (ZAA-19)', segment: 'ZAA', field: '19', options: genderIdentityOptions },
-  { id: 'smiSed', name: 'SMI/SED Status (ZAA-20)', segment: 'ZAA', field: '20', options: smiSedOptions },
-  { id: 'insurance', name: 'Insurance Type (IN1-15)', segment: 'IN1', field: '15', options: insuranceTypeOptions },
-  { id: 'diagnosisType', name: 'Diagnosis Type (DG1-6)', segment: 'DG1', field: '6', options: diagnosisTypeOptions },
-  { id: 'messageType', name: 'Message Type (MSH-9)', segment: 'MSH', field: '9', options: messageTypeOptions },
-  { id: 'transaction', name: 'Transaction Type (ZAA-23)', segment: 'ZAA', field: '23', options: transactionTypeOptions },
-  { id: 'agency', name: 'Virginia CSB Agency Codes', segment: 'MSH', field: '4', options: agencyOptions },
+// Code table metadata — maps DB table names to HL7 segment/field positions
+const CODE_TABLE_META: Array<{ id: string; dbTable: string; name: string; segment: string; field: string }> = [
+  { id: 'gender', dbTable: 'gender', name: 'Gender (PID-8)', segment: 'PID', field: '8' },
+  { id: 'race', dbTable: 'race', name: 'Race (PID-10)', segment: 'PID', field: '10' },
+  { id: 'hispanic', dbTable: 'hispanic_origin', name: 'Hispanic Origin (PID-22)', segment: 'PID', field: '22' },
+  { id: 'military', dbTable: 'military_status', name: 'Military Status (PID-27)', segment: 'PID', field: '27' },
+  { id: 'patientClass', dbTable: 'patient_class', name: 'Patient Class (PV1-2)', segment: 'PV1', field: '2' },
+  { id: 'referral', dbTable: 'referral_source', name: 'Referral Source (PV1-16)', segment: 'PV1', field: '16' },
+  { id: 'discharge', dbTable: 'discharge_status', name: 'Discharge Status (PV1-36)', segment: 'PV1', field: '36' },
+  { id: 'residence', dbTable: 'type_of_residence', name: 'Type of Residence (ZAA-1)', segment: 'ZAA', field: '1' },
+  { id: 'school', dbTable: 'school_attendance', name: 'School Attendance (ZAA-2)', segment: 'ZAA', field: '2' },
+  { id: 'education', dbTable: 'education', name: 'Education Level (ZAA-3)', segment: 'ZAA', field: '3' },
+  { id: 'employment', dbTable: 'employment', name: 'Employment Status (ZAA-4)', segment: 'ZAA', field: '4' },
+  { id: 'priorEpisodes', dbTable: 'prior_episodes', name: 'Prior Episodes (ZAA-5)', segment: 'ZAA', field: '5' },
+  { id: 'drugType', dbTable: 'drug_type', name: 'Drug Type (ZAA-6,10,14)', segment: 'ZAA', field: '6/10/14' },
+  { id: 'method', dbTable: 'method_of_use', name: 'Method of Use (ZAA-7,11,15)', segment: 'ZAA', field: '7/11/15' },
+  { id: 'frequency', dbTable: 'frequency_of_use', name: 'Frequency of Use (ZAA-8,12,16)', segment: 'ZAA', field: '8/12/16' },
+  { id: 'ageFirstUse', dbTable: 'age_first_use', name: 'Age at First Use (ZAA-9,13,17)', segment: 'ZAA', field: '9/13/17' },
+  { id: 'genderIdentity', dbTable: 'gender_identity', name: 'Gender Identity (ZAA-19)', segment: 'ZAA', field: '19' },
+  { id: 'smiSed', dbTable: 'smi_sed', name: 'SMI/SED Status (ZAA-20)', segment: 'ZAA', field: '20' },
+  { id: 'insurance', dbTable: 'insurance_type', name: 'Insurance Type (IN1-15)', segment: 'IN1', field: '15' },
+  { id: 'diagnosisType', dbTable: 'diagnosis_type', name: 'Diagnosis Type (DG1-6)', segment: 'DG1', field: '6' },
+  { id: 'messageType', dbTable: 'message_type', name: 'Message Type (MSH-9)', segment: 'MSH', field: '9' },
+  { id: 'transaction', dbTable: 'transaction_type', name: 'Transaction Type (ZAA-23)', segment: 'ZAA', field: '23' },
 ];
 
-// HL7 Segments
-const hl7Segments = [
-  {
-    segment: 'MSH',
-    name: 'Message Header',
-    description: 'Contains message metadata including sending/receiving applications, message type, and version.',
-    fields: [
-      { pos: '1', name: 'Field Separator', value: '|' },
-      { pos: '2', name: 'Encoding Characters', value: '^~\\&' },
-      { pos: '3', name: 'Sending Application', value: 'NextGen' },
-      { pos: '4', name: 'Sending Facility', value: '23A (Agency Code)' },
-      { pos: '5', name: 'Receiving Application', value: 'CSBDE' },
-      { pos: '6', name: 'Receiving Facility', value: 'DBHDSADED' },
-      { pos: '7', name: 'Date/Time of Message', value: 'YYYYMMDDHHMMSS' },
-      { pos: '9', name: 'Message Type', value: 'ADT^A01 or ADT^A03' },
-      { pos: '10', name: 'Message Control ID', value: 'Unique identifier' },
-      { pos: '11', name: 'Processing ID', value: 'P (Production)' },
-      { pos: '12', name: 'Version ID', value: '2.8' },
-    ],
-  },
-  {
-    segment: 'EVN',
-    name: 'Event Type',
-    description: 'Contains event-specific information about the trigger event.',
-    fields: [
-      { pos: '2', name: 'Recorded Date/Time', value: 'YYYYMMDDHHMMSS' },
-      { pos: '5', name: 'Operator ID', value: 'SYSTEM^Pryzma^SRE' },
-      { pos: '6', name: 'Event Occurred', value: 'YYYYMMDDHHMMSS' },
-      { pos: '7', name: 'Event Facility', value: '23A (Agency Code)' },
-    ],
-  },
-  {
-    segment: 'PID',
-    name: 'Patient Identification',
-    description: 'Contains patient demographic and identification information.',
-    fields: [
-      { pos: '2', name: 'Patient ID', value: 'Consumer ID^^^Agency^PI', required: true },
-      { pos: '5', name: 'Patient Name', value: 'Last^First^Middle', required: true },
-      { pos: '7', name: 'Date of Birth', value: 'YYYYMMDD', required: true },
-      { pos: '8', name: 'Administrative Sex', value: 'Gender Code', required: true },
-      { pos: '10', name: 'Race', value: 'Race Code' },
-      { pos: '11', name: 'Patient Address', value: 'Street^^City^State^ZIP' },
-      { pos: '13', name: 'Phone Number', value: '(XXX)XXX-XXXX' },
-      { pos: '19', name: 'SSN', value: 'XXXXXXXXX (no dashes)' },
-      { pos: '22', name: 'Ethnic Group', value: 'Hispanic Origin Code' },
-      { pos: '27', name: 'Veterans Military Status', value: 'Military Status Code' },
-    ],
-  },
-  {
-    segment: 'PV1',
-    name: 'Patient Visit',
-    description: 'Contains visit-specific information including admission and discharge details.',
-    fields: [
-      { pos: '2', name: 'Patient Class', value: 'O/I/E/P/N', required: true },
-      { pos: '3', name: 'Assigned Patient Location', value: 'Agency^^^Facility' },
-      { pos: '16', name: 'Referral Source', value: 'Referral Source Code' },
-      { pos: '36', name: 'Discharge Disposition', value: 'Discharge Status Code' },
-      { pos: '44', name: 'Admit Date/Time', value: 'YYYYMMDD', required: true },
-      { pos: '45', name: 'Discharge Date/Time', value: 'YYYYMMDD (A03 only)' },
-    ],
-  },
-  {
-    segment: 'ZAA',
-    name: 'DBHDS Custom Segment',
-    description: 'Virginia DBHDS custom segment for behavioral health data per TEDS/CCS3 requirements.',
-    fields: [
-      { pos: '1', name: 'Type of Residence', value: 'Residence Code' },
-      { pos: '2', name: 'School Attendance', value: 'School Code' },
-      { pos: '3', name: 'Education Level', value: 'Education Code' },
-      { pos: '4', name: 'Employment Status', value: 'Employment Code' },
-      { pos: '5', name: 'Prior Episodes', value: 'Prior Episodes Code' },
-      { pos: '6-9', name: 'Primary Substance', value: 'Drug/Method/Freq/Age' },
-      { pos: '10-13', name: 'Secondary Substance', value: 'Drug/Method/Freq/Age' },
-      { pos: '14-17', name: 'Tertiary Substance', value: 'Drug/Method/Freq/Age' },
-      { pos: '18', name: 'Pregnant', value: 'Yes/No Code' },
-      { pos: '19', name: 'Gender Identity', value: 'Gender Identity Code' },
-      { pos: '20', name: 'SMI/SED Status', value: 'SMI/SED Code' },
-      { pos: '21', name: 'Independent Living', value: 'Yes/No Code' },
-      { pos: '23', name: 'Transaction Type', value: 'A/C/D' },
-    ],
-  },
-  {
-    segment: 'DG1',
-    name: 'Diagnosis',
-    description: 'Contains diagnosis information using ICD-10 codes.',
-    fields: [
-      { pos: '1', name: 'Set ID', value: 'Sequential number' },
-      { pos: '3', name: 'Diagnosis Code', value: 'ICD10^Description^ICD10' },
-      { pos: '5', name: 'Diagnosis Date/Time', value: 'YYYYMMDD' },
-      { pos: '6', name: 'Diagnosis Type', value: 'A/F/W/D' },
-    ],
-  },
-  {
-    segment: 'IN1',
-    name: 'Insurance',
-    description: 'Contains insurance coverage information.',
-    fields: [
-      { pos: '1', name: 'Set ID', value: 'Sequential number' },
-      { pos: '2', name: 'Insurance Plan ID', value: 'Plan identifier' },
-      { pos: '3', name: 'Insurance Company ID', value: 'Company identifier' },
-      { pos: '4', name: 'Insurance Type', value: 'Insurance Type Code' },
-      { pos: '15', name: 'Medicaid Number', value: 'State Medicaid ID' },
-    ],
-  },
-];
+// Build HL7 segment reference with dynamic agency code
+function buildHL7Segments(agencyCode: string, ehrSystem: string) {
+  return [
+    {
+      segment: 'MSH',
+      name: 'Message Header',
+      description: 'Contains message metadata including sending/receiving applications, message type, and version.',
+      fields: [
+        { pos: '1', name: 'Field Separator', value: '|' },
+        { pos: '2', name: 'Encoding Characters', value: '^~\\&' },
+        { pos: '3', name: 'Sending Application', value: ehrSystem },
+        { pos: '4', name: 'Sending Facility', value: `${agencyCode} (Agency Code)` },
+        { pos: '5', name: 'Receiving Application', value: 'CSBDE' },
+        { pos: '6', name: 'Receiving Facility', value: 'DBHDSADED' },
+        { pos: '7', name: 'Date/Time of Message', value: 'YYYYMMDDHHMMSS' },
+        { pos: '9', name: 'Message Type', value: 'ADT^A01 or ADT^A03' },
+        { pos: '10', name: 'Message Control ID', value: 'Unique identifier' },
+        { pos: '11', name: 'Processing ID', value: 'P (Production)' },
+        { pos: '12', name: 'Version ID', value: '2.8' },
+      ],
+    },
+    {
+      segment: 'EVN',
+      name: 'Event Type',
+      description: 'Contains event-specific information about the trigger event.',
+      fields: [
+        { pos: '2', name: 'Recorded Date/Time', value: 'YYYYMMDDHHMMSS' },
+        { pos: '5', name: 'Operator ID', value: 'SYSTEM^Pryzma^SRE' },
+        { pos: '6', name: 'Event Occurred', value: 'YYYYMMDDHHMMSS' },
+        { pos: '7', name: 'Event Facility', value: `${agencyCode} (Agency Code)` },
+      ],
+    },
+    {
+      segment: 'PID',
+      name: 'Patient Identification',
+      description: 'Contains patient demographic and identification information.',
+      fields: [
+        { pos: '2', name: 'Patient ID', value: 'Consumer ID^^^Agency^PI', required: true },
+        { pos: '5', name: 'Patient Name', value: 'Last^First^Middle', required: true },
+        { pos: '7', name: 'Date of Birth', value: 'YYYYMMDD', required: true },
+        { pos: '8', name: 'Administrative Sex', value: 'Gender Code', required: true },
+        { pos: '10', name: 'Race', value: 'Race Code' },
+        { pos: '11', name: 'Patient Address', value: 'Street^^City^State^ZIP' },
+        { pos: '13', name: 'Phone Number', value: '(XXX)XXX-XXXX' },
+        { pos: '19', name: 'SSN', value: 'XXXXXXXXX (no dashes)' },
+        { pos: '22', name: 'Ethnic Group', value: 'Hispanic Origin Code' },
+        { pos: '27', name: 'Veterans Military Status', value: 'Military Status Code' },
+      ],
+    },
+    {
+      segment: 'PV1',
+      name: 'Patient Visit',
+      description: 'Contains visit-specific information including admission and discharge details.',
+      fields: [
+        { pos: '2', name: 'Patient Class', value: 'O/I/E/P/N', required: true },
+        { pos: '3', name: 'Assigned Patient Location', value: 'Agency^^^Facility' },
+        { pos: '16', name: 'Referral Source', value: 'Referral Source Code' },
+        { pos: '36', name: 'Discharge Disposition', value: 'Discharge Status Code' },
+        { pos: '44', name: 'Admit Date/Time', value: 'YYYYMMDD', required: true },
+        { pos: '45', name: 'Discharge Date/Time', value: 'YYYYMMDD (A03 only)' },
+      ],
+    },
+    {
+      segment: 'ZAA',
+      name: 'Custom Behavioral Health Segment',
+      description: 'Custom segment for behavioral health data per state reporting requirements.',
+      fields: [
+        { pos: '1', name: 'Type of Residence', value: 'Residence Code' },
+        { pos: '2', name: 'School Attendance', value: 'School Code' },
+        { pos: '3', name: 'Education Level', value: 'Education Code' },
+        { pos: '4', name: 'Employment Status', value: 'Employment Code' },
+        { pos: '5', name: 'Prior Episodes', value: 'Prior Episodes Code' },
+        { pos: '6-9', name: 'Primary Substance', value: 'Drug/Method/Freq/Age' },
+        { pos: '10-13', name: 'Secondary Substance', value: 'Drug/Method/Freq/Age' },
+        { pos: '14-17', name: 'Tertiary Substance', value: 'Drug/Method/Freq/Age' },
+        { pos: '18', name: 'Pregnant', value: 'Yes/No Code' },
+        { pos: '19', name: 'Gender Identity', value: 'Gender Identity Code' },
+        { pos: '20', name: 'SMI/SED Status', value: 'SMI/SED Code' },
+        { pos: '21', name: 'Independent Living', value: 'Yes/No Code' },
+        { pos: '23', name: 'Transaction Type', value: 'A/C/D' },
+      ],
+    },
+    {
+      segment: 'DG1',
+      name: 'Diagnosis',
+      description: 'Contains diagnosis information using ICD-10 codes.',
+      fields: [
+        { pos: '1', name: 'Set ID', value: 'Sequential number' },
+        { pos: '3', name: 'Diagnosis Code', value: 'ICD10^Description^ICD10' },
+        { pos: '5', name: 'Diagnosis Date/Time', value: 'YYYYMMDD' },
+        { pos: '6', name: 'Diagnosis Type', value: 'A/F/W/D' },
+      ],
+    },
+    {
+      segment: 'IN1',
+      name: 'Insurance',
+      description: 'Contains insurance coverage information.',
+      fields: [
+        { pos: '1', name: 'Set ID', value: 'Sequential number' },
+        { pos: '2', name: 'Insurance Plan ID', value: 'Plan identifier' },
+        { pos: '3', name: 'Insurance Company ID', value: 'Company identifier' },
+        { pos: '4', name: 'Insurance Type', value: 'Insurance Type Code' },
+        { pos: '15', name: 'Medicaid Number', value: 'State Medicaid ID' },
+      ],
+    },
+  ];
+}
 
 // Validation Rules
 const validationRules = [
@@ -212,6 +193,7 @@ export default function HelpPage() {
   const [expandedSection, setExpandedSection] = useState<string | null>('overview');
   const [expandedTable, setExpandedTable] = useState<string | null>(null);
 
+<<<<<<< HEAD
   // AI Chat state
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
@@ -270,6 +252,36 @@ export default function HelpPage() {
       setChatLoading(false);
     }
   };
+=======
+  const { currentCustomer, currentAgency } = useRole();
+  const agencyName = currentCustomer?.agency_name || currentAgency.name || 'DBHDS';
+  const customerName = currentCustomer?.name || 'CSB';
+  const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code || '23A';
+  const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
+
+  // Load all lookup tables from DB for the current agency
+  const { tables: lookups } = useLookups(
+    CODE_TABLE_META.map(t => t.dbTable)
+  );
+
+  // Build code tables from DB-loaded lookups + static metadata
+  const codeTables = useMemo(() =>
+    CODE_TABLE_META.map(meta => ({
+      id: meta.id,
+      name: meta.name,
+      segment: meta.segment,
+      field: meta.field,
+      options: lookups[meta.dbTable] || [],
+    })),
+    [lookups]
+  );
+
+  // Build HL7 segments with dynamic agency values
+  const hl7Segments = useMemo(
+    () => buildHL7Segments(agencyCode, ehrSystem),
+    [agencyCode, ehrSystem]
+  );
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
 
   const toggleSection = (section: string) => {
     setExpandedSection(expandedSection === section ? null : section);
@@ -304,9 +316,13 @@ export default function HelpPage() {
         <div className="flex items-center gap-4">
           <BookOpen className="w-12 h-12 text-blue-600" />
           <div>
-            <h1 className="text-2xl font-bold text-black">DBHDS State Reporting Technical Reference</h1>
+            <h1 className="text-2xl font-bold text-black">{agencyName} State Reporting Technical Reference</h1>
             <p className="text-black font-medium">
+<<<<<<< HEAD
               Virginia DBHDS Interface Design v2.0 - TEDS Compliant / HL7 v2.8 Standards
+=======
+              {agencyName} Interface Design — {customerName} ({agencyCode})
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </p>
           </div>
         </div>
@@ -440,8 +456,8 @@ export default function HelpPage() {
               <div className="mb-6">
                 <h3 className="text-xl font-bold text-black mb-4">ETL Pipeline Architecture</h3>
                 <p className="text-black mb-4">
-                  Pryzma State Reporting Engine (SRE) transforms CSB admission data into HL7 v2.8 ADT messages
-                  for submission to Virginia DBHDS. The system uses a transparent 4-stage ETL pipeline:
+                  Pryzma State Reporting Engine (SRE) transforms {customerName} admission data into HL7 v2.8 ADT messages
+                  for submission to {agencyName}. The system uses a transparent 4-stage ETL pipeline:
                 </p>
 
                 <div className="grid grid-cols-4 gap-4 mb-6">
@@ -453,7 +469,7 @@ export default function HelpPage() {
                   <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-4 text-center">
                     <Shield className="w-10 h-10 mx-auto text-yellow-600 mb-2" />
                     <div className="font-bold text-black">2. VALIDATE</div>
-                    <div className="text-sm text-gray-900">Apply DBHDS business rules - check required fields, format, code values</div>
+                    <div className="text-sm text-gray-900">Apply {agencyName} business rules - check required fields, format, code values</div>
                   </div>
                   <div className="bg-purple-50 border-2 border-purple-300 rounded-lg p-4 text-center">
                     <Code className="w-10 h-10 mx-auto text-purple-600 mb-2" />
@@ -479,7 +495,7 @@ export default function HelpPage() {
                     Mirth Connect
                   </div>
                   <ArrowRight className="w-5 h-5 text-gray-400" />
-                  <div className="bg-blue-100 px-4 py-2 rounded-lg font-mono text-sm">DBHDS SFTP</div>
+                  <div className="bg-blue-100 px-4 py-2 rounded-lg font-mono text-sm">{agencyName} SFTP</div>
                 </div>
               </div>
 
@@ -495,7 +511,7 @@ export default function HelpPage() {
                     <li><span className="font-bold">Database:</span> PostgreSQL (pg)</li>
                     <li><span className="font-bold">HL7 Version:</span> 2.8</li>
                     <li><span className="font-bold">Integration:</span> Mirth Connect 4.x</li>
-                    <li><span className="font-bold">Transport:</span> SFTP to DBHDS</li>
+                    <li><span className="font-bold">Transport:</span> SFTP to {agencyName}</li>
                   </ul>
                 </div>
                 <div className="border-2 border-gray-200 rounded-lg p-4">
@@ -504,11 +520,11 @@ export default function HelpPage() {
                     Data Flow
                   </h4>
                   <ul className="space-y-2 text-sm">
-                    <li><span className="font-bold">Input:</span> CSB Admission Form (web UI)</li>
+                    <li><span className="font-bold">Input:</span> {customerName} Admission Form (web UI)</li>
                     <li><span className="font-bold">Storage:</span> patients, patient_visits, zaa_segments, diagnoses, insurances tables</li>
                     <li><span className="font-bold">Output:</span> HL7 ADT^A01 (Admit) or ADT^A03 (Discharge)</li>
                     <li><span className="font-bold">Delivery:</span> Mirth picks up from /output folder</li>
-                    <li><span className="font-bold">Destination:</span> DBHDS ADED system via SFTP</li>
+                    <li><span className="font-bold">Destination:</span> {agencyName} system via SFTP</li>
                   </ul>
                 </div>
               </div>
@@ -582,7 +598,7 @@ export default function HelpPage() {
           {expandedSection === 'validation' && (
             <div className="p-6">
               <p className="text-black mb-4">
-                Records are validated against DBHDS business rules before HL7 generation.
+                Records are validated against {agencyName} business rules before HL7 generation.
                 FATAL errors reject the record; WARNING issues are logged but allowed.
               </p>
               <table className="w-full text-sm">
@@ -625,7 +641,7 @@ export default function HelpPage() {
           >
             <div className="flex items-center gap-3">
               <Database className="w-6 h-6" />
-              <span className="font-bold text-lg">DBHDS Code Tables ({filteredTables.length} tables)</span>
+              <span className="font-bold text-lg">{agencyName} Code Tables ({filteredTables.length} tables)</span>
             </div>
             {expandedSection === 'codes' ? <ChevronDown className="w-6 h-6" /> : <ChevronRight className="w-6 h-6" />}
           </button>
@@ -713,10 +729,10 @@ export default function HelpPage() {
                   </ul>
                 </div>
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3">Agency Code (Fairfax CSB)</h4>
+                  <h4 className="font-bold text-black mb-3">Agency Code ({customerName})</h4>
                   <div className="bg-blue-100 p-3 rounded-lg">
-                    <span className="font-mono text-2xl font-bold text-blue-800">23A</span>
-                    <p className="text-sm text-blue-700 mt-1">Fairfax-Falls Church Community Services Board</p>
+                    <span className="font-mono text-2xl font-bold text-blue-800">{agencyCode}</span>
+                    <p className="text-sm text-blue-700 mt-1">{customerName}</p>
                   </div>
                 </div>
               </div>
@@ -730,7 +746,7 @@ export default function HelpPage() {
                       <li>- SSN must be submitted without dashes (9 digits)</li>
                       <li>- Dates in HL7 use YYYYMMDD format (no dashes)</li>
                       <li>- Consumer ID format: ID^^^AgencyCode^PI</li>
-                      <li>- ZAA segment is custom to Virginia DBHDS (not standard HL7)</li>
+                      <li>- ZAA segment is custom to {agencyName} (not standard HL7)</li>
                       <li>- All codes are case-sensitive</li>
                     </ul>
                   </div>

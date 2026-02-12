@@ -1,5 +1,5 @@
-// Pryzma SRE POC Demo - Pipeline API
-// Implements DBHDS HL7 v2.8 ADT message generation per CSB Data Business Rules V1.7
+// Pryzma SRE - Pipeline API
+// Multi-agency submission pipeline using format-specific builders
 import { NextRequest, NextResponse } from 'next/server';
 import {
   query,
@@ -10,12 +10,13 @@ import {
   hl7MessageQueries,
   rejectionQueueQueries,
   runTransaction,
+  agencyQueries,
+  customerQueries,
 } from '@/lib/db';
 import {
-  validateRecord as validateWithEngine,
+  validateRecordForAgency,
   RecordToValidate,
-  ValidationResult as EngineValidationResult,
-} from '@/lib/validation-engine';
+} from '@/lib/validation-engine-db';
 import {
   isDBHDSDirectEnabled,
   submitBatch,
@@ -25,121 +26,22 @@ import {
   getEnvironmentModeLabel,
   isDemoMode,
 } from '@/lib/dbhds-client';
+import { getSubmissionBuilder } from '@/lib/submission/builder-factory';
+import type {
+  PatientRecord,
+  DiagnosisRecord,
+  InsuranceRecord,
+  SubmissionCustomerConfig,
+} from '@/lib/submission/index';
+import { formatHL7Date } from '@/lib/submission/hl7-builder';
 import fs from 'fs';
 import path from 'path';
 
-// DBHDS Agency Code for Fairfax
-const AGENCY_CODE = '23A';
 const MIRTH_OUTPUT_DIR = path.join(process.cwd(), 'output');
 
 // Ensure output directory exists
 if (!fs.existsSync(MIRTH_OUTPUT_DIR)) {
   fs.mkdirSync(MIRTH_OUTPUT_DIR, { recursive: true });
-}
-
-// Database record types
-interface DiagnosisRecord {
-  id: number;
-  patient_id: number;
-  visit_id: number;
-  set_id: number;
-  diagnosis_code: string;
-  diagnosis_description: string | null;
-  diagnosis_start_date: string | null;
-  diagnosis_end_date: string | null;
-  diagnosis_type: string | null;
-}
-
-interface InsuranceRecord {
-  id: number;
-  patient_id: number;
-  set_id: number;
-  plan_id: string;
-  company_id: string;
-  insurance_type: string | null;
-  medicaid_number: string | null;
-}
-
-interface PatientRecord {
-  patient_id: number;
-  visit_id: number;
-  consumer_id: string;
-  first_name: string;
-  last_name: string;
-  middle_name: string | null;
-  date_of_birth: string | null;
-  gender_code: string | null;
-  race_code: string | null;
-  hispanic_origin_code: string | null;
-  military_status: string | null;
-  ssn: string | null;
-  street_address: string | null;
-  city: string | null;
-  state: string | null;
-  zip_code: string | null;
-  phone: string | null;
-  email: string | null;
-  visit_number: string;
-  patient_class: string;
-  referral_source_code: string | null;
-  admission_date: string;
-  discharge_date: string | null;
-  discharge_status: string | null;
-  message_type: string;
-  // ZAA fields - per DBHDS spec field positions
-  type_of_residence: string | null;        // ZAA.1
-  school_attendance: string | null;        // ZAA.2
-  education_level: string | null;          // ZAA.3
-  employment_status: string | null;        // ZAA.4
-  prior_episodes: string | null;           // ZAA.5
-  drug_type_primary: string | null;        // ZAA.6
-  method_primary: string | null;           // ZAA.7
-  frequency_primary: string | null;        // ZAA.8
-  age_first_use_primary: string | null;    // ZAA.9
-  drug_type_secondary: string | null;      // ZAA.10
-  method_secondary: string | null;         // ZAA.11
-  frequency_secondary: string | null;      // ZAA.12
-  age_first_use_secondary: string | null;  // ZAA.13
-  drug_type_tertiary: string | null;       // ZAA.14
-  method_tertiary: string | null;          // ZAA.15
-  frequency_tertiary: string | null;       // ZAA.16
-  age_first_use_tertiary: string | null;   // ZAA.17
-  arrests_prior_30_days: string | null;    // ZAA.18
-  social_connectedness: string | null;     // ZAA.19
-  smi_sed_status: string | null;           // ZAA.20
-  system_transaction_type: string | null;  // ZAA.21
-  client_transaction_type: string | null;  // ZAA.22
-  discharge_client_transaction_type: string | null; // ZAA.23
-  first_available_appointment: string | null; // ZAA.24
-  female_with_dependent_children: string | null; // ZAA.25
-  independent_living_status: string | null; // ZAA.26
-  pregnant_status: string | null;          // ZAA.27
-  gender_identity: string | null;          // ZAA.28
-  // Assessment Fields (ZAA.29-52)
-  assessment_columbia_date: string | null;       // ZAA.29
-  assessment_columbia_value: string | null;      // ZAA.30
-  assessment_bmi_date: string | null;            // ZAA.31
-  assessment_bmi_value: string | null;           // ZAA.32
-  assessment_bmi_followup_date: string | null;   // ZAA.33
-  assessment_bmi_followup_value: string | null;  // ZAA.34
-  assessment_phq9_date: string | null;           // ZAA.35
-  assessment_phq9_value: string | null;          // ZAA.36
-  assessment_same_day_access_date: string | null; // ZAA.37
-  assessment_same_day_access_value: string | null; // ZAA.38
-  assessment_first_appt_offered_date: string | null; // ZAA.39
-  assessment_first_appt_offered_value: string | null; // ZAA.40
-  assessment_primary_care_date: string | null;   // ZAA.41
-  assessment_primary_care_value: string | null;  // ZAA.42
-  assessment_antipsychotic_date: string | null;  // ZAA.43
-  assessment_antipsychotic_value: string | null; // ZAA.44
-  assessment_metabolic_date: string | null;      // ZAA.45
-  assessment_metabolic_value: string | null;     // ZAA.46
-  assessment_dla20_date: string | null;          // ZAA.47
-  assessment_dla20_value: string | null;         // ZAA.48
-  assessment_referral_dest_date: string | null;  // ZAA.49
-  assessment_referral_dest_value: string | null; // ZAA.50
-  assessment_tuberculosis_date: string | null;   // ZAA.51
-  assessment_tuberculosis_value: string | null;  // ZAA.52
 }
 
 interface ValidationResult {
@@ -157,10 +59,10 @@ interface ValidationResult {
 /**
  * Convert PatientRecord to RecordToValidate for the validation engine
  */
-function toValidationRecord(record: PatientRecord): RecordToValidate {
+function toValidationRecord(record: PatientRecord, agencyCode: string): RecordToValidate {
   return {
     message_type: record.message_type,
-    agency_code: AGENCY_CODE,
+    agency_code: agencyCode,
     consumer_id: record.consumer_id,
     first_name: record.first_name,
     last_name: record.last_name,
@@ -235,12 +137,12 @@ function toValidationRecord(record: PatientRecord): RecordToValidate {
 }
 
 /**
- * Validate a patient record against ALL DBHDS business rules
- * Uses the comprehensive validation engine from lib/validation-engine.ts
+ * Validate a patient record against DB-driven business rules for the given agency.
+ * Uses the async DB-driven validation engine from lib/validation-engine-db.ts
  */
-function validateRecord(record: PatientRecord): ValidationResult {
-  const validationRecord = toValidationRecord(record);
-  const result = validateWithEngine(validationRecord);
+async function validateRecordPipeline(record: PatientRecord, agencyId: number, agencyCode: string): Promise<ValidationResult> {
+  const validationRecord = toValidationRecord(record, agencyCode);
+  const result = await validateRecordForAgency(validationRecord, agencyId);
 
   // Convert validation engine result to pipeline format
   const errors: ValidationResult['errors'] = [
@@ -295,24 +197,13 @@ function categorizePrevalidationError(ruleId: string): string {
   return 'fatal';
 }
 
-// Format date for HL7 (YYYYMMDD) - handles both Date objects and strings from PostgreSQL
-function formatHL7Date(dateVal: string | Date | null | undefined): string {
-  if (!dateVal) return '';
-  // Handle Date objects from PostgreSQL
-  if (dateVal instanceof Date) {
-    return dateVal.toISOString().slice(0, 10).replace(/-/g, '');
-  }
-  // Handle string dates
-  const date = new Date(String(dateVal));
-  return date.toISOString().slice(0, 10).replace(/-/g, '');
-}
-
 // Safe date formatter for validation records - returns string or undefined
 function safeFormatDate(dateVal: string | Date | null | undefined): string | undefined {
   if (!dateVal) return undefined;
   return formatHL7Date(dateVal) || undefined;
 }
 
+<<<<<<< HEAD
 // Format datetime for HL7 (YYYYMMDDHHmmss)
 function formatHL7DateTime(date: Date = new Date()): string {
   return date.toISOString().slice(0, 19).replace(/[-:T]/g, '').slice(0, 14);
@@ -448,11 +339,66 @@ function buildHL7Message(record: PatientRecord, diagnoses: DiagnosisRecord[], in
   };
 }
 
+=======
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
 // POST /api/pipeline - Execute pipeline
 export async function POST(request: NextRequest) {
   try {
     const data = await request.json();
-    const { visitIds } = data;
+    const { visitIds, customer_id } = data;
+
+    // Resolve customer and agency — default to Fairfax CSB for backward compat
+    let agencyId: number;
+    let agencyCode: string;
+    let submissionFormat: string;
+    let customerConfig: SubmissionCustomerConfig;
+
+    if (customer_id) {
+      const customer = await customerQueries.getById(customer_id);
+      if (!customer) {
+        return NextResponse.json({ error: `Customer ${customer_id} not found` }, { status: 404 });
+      }
+      agencyId = customer.agency_id;
+      agencyCode = customer.agency_reporting_code || customer.agency_code;
+      submissionFormat = customer.submission_format || 'hl7_v28';
+      customerConfig = {
+        agencyCode,
+        agencyName: customer.agency_name || 'DBHDS',
+        customerName: customer.name,
+        ehrSystem: customer.ehr_system || 'EHR',
+        submissionFormat,
+      };
+    } else {
+      // Default: look up first customer (backward compat for existing callers)
+      const defaultCustomer = await customerQueries.getByCode('fairfax_csb');
+      if (defaultCustomer) {
+        agencyId = defaultCustomer.agency_id;
+        agencyCode = defaultCustomer.agency_reporting_code || defaultCustomer.agency_code;
+        submissionFormat = defaultCustomer.submission_format || 'hl7_v28';
+        customerConfig = {
+          agencyCode,
+          agencyName: defaultCustomer.agency_name || 'DBHDS',
+          customerName: defaultCustomer.name,
+          ehrSystem: defaultCustomer.ehr_system || 'NextGen',
+          submissionFormat,
+        };
+      } else {
+        const dbhds = await agencyQueries.getByCode('DBHDS');
+        agencyId = dbhds?.id ?? 1;
+        agencyCode = '23A';
+        submissionFormat = 'hl7_v28';
+        customerConfig = {
+          agencyCode: '23A',
+          agencyName: 'DBHDS',
+          customerName: 'Fairfax CSB',
+          ehrSystem: 'NextGen',
+          submissionFormat: 'hl7_v28',
+        };
+      }
+    }
+
+    // Get the appropriate builder for this customer's submission format
+    const builder = getSubmissionBuilder(submissionFormat);
 
     // Generate batch ID
     const now = new Date();
@@ -557,8 +503,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Process records
-    const validMessages: { hl7Content: string; messageControlId: string; record: PatientRecord }[] = [];
+    // Process records — content/trackingId come from the format-specific builder
+    const validMessages: { content: string; trackingId: string; record: PatientRecord }[] = [];
     const allErrors: Array<{
       patient_id: number;
       visit_id: number;
@@ -568,8 +514,8 @@ export async function POST(request: NextRequest) {
     let rejectedCount = 0;
 
     for (const record of records) {
-      // Validate record
-      const validation = validateRecord(record);
+      // Validate record against DB-driven rules for this agency
+      const validation = await validateRecordPipeline(record, agencyId, agencyCode);
 
       if (validation.isValid) {
         // Get diagnoses for this visit
@@ -584,11 +530,11 @@ export async function POST(request: NextRequest) {
           [record.patient_id]
         );
 
-        // Build HL7 message
-        const hl7Result = buildHL7Message(record, diagnoses, insurances);
+        // Build submission content using format-specific builder
+        const buildResult = builder.buildRecord(record, diagnoses, insurances, customerConfig);
         validMessages.push({
-          hl7Content: hl7Result.hl7Content,
-          messageControlId: hl7Result.messageControlId,
+          content: buildResult.content,
+          trackingId: buildResult.trackingId,
           record,
         });
         validCount++;
@@ -612,23 +558,23 @@ export async function POST(request: NextRequest) {
     let directSubmissionResults: Map<string, { success: boolean; ackCode: string | null; errors: Array<{ code: string; message: string; severity: string }> }> | null = null;
 
     if (validMessages.length > 0) {
-      if (isDBHDSDirectEnabled()) {
-        // Direct DBHDS API submission (no Mirth required)
+      if (isDBHDSDirectEnabled() && submissionFormat === 'hl7_v28') {
+        // Direct DBHDS API submission (HL7 format only, no Mirth required)
         console.log(`Submitting ${validMessages.length} messages via ${getSubmissionModeLabel(submissionMode)}`);
 
         const batchResult = await submitBatch(
-          validMessages.map(m => m.hl7Content),
+          validMessages.map(m => m.content),
           batchId,
           (completed, total) => {
-            console.log(`Submitted ${completed}/${total} messages to DBHDS`);
+            console.log(`Submitted ${completed}/${total} messages to ${customerConfig.agencyName}`);
           }
         );
 
-        // Map results by message control ID for later processing
+        // Map results by tracking ID for later processing
         directSubmissionResults = new Map();
         batchResult.results.forEach((result, index) => {
           const msg = validMessages[index];
-          directSubmissionResults!.set(msg.messageControlId, {
+          directSubmissionResults!.set(msg.trackingId, {
             success: result.success,
             ackCode: result.ackCode,
             errors: result.errors.map(e => ({
@@ -639,14 +585,16 @@ export async function POST(request: NextRequest) {
           });
         });
 
-        console.log(`DBHDS submission complete: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings`);
+        console.log(`${customerConfig.agencyName} submission complete: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings`);
       } else {
-        // Legacy Mirth file-based submission
-        const fileName = `DBHDS_ADT_${formatHL7DateTime()}.hl7`;
+        // File-based submission (Mirth pickup for HL7, or output file for other formats)
+        const fileName = builder.generateFileName(batchId, customerConfig);
         hl7FilePath = path.join(MIRTH_OUTPUT_DIR, fileName);
-        // Join messages with CRLF separator
-        fs.writeFileSync(hl7FilePath, validMessages.map(m => m.hl7Content).join('\r\n'));
-        console.log(`Wrote ${validMessages.length} messages to ${hl7FilePath} for Mirth pickup`);
+
+        // Join pre-built content with format-appropriate separator
+        const fileContent = validMessages.map(m => m.content).join(submissionFormat === 'hl7_v28' ? '\r\n' : '\n');
+        fs.writeFileSync(hl7FilePath, fileContent);
+        console.log(`Wrote ${validMessages.length} records to ${hl7FilePath} for pickup`);
       }
     }
 
@@ -675,20 +623,20 @@ export async function POST(request: NextRequest) {
         completed_at: new Date().toISOString(),
       });
 
-      // Track individual HL7 messages - include ACK status if using direct submission
+      // Track individual messages - include ACK status if using direct submission
       for (const msg of validMessages) {
-        const directResult = directSubmissionResults?.get(msg.messageControlId);
+        const directResult = directSubmissionResults?.get(msg.trackingId);
         const messageStatus = directResult
           ? (directResult.success ? 'accepted' : 'rejected')
-          : 'pending'; // Pending if using Mirth (waiting for ACK file)
+          : 'pending'; // Pending if using Mirth/file-based (waiting for response)
 
         const hl7MsgResult = await hl7MessageQueries.insert({
           batch_id: batchDbId,
           patient_id: msg.record.patient_id,
           visit_id: msg.record.visit_id,
-          message_control_id: msg.messageControlId,
+          message_control_id: msg.trackingId,
           message_type: msg.record.message_type,
-          hl7_content: msg.hl7Content,
+          hl7_content: msg.content,
           status: messageStatus,
           validation_status: 'passed',
           validation_errors_json: directResult?.errors?.length
@@ -769,12 +717,12 @@ export async function POST(request: NextRequest) {
     });
 
     // Count direct submission results
-    let dbhdsAccepted = 0;
-    let dbhdsRejected = 0;
+    let directAccepted = 0;
+    let directRejected = 0;
     if (directSubmissionResults) {
       directSubmissionResults.forEach(r => {
-        if (r.success) dbhdsAccepted++;
-        else dbhdsRejected++;
+        if (r.success) directAccepted++;
+        else directRejected++;
       });
     }
 
@@ -784,10 +732,12 @@ export async function POST(request: NextRequest) {
       totalRecords: records.length,
       validRecords: validCount,
       rejectedRecords: rejectedCount,
+      submissionFormat,
+      agencyName: customerConfig.agencyName,
       submissionMode: getSubmissionModeLabel(submissionMode),
-      submissionDetails: isDBHDSDirectEnabled()
-        ? { method: 'direct', accepted: dbhdsAccepted, rejected: dbhdsRejected }
-        : { method: 'mirth', hl7FilePath },
+      submissionDetails: isDBHDSDirectEnabled() && submissionFormat === 'hl7_v28'
+        ? { method: 'direct', accepted: directAccepted, rejected: directRejected }
+        : { method: 'file', filePath: hl7FilePath },
       errors: allErrors.flatMap(e => e.errors),
     });
   } catch (error) {

@@ -5,7 +5,9 @@
 import ExcelJS from 'exceljs';
 import path from 'path';
 import fs from 'fs';
-import { allLookups } from './lookups';
+
+// Lookup map type — matches the shape returned by getAllCodeTablesForAgency()
+export type LookupMap = Record<string, Array<{ code: string; description: string }>>;
 
 // Error record structure for fix file generation
 export interface PreflightError {
@@ -109,16 +111,17 @@ const FIELD_TO_LOOKUP: Record<string, string> = {
 };
 
 /**
- * Get valid values for a field based on DBHDS lookup tables
+ * Get valid values for a field based on agency lookup tables.
+ * @param field - HL7 field reference or DB column name (e.g. 'PID-8', 'gender_code')
+ * @param lookups - DB-loaded lookup tables (from getAllCodeTablesForAgency)
  */
-export function getValidValuesForField(field: string): string[] {
+export function getValidValuesForField(field: string, lookups: LookupMap = {}): string[] {
   const lookupType = FIELD_TO_LOOKUP[field];
-  if (!lookupType || !(lookupType in allLookups)) {
+  if (!lookupType || !lookups[lookupType]) {
     return [];
   }
 
-  const lookup = allLookups[lookupType as keyof typeof allLookups];
-  return lookup.map((opt) => `${opt.code} - ${opt.description}`);
+  return lookups[lookupType].map((opt) => `${opt.code} - ${opt.description}`);
 }
 
 /**
@@ -131,12 +134,17 @@ export function formatValidValues(values: string[]): string {
 }
 
 /**
- * Generate XLSX fix file from validation errors
+ * Generate XLSX fix file from validation errors.
+ * @param preflightId - Batch/preflight identifier
+ * @param errors - Validation errors to include
+ * @param outputDir - Directory to write the XLSX file
+ * @param lookups - DB-loaded lookup tables (from getAllCodeTablesForAgency). Used for valid-value dropdowns.
  */
 export async function generateFixFile(
   preflightId: string,
   errors: PreflightError[],
-  outputDir: string
+  outputDir: string,
+  lookups: LookupMap = {}
 ): Promise<FixFileResult> {
   try {
     // Ensure output directory exists
@@ -213,7 +221,7 @@ export async function generateFixFile(
 
       const validValues = error.valid_values.length > 0
         ? error.valid_values
-        : getValidValuesForField(error.error_field);
+        : getValidValuesForField(error.error_field, lookups);
 
       // Calculate days old if not provided
       const daysOld = error.days_old ?? (error.error_date

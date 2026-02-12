@@ -1172,11 +1172,44 @@ export const monitorQueries = {
   `),
 };
 
-// =============================================================================
-// EHR Integration Queries — /api/v1/* endpoints (SP1 wrapper → Pryzma)
-// =============================================================================
+// ============================================
+// EHR API Key Operations
+// ============================================
+
+export const ehrApiKeyQueries = {
+  async getByApiKey(apiKey: string) {
+    return queryOne('SELECT * FROM ehr_api_keys WHERE api_key = $1 AND enabled = TRUE', [apiKey]);
+  },
+  async getByAgencyCode(agencyCode: string) {
+    return query('SELECT * FROM ehr_api_keys WHERE agency_code = $1 ORDER BY created_at DESC', [agencyCode]);
+  },
+  async updateLastUsed(id: number) {
+    return execute('UPDATE ehr_api_keys SET last_used_at = NOW() WHERE id = $1', [id]);
+  },
+  async insert(data: { api_key: string; agency_code: string; csb_name: string; ehr_system?: string }) {
+    const result = await execute(
+      `INSERT INTO ehr_api_keys (api_key, agency_code, csb_name, ehr_system)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [data.api_key, data.agency_code, data.csb_name, data.ehr_system || null]
+    );
+    return result.rows[0];
+  },
+};
+
+// ============================================
+// EHR Extraction Log Operations
+// ============================================
 
 export const ehrExtractionQueries = {
+  async getByExtractionId(extractionId: string) {
+    return queryOne('SELECT * FROM ehr_extractions WHERE extraction_id = $1', [extractionId]);
+  },
+  async getByAgencyCode(agencyCode: string, limit = 50) {
+    return query(
+      'SELECT * FROM ehr_extractions WHERE agency_code = $1 ORDER BY created_at DESC LIMIT $2',
+      [agencyCode, limit]
+    );
+  },
   async insert(data: {
     extraction_id: string;
     api_key_id: number;
@@ -1186,27 +1219,15 @@ export const ehrExtractionQueries = {
     accepted_records: number;
     rejected_records: number;
   }) {
-    return execute(
-      `INSERT INTO ehr_extractions
-       (extraction_id, api_key_id, agency_code, extraction_run_id, total_records, accepted_records, rejected_records)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        data.extraction_id,
-        data.api_key_id,
-        data.agency_code,
-        data.extraction_run_id || null,
-        data.total_records,
-        data.accepted_records,
-        data.rejected_records,
-      ]
+    const result = await execute(
+      `INSERT INTO ehr_extractions (
+        extraction_id, api_key_id, agency_code, extraction_run_id,
+        total_records, accepted_records, rejected_records
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [data.extraction_id, data.api_key_id, data.agency_code, data.extraction_run_id || null,
+       data.total_records, data.accepted_records, data.rejected_records]
     );
-  },
-
-  async getByExtractionId(extractionId: string) {
-    return queryOne(
-      'SELECT * FROM ehr_extractions WHERE extraction_id = $1',
-      [extractionId]
-    );
+    return result.rows[0];
   },
 
   async getRecent(agencyCode: string, limit: number = 20) {
@@ -1214,6 +1235,250 @@ export const ehrExtractionQueries = {
       'SELECT * FROM ehr_extractions WHERE agency_code = $1 ORDER BY created_at DESC LIMIT $2',
       [agencyCode, limit]
     );
+  },
+};
+
+// ============================================
+// Customer Operations
+// ============================================
+
+export const customerQueries = {
+  async getAll() {
+    return query(`
+      SELECT c.*, sa.name as agency_name, sa.code as agency_code, sa.full_name as agency_full_name,
+             sa.state_code as agency_state_code, sa.agency_type
+      FROM customers c
+      JOIN state_agencies sa ON c.agency_id = sa.id
+      WHERE c.active = TRUE
+      ORDER BY c.name
+    `);
+  },
+  async getById(id: number) {
+    return queryOne(`
+      SELECT c.*, sa.name as agency_name, sa.code as agency_code, sa.full_name as agency_full_name,
+             sa.state_code as agency_state_code, sa.agency_type
+      FROM customers c
+      JOIN state_agencies sa ON c.agency_id = sa.id
+      WHERE c.id = $1
+    `, [id]);
+  },
+  async getByCode(code: string) {
+    return queryOne(`
+      SELECT c.*, sa.name as agency_name, sa.code as agency_code, sa.full_name as agency_full_name,
+             sa.state_code as agency_state_code, sa.agency_type
+      FROM customers c
+      JOIN state_agencies sa ON c.agency_id = sa.id
+      WHERE c.code = $1
+    `, [code]);
+  },
+  async getByAgencyId(agencyId: number) {
+    return queryOne(`
+      SELECT c.*, sa.name as agency_name, sa.code as agency_code, sa.full_name as agency_full_name,
+             sa.state_code as agency_state_code, sa.agency_type
+      FROM customers c
+      JOIN state_agencies sa ON c.agency_id = sa.id
+      WHERE c.agency_id = $1 AND c.active = TRUE
+    `, [agencyId]);
+  },
+};
+
+// ============================================
+// Validation Rule Operations (DB-Driven)
+// ============================================
+
+export const validationRuleQueries = {
+  async getActiveByAgency(agencyId: number) {
+    return query(
+      'SELECT * FROM validation_rules WHERE agency_id = $1 AND active = TRUE ORDER BY rule_type, rule_code',
+      [agencyId]
+    );
+  },
+  async getByFieldAndAgency(agencyId: number, fieldName: string) {
+    return query(
+      'SELECT * FROM validation_rules WHERE agency_id = $1 AND field_name = $2 AND active = TRUE ORDER BY rule_type',
+      [agencyId, fieldName]
+    );
+  },
+  async getRequiredFieldRules(agencyId: number, messageType?: string) {
+    if (messageType) {
+      return query(
+        `SELECT * FROM validation_rules
+         WHERE agency_id = $1 AND rule_type = 'required_field' AND active = TRUE
+         AND (applies_to_message_types IS NULL OR $2 = ANY(applies_to_message_types))
+         ORDER BY rule_code`,
+        [agencyId, messageType]
+      );
+    }
+    return query(
+      `SELECT * FROM validation_rules
+       WHERE agency_id = $1 AND rule_type = 'required_field' AND active = TRUE
+       ORDER BY rule_code`,
+      [agencyId]
+    );
+  },
+  async getCodeTableRules(agencyId: number) {
+    return query(
+      `SELECT * FROM validation_rules
+       WHERE agency_id = $1 AND rule_type = 'code_table' AND active = TRUE
+       ORDER BY rule_code`,
+      [agencyId]
+    );
+  },
+  async getFormatRules(agencyId: number) {
+    return query(
+      `SELECT * FROM validation_rules
+       WHERE agency_id = $1 AND rule_type IN ('format', 'custom') AND active = TRUE
+       ORDER BY rule_code`,
+      [agencyId]
+    );
+  },
+  async getDateRules(agencyId: number) {
+    return query(
+      `SELECT * FROM validation_rules
+       WHERE agency_id = $1 AND rule_type = 'date' AND active = TRUE
+       ORDER BY rule_code`,
+      [agencyId]
+    );
+  },
+  async getCrossFieldRules(agencyId: number) {
+    return query(
+      `SELECT * FROM validation_rules
+       WHERE agency_id = $1 AND rule_type IN ('cross_field', 'custom') AND active = TRUE
+       ORDER BY rule_code`,
+      [agencyId]
+    );
+  },
+  async getByRuleCode(agencyId: number, ruleCode: string) {
+    return queryOne(
+      'SELECT * FROM validation_rules WHERE agency_id = $1 AND rule_code = $2',
+      [agencyId, ruleCode]
+    );
+  },
+};
+
+// ============================================
+// Code Table Operations (DB-Driven Lookups)
+// ============================================
+
+export const codeTableQueries = {
+  async getByAgencyAndName(agencyId: number, tableName: string) {
+    return queryOne(
+      'SELECT * FROM agency_code_tables WHERE agency_id = $1 AND table_name = $2',
+      [agencyId, tableName]
+    );
+  },
+  async getValuesByAgencyAndTable(agencyId: number, tableName: string) {
+    return query(`
+      SELECT acv.code, acv.description, acv.display_text, acv.sort_order
+      FROM agency_code_values acv
+      JOIN agency_code_tables act ON acv.code_table_id = act.id
+      WHERE act.agency_id = $1 AND act.table_name = $2 AND acv.active = TRUE
+      ORDER BY acv.sort_order
+    `, [agencyId, tableName]);
+  },
+  async getAllTablesForAgency(agencyId: number) {
+    return query(
+      'SELECT * FROM agency_code_tables WHERE agency_id = $1 ORDER BY table_name',
+      [agencyId]
+    );
+  },
+  async getAllValuesForAgency(agencyId: number) {
+    return query(`
+      SELECT act.table_name, acv.code, acv.description, acv.display_text, acv.sort_order
+      FROM agency_code_values acv
+      JOIN agency_code_tables act ON acv.code_table_id = act.id
+      WHERE act.agency_id = $1 AND acv.active = TRUE
+      ORDER BY act.table_name, acv.sort_order
+    `, [agencyId]);
+  },
+  async getValidCodes(agencyId: number, tableName: string) {
+    return query(`
+      SELECT acv.code
+      FROM agency_code_values acv
+      JOIN agency_code_tables act ON acv.code_table_id = act.id
+      WHERE act.agency_id = $1 AND act.table_name = $2 AND acv.active = TRUE
+    `, [agencyId, tableName]);
+  },
+};
+
+// ============================================
+// Submission Config Operations
+// ============================================
+
+export const submissionConfigQueries = {
+  async getByAgencyId(agencyId: number) {
+    return query(
+      'SELECT * FROM submission_configs WHERE agency_id = $1 AND active = TRUE ORDER BY format_type',
+      [agencyId]
+    );
+  },
+  async getByAgencyAndFormat(agencyId: number, formatType: string) {
+    return queryOne(
+      'SELECT * FROM submission_configs WHERE agency_id = $1 AND format_type = $2 AND active = TRUE',
+      [agencyId, formatType]
+    );
+  },
+};
+
+// ============================================
+// Customer-Scoped Query Variants
+// ============================================
+
+export const customerScopedQueries = {
+  // Patient queries scoped by customer
+  async getPatientsByCustomer(customerId: number) {
+    return query('SELECT * FROM patients WHERE customer_id = $1 ORDER BY created_at DESC', [customerId]);
+  },
+  async getPatientCountByCustomer(customerId: number) {
+    const result = await queryOne<{ count: string }>('SELECT COUNT(*) as count FROM patients WHERE customer_id = $1', [customerId]);
+    return parseInt(result?.count || '0');
+  },
+
+  // Batch queries scoped by customer
+  async getBatchesByCustomer(customerId: number) {
+    return query('SELECT * FROM batches WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50', [customerId]);
+  },
+
+  // Rejection queue scoped by customer
+  async getRejectionsByCustomer(customerId: number) {
+    return query(`
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      FROM rejection_queue r
+      LEFT JOIN patients p ON r.patient_id = p.id
+      LEFT JOIN batches b ON r.batch_id = b.id
+      WHERE r.customer_id = $1
+      ORDER BY r.priority DESC, r.created_at DESC
+    `, [customerId]);
+  },
+  async getPendingRejectionsByCustomer(customerId: number) {
+    return query(`
+      SELECT r.*, p.first_name, p.last_name, p.consumer_id, b.batch_id as batch_number
+      FROM rejection_queue r
+      LEFT JOIN patients p ON r.patient_id = p.id
+      LEFT JOIN batches b ON r.batch_id = b.id
+      WHERE r.customer_id = $1 AND r.status = 'pending'
+      ORDER BY r.priority DESC, r.created_at DESC
+    `, [customerId]);
+  },
+
+  // Pipeline logs scoped by customer
+  async getLogsByCustomer(customerId: number) {
+    return query(
+      'SELECT * FROM pipeline_logs WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 500',
+      [customerId]
+    );
+  },
+
+  // Dashboard stats scoped by customer
+  async getStatsByCustomer(customerId: number) {
+    return queryOne(`
+      SELECT
+        (SELECT COUNT(*) FROM patients WHERE customer_id = $1) as total_patients,
+        (SELECT COUNT(*) FROM batches WHERE customer_id = $1) as total_batches,
+        (SELECT COUNT(*) FROM rejection_queue WHERE customer_id = $1 AND status = 'pending') as pending_rejections,
+        (SELECT COUNT(*) FROM pipeline_logs WHERE customer_id = $1 AND level IN ('error', 'fatal')
+          AND created_at > NOW() - INTERVAL '24 hours') as recent_errors
+    `, [customerId]);
   },
 };
 

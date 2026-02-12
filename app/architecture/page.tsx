@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Database,
   Server,
@@ -18,124 +18,127 @@ import {
   X,
   Loader2,
 } from 'lucide-react';
+import { useRole } from '@/lib/role-context';
 
-// AI Guide explanations for architecture components
-const AI_EXPLANATIONS: Record<string, { title: string; explanation: string; keyPoints: string[] }> = {
-  ehr: {
-    title: 'NextGen EHR Integration',
-    explanation: 'NextGen is the primary Electronic Health Record system used by Fairfax-Falls Church CSB. Patient demographics, encounters, diagnoses, and insurance information flow from NextGen into Pryzma for state reporting. This integration ensures clinical staff continue working in their familiar EHR while Pryzma handles the complex DBHDS formatting requirements.',
-    keyPoints: [
-      'Source of truth for patient demographics (PID segment)',
-      'Encounter data maps to patient visits (PV1 segment)',
-      'Diagnoses become DG1 segments in HL7 messages',
-      'All data corrections must be made here, not in Pryzma',
-    ],
-  },
-  manual: {
-    title: 'Manual Entry Form',
-    explanation: 'The admission form provides a structured interface for entering new patient data when direct EHR integration is not available. The 8-tab workflow guides staff through all required DBHDS fields with real-time validation, catching errors before submission.',
-    keyPoints: [
-      '8 tabs: Patient, Visit, Substance Use (3), Clinical, Assessments, Diagnosis, Insurance',
-      'Pre-validation highlights errors before batch processing',
-      'Maps directly to HL7 segments (PID, PV1, ZAA, DG1, IN1)',
-      'Useful for data entry audits and manual overrides',
-    ],
-  },
-  import: {
-    title: 'CSV Batch Import',
-    explanation: 'For bulk data migration or batch uploads from external systems, CSV import processes multiple patient records simultaneously. The system validates all records before committing, providing a detailed error report for any issues.',
-    keyPoints: [
-      'Supports bulk migration from legacy systems',
-      'Pre-import validation catches formatting issues',
-      'Maps CSV columns to DBHDS field requirements',
-      'Useful for historical data backfills',
-    ],
-  },
-  validation: {
-    title: 'Validation Engine - 70+ DBHDS Rules',
-    explanation: 'The validation engine implements all business rules from the Virginia DBHDS CSB Data Business Rules specification. Each record is checked against message-type-specific requirements (A01 vs A03 have different required fields), code table lookups, format validation, and cross-field logic.',
-    keyPoints: [
-      'Message-type rules: A01 (Admit), A03 (Discharge), A05 (Pre-admit), A08 (Update)',
-      'Code tables: Gender (01A-98A), Race, Drug Types, Discharge Status, etc.',
-      'Format checks: SSN (9 digits), Medicaid (12 digits), dates, phone numbers',
-      'Cross-field: Pregnant status requires Female gender, SMI/SED age requirements',
-    ],
-  },
-  transform: {
-    title: 'Code Mapper - DBHDS Lookup Tables',
-    explanation: 'DBHDS requires specific coded values, not human-readable text. The Code Mapper transforms input like "Male" to "01A" or "Heroin" to "04A". Over 30 lookup tables contain 500+ valid codes that must match exactly.',
-    keyPoints: [
-      'Gender: 01A (Male), 02A (Female), 97A (Other), 98A (Unknown)',
-      'Race: 01A through 07A plus 97A (Unknown)',
-      'Drug Types: 01A (Alcohol) through 99A (None)',
-      'All codes from DBHDS EDW Interface Design specification',
-    ],
-  },
-  hl7: {
-    title: 'HL7 v2.8 Message Builder',
-    explanation: 'Generates compliant HL7 version 2.8 ADT (Admit/Discharge/Transfer) messages. Each message contains multiple segments with specific field positions. The ZAA segment is a custom Virginia DBHDS segment with 52 fields for behavioral health data.',
-    keyPoints: [
-      'MSH: Message header with Agency Code 23A (Fairfax-Falls Church)',
-      'PID: Patient identification - 17 demographic fields',
-      'PV1: Patient visit - admission/discharge dates and status',
-      'ZAA: Custom behavioral health segment - 52 DBHDS-specific fields',
-      'DG1/IN1: Repeatable diagnosis and insurance segments',
-    ],
-  },
-  scheduler: {
-    title: 'Batch Scheduler - 5x Daily',
-    explanation: 'Automated batch processing runs 5 times daily to ensure timely submission to DBHDS. Each batch collects all pending records, processes them through validation and HL7 generation, and queues them for transmission.',
-    keyPoints: [
-      'Schedule: 7:00 AM, 10:00 AM, 1:00 PM, 4:00 PM, 7:00 PM',
-      'Processes records since last successful batch',
-      'Tracks status: Pending → Processing → Completed/Failed',
-      'Failed records enter rejection queue for remediation',
-    ],
-  },
-  database: {
-    title: 'PostgreSQL Database Schema',
-    explanation: 'The database stores all patient data, visit records, batch history, and rejection queue items. Tables are designed to mirror HL7 segment structure for efficient message generation. The schema supports the full DBHDS data model.',
-    keyPoints: [
-      'patients: Demographics matching PID segment',
-      'patient_visits: Admission/discharge matching PV1',
-      'zaa_segments: All 52 behavioral health fields',
-      'rejection_queue: Failed records with AI fix instructions',
-      'ai_audit_log: Compliance tracking for all AI interactions',
-    ],
-  },
-  mirth: {
-    title: 'NextGen Mirth Connect - HL7 Integration Engine',
-    explanation: 'NextGen Mirth Connect is a healthcare integration engine developed by NextGen Healthcare. It handles HL7 message routing and transmission, seamlessly integrating with NextGen EHR. Mirth reads generated messages, routes them based on type, and transmits to DBHDS via TCP/IP. ACK/NAK responses are parsed and fed back to Pryzma.',
-    keyPoints: [
-      'NextGen Healthcare integration platform',
-      'Reads HL7 files from Pryzma output directory',
-      'TCP/IP transmission to DBHDS state endpoint',
-      'Parses ACK (accepted) and NAK (rejected) responses',
-      'Full audit trail of all transmissions',
-    ],
-  },
-  dbhds: {
-    title: 'Virginia DBHDS - State Reporting System',
-    explanation: 'The Department of Behavioral Health and Developmental Services operates the Enterprise Data Warehouse (EDW) that receives all CSB submissions. DBHDS validates messages against their business rules and returns ACK for accepted records or NAK with error codes for rejections.',
-    keyPoints: [
-      'EDW receives HL7 v2.8 ADT messages via TCP/IP',
-      'Validates against state business rules',
-      'ACK response: Record accepted into state system',
-      'NAK response: Includes error code, segment, and field reference',
-    ],
-  },
-  ai: {
-    title: 'Delphi AI Monitor - Advisory Agent',
-    explanation: 'The AI State Reporting Agent provides intelligent oversight of the submission process. It analyzes validation errors, generates NextGen fix instructions, monitors batch health, and answers questions about DBHDS requirements. Critically, the AI is advisory-only - it never modifies data automatically.',
-    keyPoints: [
-      'Error Analysis: AI explains why errors occurred and how to fix in NextGen',
-      'Batch Monitoring: Tracks success rates, trends, and generates alerts',
-      'Knowledge Assistant: Answers questions about DBHDS rules and HL7 formats',
-      'All interactions logged in ai_audit_log for compliance',
-      'Advisory-only: Staff must make all corrections in NextGen EHR',
-    ],
-  },
-};
+// AI Guide explanations for architecture components — built dynamically
+function buildAiExplanations(agencyName: string, customerName: string, agencyCode: string, ehrSystem: string): Record<string, { title: string; explanation: string; keyPoints: string[] }> {
+  return {
+    ehr: {
+      title: `${ehrSystem} EHR Integration`,
+      explanation: `${ehrSystem} is the primary Electronic Health Record system used by ${customerName}. Patient demographics, encounters, diagnoses, and insurance information flow from ${ehrSystem} into Pryzma for state reporting. This integration ensures clinical staff continue working in their familiar EHR while Pryzma handles the complex ${agencyName} formatting requirements.`,
+      keyPoints: [
+        'Source of truth for patient demographics (PID segment)',
+        'Encounter data maps to patient visits (PV1 segment)',
+        'Diagnoses become DG1 segments in HL7 messages',
+        'All data corrections must be made here, not in Pryzma',
+      ],
+    },
+    manual: {
+      title: 'Manual Entry Form',
+      explanation: `The admission form provides a structured interface for entering new patient data when direct EHR integration is not available. The 8-tab workflow guides staff through all required ${agencyName} fields with real-time validation, catching errors before submission.`,
+      keyPoints: [
+        '8 tabs: Patient, Visit, Substance Use (3), Clinical, Assessments, Diagnosis, Insurance',
+        'Pre-validation highlights errors before batch processing',
+        'Maps directly to HL7 segments (PID, PV1, ZAA, DG1, IN1)',
+        'Useful for data entry audits and manual overrides',
+      ],
+    },
+    import: {
+      title: 'CSV Batch Import',
+      explanation: 'For bulk data migration or batch uploads from external systems, CSV import processes multiple patient records simultaneously. The system validates all records before committing, providing a detailed error report for any issues.',
+      keyPoints: [
+        'Supports bulk migration from legacy systems',
+        'Pre-import validation catches formatting issues',
+        `Maps CSV columns to ${agencyName} field requirements`,
+        'Useful for historical data backfills',
+      ],
+    },
+    validation: {
+      title: `Validation Engine - ${agencyName} Rules`,
+      explanation: `The validation engine implements all business rules from the ${agencyName} specification. Each record is checked against message-type-specific requirements (A01 vs A03 have different required fields), code table lookups, format validation, and cross-field logic.`,
+      keyPoints: [
+        'Message-type rules: A01 (Admit), A03 (Discharge), A05 (Pre-admit), A08 (Update)',
+        'Code tables: Gender (01A-98A), Race, Drug Types, Discharge Status, etc.',
+        'Format checks: SSN (9 digits), Medicaid (12 digits), dates, phone numbers',
+        'Cross-field: Pregnant status requires Female gender, SMI/SED age requirements',
+      ],
+    },
+    transform: {
+      title: `Code Mapper - ${agencyName} Lookup Tables`,
+      explanation: `${agencyName} requires specific coded values, not human-readable text. The Code Mapper transforms input like "Male" to "01A" or "Heroin" to "04A". Over 30 lookup tables contain 500+ valid codes that must match exactly.`,
+      keyPoints: [
+        'Gender: 01A (Male), 02A (Female), 97A (Other), 98A (Unknown)',
+        'Race: 01A through 07A plus 97A (Unknown)',
+        'Drug Types: 01A (Alcohol) through 99A (None)',
+        `All codes from ${agencyName} Interface Design specification`,
+      ],
+    },
+    hl7: {
+      title: 'HL7 v2.8 Message Builder',
+      explanation: `Generates compliant HL7 version 2.8 ADT (Admit/Discharge/Transfer) messages. Each message contains multiple segments with specific field positions. The ZAA segment is a custom ${agencyName} segment with 52 fields for behavioral health data.`,
+      keyPoints: [
+        `MSH: Message header with Agency Code ${agencyCode} (${customerName})`,
+        'PID: Patient identification - 17 demographic fields',
+        'PV1: Patient visit - admission/discharge dates and status',
+        `ZAA: Custom behavioral health segment - 52 ${agencyName}-specific fields`,
+        'DG1/IN1: Repeatable diagnosis and insurance segments',
+      ],
+    },
+    scheduler: {
+      title: 'Batch Scheduler - 5x Daily',
+      explanation: `Automated batch processing runs 5 times daily to ensure timely submission to ${agencyName}. Each batch collects all pending records, processes them through validation and HL7 generation, and queues them for transmission.`,
+      keyPoints: [
+        'Schedule: 7:00 AM, 10:00 AM, 1:00 PM, 4:00 PM, 7:00 PM',
+        'Processes records since last successful batch',
+        'Tracks status: Pending → Processing → Completed/Failed',
+        'Failed records enter rejection queue for remediation',
+      ],
+    },
+    database: {
+      title: 'PostgreSQL Database Schema',
+      explanation: `The database stores all patient data, visit records, batch history, and rejection queue items. Tables are designed to mirror HL7 segment structure for efficient message generation. The schema supports the full ${agencyName} data model.`,
+      keyPoints: [
+        'patients: Demographics matching PID segment',
+        'patient_visits: Admission/discharge matching PV1',
+        'zaa_segments: All 52 behavioral health fields',
+        'rejection_queue: Failed records with AI fix instructions',
+        'ai_audit_log: Compliance tracking for all AI interactions',
+      ],
+    },
+    mirth: {
+      title: `${ehrSystem} Mirth Connect - HL7 Integration Engine`,
+      explanation: `${ehrSystem} Mirth Connect is a healthcare integration engine. It handles HL7 message routing and transmission, seamlessly integrating with ${ehrSystem} EHR. Mirth reads generated messages, routes them based on type, and transmits to ${agencyName} via TCP/IP. ACK/NAK responses are parsed and fed back to Pryzma.`,
+      keyPoints: [
+        `${ehrSystem} Healthcare integration platform`,
+        'Reads HL7 files from Pryzma output directory',
+        `TCP/IP transmission to ${agencyName} state endpoint`,
+        'Parses ACK (accepted) and NAK (rejected) responses',
+        'Full audit trail of all transmissions',
+      ],
+    },
+    dbhds: {
+      title: `${agencyName} - State Reporting System`,
+      explanation: `${agencyName} operates the Enterprise Data Warehouse (EDW) that receives all CSB submissions. ${agencyName} validates messages against their business rules and returns ACK for accepted records or NAK with error codes for rejections.`,
+      keyPoints: [
+        'EDW receives HL7 v2.8 ADT messages via TCP/IP',
+        'Validates against state business rules',
+        'ACK response: Record accepted into state system',
+        'NAK response: Includes error code, segment, and field reference',
+      ],
+    },
+    ai: {
+      title: 'Delphi AI Monitor - Advisory Agent',
+      explanation: `The AI State Reporting Agent provides intelligent oversight of the submission process. It analyzes validation errors, generates ${ehrSystem} fix instructions, monitors batch health, and answers questions about ${agencyName} requirements. Critically, the AI is advisory-only - it never modifies data automatically.`,
+      keyPoints: [
+        `Error Analysis: AI explains why errors occurred and how to fix in ${ehrSystem}`,
+        'Batch Monitoring: Tracks success rates, trends, and generates alerts',
+        `Knowledge Assistant: Answers questions about ${agencyName} rules and HL7 formats`,
+        'All interactions logged in ai_audit_log for compliance',
+        `Advisory-only: Staff must make all corrections in ${ehrSystem} EHR`,
+      ],
+    },
+  };
+}
 
 export default function ArchitecturePage() {
   const [activeLayer, setActiveLayer] = useState<string | null>(null);
@@ -143,12 +146,23 @@ export default function ArchitecturePage() {
   const [aiExplanation, setAiExplanation] = useState<{ title: string; explanation: string; keyPoints: string[] } | null>(null);
   const [loadingExplanation, setLoadingExplanation] = useState(false);
 
+  const { currentCustomer, currentAgency } = useRole();
+  const agencyName = currentCustomer?.agency_name || currentAgency.name || 'DBHDS';
+  const customerName = currentCustomer?.name || 'CSB';
+  const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code || '23A';
+  const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
+
+  const aiExplanations = useMemo(
+    () => buildAiExplanations(agencyName, customerName, agencyCode, ehrSystem),
+    [agencyName, customerName, agencyCode, ehrSystem]
+  );
+
   const handleComponentClick = async (componentId: string) => {
     if (guideMode) {
       setLoadingExplanation(true);
       // Simulate AI thinking delay for demo effect
       await new Promise((resolve) => setTimeout(resolve, 500));
-      setAiExplanation(AI_EXPLANATIONS[componentId] || null);
+      setAiExplanation(aiExplanations[componentId] || null);
       setLoadingExplanation(false);
     } else {
       setActiveLayer(activeLayer === componentId ? null : componentId);
@@ -207,7 +221,7 @@ export default function ArchitecturePage() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">System Architecture</h1>
           <p className="mt-2 text-gray-600">
-            Pryzma State Reporting Engine - Virginia DBHDS ADT Submission System
+            Pryzma State Reporting Engine - {agencyName} Submission System
           </p>
         </div>
         <button
@@ -260,8 +274,13 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('ehr')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-blue-600" />
+<<<<<<< HEAD
               <div className="font-semibold text-gray-900">NextGen EHR</div>
               <div className="text-xs text-gray-700">Patient Records</div>
+=======
+              <div className="font-semibold text-gray-900">{ehrSystem} EHR</div>
+              <div className="text-xs text-gray-500">Patient Records</div>
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </div>
             <div
               className={`border-2 rounded-lg p-4 w-40 text-center cursor-pointer transition-all ${activeLayer === 'manual' ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-green-300'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -301,7 +320,11 @@ export default function ArchitecturePage() {
               >
                 <Shield className="w-8 h-8 mx-auto mb-2 text-yellow-600" />
                 <div className="font-semibold text-gray-900">Validation Engine</div>
+<<<<<<< HEAD
                 <div className="text-xs text-gray-700">70+ DBHDS Rules</div>
+=======
+                <div className="text-xs text-gray-500">{agencyName} Rules</div>
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
               </div>
               <div
                 className={`bg-white rounded-lg p-4 text-center cursor-pointer transition-all ${activeLayer === 'transform' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
@@ -368,8 +391,13 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('mirth')}
             >
               <Server className="w-8 h-8 mx-auto mb-2 text-orange-600" />
+<<<<<<< HEAD
               <div className="font-semibold text-gray-900">NextGen Mirth</div>
               <div className="text-xs text-gray-700">HL7 Router / TCP Sender</div>
+=======
+              <div className="font-semibold text-gray-900">{ehrSystem} Mirth</div>
+              <div className="text-xs text-gray-500">HL7 Router / TCP Sender</div>
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </div>
           </div>
 
@@ -391,9 +419,15 @@ export default function ArchitecturePage() {
               onClick={() => handleComponentClick('dbhds')}
             >
               <Globe className="w-8 h-8 mx-auto mb-2 text-red-600" />
+<<<<<<< HEAD
               <div className="font-semibold text-gray-900">VA DBHDS</div>
               <div className="text-xs text-gray-700">State Reporting System</div>
               <div className="text-xs text-gray-600 mt-1">ACK/NAK Responses</div>
+=======
+              <div className="font-semibold text-gray-900">{agencyName}</div>
+              <div className="text-xs text-gray-500">State Reporting System</div>
+              <div className="text-xs text-gray-400 mt-1">ACK/NAK Responses</div>
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
             </div>
           </div>
         </div>
@@ -403,7 +437,7 @@ export default function ArchitecturePage() {
           <div className="mt-8 p-4 bg-gray-50 rounded-lg border border-gray-200">
             {activeLayer === 'ehr' && (
               <div>
-                <h3 className="font-bold text-gray-900 mb-2">NextGen EHR Integration</h3>
+                <h3 className="font-bold text-gray-900 mb-2">{ehrSystem} EHR Integration</h3>
                 <p className="text-gray-600 text-sm">Electronic Health Record system containing patient demographics, encounters, diagnoses, and insurance information. Data can be pulled via API or exported for batch processing.</p>
               </div>
             )}
@@ -422,7 +456,7 @@ export default function ArchitecturePage() {
             {activeLayer === 'validation' && (
               <div>
                 <h3 className="font-bold text-gray-900 mb-2">Validation Engine</h3>
-                <p className="text-gray-600 text-sm mb-2">Implements 70+ DBHDS Business Rules from CSB Data Business Rules V1.7:</p>
+                <p className="text-gray-600 text-sm mb-2">Implements {agencyName} business rules:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
                   <li>Required field validation per message type (A01, A03, A05, A08)</li>
                   <li>Code table lookups (Gender, Race, Discharge Status, Drug Types, etc.)</li>
@@ -435,7 +469,7 @@ export default function ArchitecturePage() {
             {activeLayer === 'transform' && (
               <div>
                 <h3 className="font-bold text-gray-900 mb-2">Code Mapper</h3>
-                <p className="text-gray-600 text-sm mb-2">Maps input values to DBHDS-approved codes:</p>
+                <p className="text-gray-600 text-sm mb-2">Maps input values to {agencyName}-approved codes:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
                   <li>30+ lookup tables with 500+ valid codes</li>
                   <li>Gender, Race, Hispanic Origin, Military Status</li>
@@ -450,7 +484,7 @@ export default function ArchitecturePage() {
                 <h3 className="font-bold text-gray-900 mb-2">HL7 v2.8 Message Builder</h3>
                 <p className="text-gray-600 text-sm mb-2">Generates compliant ADT messages with segments:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
-                  <li><strong>MSH</strong> - Message Header (Agency: 23A)</li>
+                  <li><strong>MSH</strong> - Message Header (Agency: {agencyCode})</li>
                   <li><strong>EVN</strong> - Event Type (A01/A03/A05/A08)</li>
                   <li><strong>PID</strong> - Patient Identification (17 fields)</li>
                   <li><strong>PV1</strong> - Patient Visit (Admission, Discharge)</li>
@@ -489,13 +523,13 @@ export default function ArchitecturePage() {
             )}
             {activeLayer === 'mirth' && (
               <div>
-                <h3 className="font-bold text-gray-900 mb-2">NextGen Mirth Connect</h3>
-                <p className="text-gray-600 text-sm mb-2">NextGen Healthcare integration engine:</p>
+                <h3 className="font-bold text-gray-900 mb-2">{ehrSystem} Mirth Connect</h3>
+                <p className="text-gray-600 text-sm mb-2">{ehrSystem} Healthcare integration engine:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
-                  <li>NextGen Healthcare integration platform</li>
+                  <li>{ehrSystem} Healthcare integration platform</li>
                   <li>Reads HL7 files from output directory</li>
                   <li>Routes messages based on type and destination</li>
-                  <li>TCP/IP transmission to DBHDS endpoint</li>
+                  <li>TCP/IP transmission to {agencyName} endpoint</li>
                   <li>Receives and parses ACK/NAK responses</li>
                   <li>Logs all transactions for audit trail</li>
                 </ul>
@@ -503,8 +537,8 @@ export default function ArchitecturePage() {
             )}
             {activeLayer === 'dbhds' && (
               <div>
-                <h3 className="font-bold text-gray-900 mb-2">Virginia DBHDS</h3>
-                <p className="text-gray-600 text-sm mb-2">Department of Behavioral Health and Developmental Services:</p>
+                <h3 className="font-bold text-gray-900 mb-2">{agencyName}</h3>
+                <p className="text-gray-600 text-sm mb-2">State reporting system:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
                   <li>Receives ADT messages via HL7 v2.8</li>
                   <li>Validates against state business rules</li>
@@ -519,13 +553,13 @@ export default function ArchitecturePage() {
                 <h3 className="font-bold text-gray-900 mb-2">AI State Reporting Monitor</h3>
                 <p className="text-gray-600 text-sm mb-2">Delphi AI-powered oversight and analysis:</p>
                 <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
-                  <li><strong>Error Analysis</strong> - Analyzes validation errors and generates NextGen fix instructions</li>
+                  <li><strong>Error Analysis</strong> - Analyzes validation errors and generates {ehrSystem} fix instructions</li>
                   <li><strong>Batch Monitoring</strong> - Tracks batch health, success rates, and trends</li>
                   <li><strong>Alert Generation</strong> - Creates alerts for rejection spikes, SLA breaches</li>
-                  <li><strong>Knowledge Assistant</strong> - Answers questions about DBHDS rules and system usage</li>
+                  <li><strong>Knowledge Assistant</strong> - Answers questions about {agencyName} rules and system usage</li>
                   <li><strong>Insights</strong> - AI-generated summaries and recommendations</li>
                 </ul>
-                <p className="text-gray-600 text-sm mt-2"><strong>Note:</strong> AI is advisory-only. All data fixes must be made in NextGen EHR.</p>
+                <p className="text-gray-600 text-sm mt-2"><strong>Note:</strong> AI is advisory-only. All data fixes must be made in {ehrSystem} EHR.</p>
               </div>
             )}
           </div>
@@ -618,7 +652,7 @@ export default function ArchitecturePage() {
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
-              <span><strong>NextGen Mirth</strong> - HL7 Integration</span>
+              <span><strong>{ehrSystem} Mirth</strong> - HL7 Integration</span>
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-green-500" />
@@ -665,12 +699,12 @@ export default function ArchitecturePage() {
         </h2>
         <p className="text-gray-600 mb-4">
           Powered by Delphi AI (Anthropic), the AI agent provides advisory-only oversight of state reporting operations.
-          All data corrections must be made in NextGen EHR - the agent provides guidance on what to fix and how.
+          All data corrections must be made in {ehrSystem} EHR - the agent provides guidance on what to fix and how.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-lg p-4">
             <h4 className="font-semibold text-purple-900 mb-2">Error Analysis</h4>
-            <p className="text-sm text-gray-600">AI analyzes validation errors and generates step-by-step NextGen fix instructions</p>
+            <p className="text-sm text-gray-600">AI analyzes validation errors and generates step-by-step {ehrSystem} fix instructions</p>
           </div>
           <div className="bg-white rounded-lg p-4">
             <h4 className="font-semibold text-purple-900 mb-2">Batch Monitoring</h4>
@@ -682,7 +716,7 @@ export default function ArchitecturePage() {
           </div>
           <div className="bg-white rounded-lg p-4">
             <h4 className="font-semibold text-purple-900 mb-2">Knowledge Assistant</h4>
-            <p className="text-sm text-gray-600">AI chatbot answers questions about DBHDS rules, HL7 segments, and system usage</p>
+            <p className="text-sm text-gray-600">AI chatbot answers questions about {agencyName} rules, HL7 segments, and system usage</p>
           </div>
         </div>
         <div className="mt-4 text-sm text-gray-700">

@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       );
     } else {
       // Analyze against current rules
-      analysisResult = await analyzeDocument(documentContent, document.title);
+      analysisResult = await analyzeDocument(documentContent, document.title, document.agency_id);
     }
 
     if (!analysisResult.success) {

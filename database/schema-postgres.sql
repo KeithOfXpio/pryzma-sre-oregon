@@ -692,3 +692,129 @@ CREATE TABLE IF NOT EXISTS ehr_extractions (
 
 CREATE INDEX IF NOT EXISTS idx_ehr_extractions_agency ON ehr_extractions(agency_code);
 CREATE INDEX IF NOT EXISTS idx_ehr_extractions_created ON ehr_extractions(created_at);
+
+-- ============================================
+-- Multi-Agency Platform Tables (from migration 003)
+-- Converts Pryzma SRE from single-agency (DBHDS) to multi-agency platform
+-- ============================================
+
+-- Customers: Links an organization (e.g., Fairfax CSB, Assets) to a state agency
+CREATE TABLE IF NOT EXISTS customers (
+    id SERIAL PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    short_name TEXT,
+    agency_id INTEGER NOT NULL REFERENCES state_agencies(id),
+    state_code TEXT NOT NULL,
+    ehr_system TEXT,
+    ehr_version TEXT,
+    submission_format TEXT NOT NULL DEFAULT 'hl7_v28',
+    agency_reporting_code TEXT,
+    timezone TEXT DEFAULT 'America/New_York',
+    active BOOLEAN DEFAULT TRUE,
+    config_json JSONB DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_customers_code ON customers(code);
+CREATE INDEX IF NOT EXISTS idx_customers_agency ON customers(agency_id);
+CREATE INDEX IF NOT EXISTS idx_customers_active ON customers(active) WHERE active = TRUE;
+
+-- Validation Rules: DB-driven business rules per agency
+CREATE TABLE IF NOT EXISTS validation_rules (
+    id SERIAL PRIMARY KEY,
+    agency_id INTEGER NOT NULL REFERENCES state_agencies(id),
+    rule_code TEXT NOT NULL,
+    rule_number INTEGER,
+    rule_type TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'FATAL',
+    field_name TEXT NOT NULL,
+    segment TEXT,
+    field_number TEXT,
+    applies_to_message_types TEXT[],
+    description TEXT NOT NULL,
+    error_message_template TEXT,
+    required BOOLEAN DEFAULT FALSE,
+    code_table_name TEXT,
+    validation_regex TEXT,
+    min_length INTEGER,
+    max_length INTEGER,
+    condition_json JSONB,
+    custom_validator_key TEXT,
+    active BOOLEAN DEFAULT TRUE,
+    version TEXT DEFAULT '1.0',
+    effective_date DATE,
+    end_date DATE,
+    source_document TEXT,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(agency_id, rule_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_validation_rules_agency ON validation_rules(agency_id);
+CREATE INDEX IF NOT EXISTS idx_validation_rules_field ON validation_rules(field_name);
+CREATE INDEX IF NOT EXISTS idx_validation_rules_type ON validation_rules(rule_type);
+CREATE INDEX IF NOT EXISTS idx_validation_rules_active ON validation_rules(active) WHERE active = TRUE;
+
+-- Submission Configs: Format and transport configuration per agency
+CREATE TABLE IF NOT EXISTS submission_configs (
+    id SERIAL PRIMARY KEY,
+    agency_id INTEGER NOT NULL REFERENCES state_agencies(id),
+    format_type TEXT NOT NULL,
+    transport_type TEXT NOT NULL,
+    endpoint_url TEXT,
+    endpoint_port INTEGER,
+    auth_type TEXT,
+    auth_config_json JSONB DEFAULT '{}',
+    file_naming_pattern TEXT,
+    batch_schedule_json JSONB,
+    retry_config_json JSONB DEFAULT '{"attempts": 3, "delay_ms": 1000}',
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_submission_configs_agency ON submission_configs(agency_id);
+
+-- Add customer_id to existing tables (nullable for backward compatibility)
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'patients' AND column_name = 'customer_id') THEN
+        ALTER TABLE patients ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_patients_customer ON patients(customer_id);
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'batches' AND column_name = 'customer_id') THEN
+        ALTER TABLE batches ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_batches_customer ON batches(customer_id);
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'rejection_queue' AND column_name = 'customer_id') THEN
+        ALTER TABLE rejection_queue ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_rejection_queue_customer ON rejection_queue(customer_id);
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'pipeline_logs' AND column_name = 'customer_id') THEN
+        ALTER TABLE pipeline_logs ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_pipeline_logs_customer ON pipeline_logs(customer_id);
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'preflight_batches' AND column_name = 'customer_id') THEN
+        ALTER TABLE preflight_batches ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_preflight_batches_customer ON preflight_batches(customer_id);

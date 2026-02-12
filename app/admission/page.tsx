@@ -18,33 +18,7 @@ import {
   Search,
   UserPlus,
 } from 'lucide-react';
-import {
-  genderOptions,
-  raceOptions,
-  hispanicOptions,
-  militaryStatusOptions,
-  patientClassOptions,
-  referralSourceOptions,
-  dischargeStatusOptions,
-  typeOfResidenceOptions,
-  schoolAttendanceOptions,
-  educationOptions,
-  employmentOptions,
-  priorEpisodesOptions,
-  drugTypeOptions,
-  methodOfUseOptions,
-  frequencyOfUseOptions,
-  ageFirstUseOptions,
-  yesNoOptions,
-  genderIdentityOptions,
-  smiSedOptions,
-  insuranceTypeOptions,
-  diagnosisTypeOptions,
-  messageTypeOptions,
-  transactionTypeOptions,
-  stateOptions,
-  LookupOption,
-} from '@/lib/lookups';
+import { useLookups, type LookupOption } from '@/lib/hooks/use-lookups';
 
 // Tab definitions
 const tabs = [
@@ -321,6 +295,42 @@ export default function AdmissionForm() {
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
   const [loadingPatients, setLoadingPatients] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Load all lookup tables from the DB for the current agency
+  const { tables: lookups, loading: lookupsLoading } = useLookups([
+    'gender', 'race', 'hispanic_origin', 'military_status',
+    'patient_class', 'referral_source', 'discharge_status',
+    'type_of_residence', 'school_attendance', 'education',
+    'employment', 'prior_episodes', 'drug_type', 'method_of_use',
+    'frequency_of_use', 'age_first_use', 'yes_no', 'gender_identity',
+    'smi_sed', 'insurance_type', 'diagnosis_type', 'message_type',
+    'transaction_type', 'state',
+  ]);
+
+  const genderOptions = lookups.gender || [];
+  const raceOptions = lookups.race || [];
+  const hispanicOptions = lookups.hispanic_origin || [];
+  const militaryStatusOptions = lookups.military_status || [];
+  const patientClassOptions = lookups.patient_class || [];
+  const referralSourceOptions = lookups.referral_source || [];
+  const dischargeStatusOptions = lookups.discharge_status || [];
+  const typeOfResidenceOptions = lookups.type_of_residence || [];
+  const schoolAttendanceOptions = lookups.school_attendance || [];
+  const educationOptions = lookups.education || [];
+  const employmentOptions = lookups.employment || [];
+  const priorEpisodesOptions = lookups.prior_episodes || [];
+  const drugTypeOptions = lookups.drug_type || [];
+  const methodOfUseOptions = lookups.method_of_use || [];
+  const frequencyOfUseOptions = lookups.frequency_of_use || [];
+  const ageFirstUseOptions = lookups.age_first_use || [];
+  const yesNoOptions = lookups.yes_no || [];
+  const genderIdentityOptions = lookups.gender_identity || [];
+  const smiSedOptions = lookups.smi_sed || [];
+  const insuranceTypeOptions = lookups.insurance_type || [];
+  const diagnosisTypeOptions = lookups.diagnosis_type || [];
+  const messageTypeOptions = lookups.message_type || [];
+  const transactionTypeOptions = lookups.transaction_type || [];
+  const stateOptions = lookups.state || [];
 
   // Load patient list on mount
   useEffect(() => {
@@ -674,12 +684,12 @@ export default function AdmissionForm() {
             <div className="flex items-center justify-between">
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">
-                  {selectedPatientId ? 'Edit Patient' : 'New CSB Admission'}
+                  {selectedPatientId ? 'Edit Patient' : 'New Admission'}
                 </h1>
                 <p className="text-gray-900 mt-1">
                   {selectedPatientId
                     ? `Editing: ${formData.first_name} ${formData.last_name} (${formData.consumer_id})`
-                    : 'Virginia DBHDS State Reporting - HL7 v2.8 ADT Message'
+                    : 'State Reporting — Admission Record'
                   }
                 </p>
               </div>

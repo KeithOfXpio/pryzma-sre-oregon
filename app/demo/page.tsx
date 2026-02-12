@@ -28,6 +28,7 @@ import {
   demoStats,
   pipelineSteps,
 } from '@/lib/demo-data';
+import { useRole } from '@/lib/role-context';
 
 type PipelinePhase = 'idle' | 'extract' | 'validate' | 'transform' | 'load' | 'complete';
 
@@ -38,6 +39,12 @@ export default function DemoPage() {
   const [errorsRevealed, setErrorsRevealed] = useState(false);
   const [fixesApplied, setFixesApplied] = useState<Set<number>>(new Set());
   const pipelineSectionRef = useRef<HTMLDivElement>(null);
+
+  const { currentCustomer, currentAgency } = useRole();
+  const agencyName = currentCustomer?.agency_name || currentAgency.name || 'DBHDS';
+  const customerName = currentCustomer?.name || 'CSB';
+  const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code || '23A';
+  const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
 
   const scrollToPipeline = () => {
     pipelineSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -155,7 +162,7 @@ export default function DemoPage() {
           <div className="text-center">
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-500/20 rounded-full text-blue-300 text-sm font-medium mb-6">
               <Shield className="w-4 h-4" />
-              Virginia DBHDS State Reporting
+              {agencyName} State Reporting
             </div>
             <h1 className="text-5xl md:text-6xl font-bold text-white mb-6">
               State Reporting<br />
@@ -165,7 +172,7 @@ export default function DemoPage() {
             </h1>
             <p className="text-xl text-slate-300 max-w-2xl mx-auto mb-8">
               Pryzma validates, transforms, and submits your data automatically.
-              <span className="text-white font-semibold"> 73+ DBHDS rules.</span> Zero manual checking.
+              <span className="text-white font-semibold"> 73+ {agencyName} rules.</span> Zero manual checking.
             </p>
 
             {/* Animated Flow */}
@@ -182,7 +189,7 @@ export default function DemoPage() {
               <ArrowRight className="w-6 h-6 text-slate-500 animate-pulse" />
               <div className="flex items-center gap-3 px-5 py-3 bg-green-600/30 rounded-xl border border-green-500/50">
                 <CheckCircle2 className="w-6 h-6 text-green-400" />
-                <span className="text-white font-medium">DBHDS</span>
+                <span className="text-white font-medium">{agencyName}</span>
               </div>
             </div>
 
@@ -205,7 +212,7 @@ export default function DemoPage() {
             The Manual Way Doesn&apos;t Scale
           </h2>
           <p className="text-slate-400 text-center mb-12 max-w-2xl mx-auto">
-            CSBs struggle with DBHDS reporting. Every rejection means rework, delays, and compliance risk.
+            Organizations struggle with {agencyName} reporting. Every rejection means rework, delays, and compliance risk.
           </p>
 
           <div className="grid md:grid-cols-3 gap-6">
@@ -221,8 +228,8 @@ export default function DemoPage() {
               <div className="w-12 h-12 bg-orange-500/20 rounded-lg flex items-center justify-center mb-4">
                 <AlertTriangle className="w-6 h-6 text-orange-400" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-2">DBHDS Rejections</h3>
-              <p className="text-slate-400">Average CSB rejection rate: 12-18%. Each rejection = rework + delays.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{agencyName} Rejections</h3>
+              <p className="text-slate-400">Average rejection rate: 12-18%. Each rejection = rework + delays.</p>
             </div>
 
             <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-6">
@@ -244,7 +251,7 @@ export default function DemoPage() {
               See It In Action
             </h2>
             <p className="text-slate-400">
-              Watch Pryzma catch errors BEFORE they reach DBHDS
+              Watch Pryzma catch errors BEFORE they reach {agencyName}
             </p>
           </div>
 
@@ -383,7 +390,7 @@ export default function DemoPage() {
                 </div>
                 <div>
                   <h3 className="text-xl font-bold text-white">3 Errors Caught Before Submission!</h3>
-                  <p className="text-slate-400">These would have been rejected by DBHDS</p>
+                  <p className="text-slate-400">These would have been rejected by {agencyName}</p>
                 </div>
               </div>
               <div className="space-y-3">
@@ -449,7 +456,7 @@ export default function DemoPage() {
                     <div>employment: <span className="text-red-400">&quot;99&quot;</span> <span className="text-red-400 text-xs">// REJECTED</span></div>
                   </div>
                   <div className="mt-4 p-3 bg-red-500/20 rounded-lg text-red-400">
-                    DBHDS Response: REJECTED<br/>
+                    {agencyName} Response: REJECTED<br/>
                     Error: Invalid data in PID-8, ZAA-4
                   </div>
                 </div>
@@ -471,7 +478,7 @@ export default function DemoPage() {
                     ))}
                   </div>
                   <div className="mt-4 p-3 bg-green-500/20 rounded-lg text-green-400">
-                    DBHDS Response: ACCEPTED<br/>
+                    {agencyName} Response: ACCEPTED<br/>
                     All 73 validation rules passed
                   </div>
                 </div>
@@ -518,7 +525,7 @@ export default function DemoPage() {
                   <div className="w-10 h-10 bg-orange-500/20 rounded-full flex items-center justify-center mx-auto mb-2">
                     <span className="text-orange-400 font-bold">3</span>
                   </div>
-                  <div className="text-sm text-white font-medium">Fix in NextGen</div>
+                  <div className="text-sm text-white font-medium">Fix in {ehrSystem}</div>
                   <div className="text-xs text-slate-400">Staff corrects EHR</div>
                 </div>
                 <div className="text-center p-4 bg-slate-700/50 rounded-lg">
@@ -567,7 +574,7 @@ export default function DemoPage() {
                       {fixesApplied.has(idx) && (
                         <div className="mt-3 p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
                           <span className="text-green-400 text-sm">
-                            NextGen updated: <span className="font-mono">{error.displayName}</span> changed from
+                            {ehrSystem} updated: <span className="font-mono">{error.displayName}</span> changed from
                             <span className="font-mono text-red-400"> &quot;{error.currentValue}&quot;</span> to
                             <span className="font-mono text-green-400"> &quot;{error.fixedValue || '(blank)'}&quot;</span>
                           </span>
@@ -588,8 +595,13 @@ export default function DemoPage() {
                       <FileText className="w-8 h-8 text-white" />
                     </div>
                     <div>
+<<<<<<< HEAD
                       <h4 className="text-white font-bold text-lg">DBHDS_FixFile_PF-{new Date().toISOString().split('T')[0].replace(/-/g, '')}.csv</h4>
                       <p className="text-slate-400 text-sm">CSV file with all errors + valid values for each field</p>
+=======
+                      <h4 className="text-white font-bold text-lg">{agencyName}_FixFile_PF-20250203.xlsx</h4>
+                      <p className="text-slate-400 text-sm">Excel file with all errors + valid values for each field</p>
+>>>>>>> f8dd74f (Multi-agency platform: DB-driven validation, submission builders, customer switching)
                       <p className="text-green-400 text-xs mt-1">3 errors | 1 patient | Generated just now</p>
                     </div>
                   </div>
@@ -622,7 +634,7 @@ export default function DemoPage() {
                   <div className="flex items-start gap-3">
                     <div className="w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center text-white font-bold text-xs">2</div>
                     <div>
-                      <div className="text-white font-medium">Fix in NextGen</div>
+                      <div className="text-white font-medium">Fix in {ehrSystem}</div>
                       <div className="text-slate-400">Look up each patient, correct the field</div>
                     </div>
                   </div>
@@ -640,7 +652,7 @@ export default function DemoPage() {
                     className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-500 transition-all text-sm"
                   >
                     <Zap className="w-4 h-4" />
-                    Simulate: Staff Fixed in NextGen
+                    Simulate: Staff Fixed in {ehrSystem}
                   </button>
                   <span className="text-slate-500 text-xs ml-3">(Demo only - shows what happens after EHR corrections)</span>
                 </div>
@@ -651,10 +663,10 @@ export default function DemoPage() {
               <div className="text-center p-6 bg-green-500/20 border border-green-500/30 rounded-xl">
                 <CheckCircle2 className="w-12 h-12 text-green-400 mx-auto mb-3" />
                 <h3 className="text-xl font-bold text-white mb-2">EHR Corrections Complete!</h3>
-                <p className="text-slate-400 mb-4">NextGen data has been corrected. Re-running preflight validation...</p>
+                <p className="text-slate-400 mb-4">{ehrSystem} data has been corrected. Re-running preflight validation...</p>
                 <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg">
                   <CheckCircle2 className="w-5 h-5" />
-                  All 73 DBHDS rules now pass - Ready for submission
+                  All 73 {agencyName} rules now pass - Ready for submission
                 </div>
               </div>
             )}
@@ -736,7 +748,7 @@ export default function DemoPage() {
       {/* Footer */}
       <footer className="py-8 bg-slate-900 border-t border-slate-800">
         <div className="max-w-6xl mx-auto px-4 text-center text-slate-500 text-sm">
-          <p>Pryzma State Reporting Engine | Fairfax-Falls Church CSB (23A) | Virginia DBHDS</p>
+          <p>Pryzma State Reporting Engine | {customerName} ({agencyCode}) | {agencyName}</p>
         </div>
       </footer>
     </div>

@@ -1,16 +1,14 @@
 // Pryzma SRE - Pre-flight Validation API
 // Part of the two-phase batch workflow (11am preflight -> 3pm submission)
 import { NextRequest, NextResponse } from 'next/server';
-import { query, queryOne, execute, runTransaction } from '@/lib/db';
+import { query, queryOne, execute, runTransaction, agencyQueries, customerQueries } from '@/lib/db';
 import {
-  validateRecord as validateWithEngine,
+  validateRecordForAgency,
   RecordToValidate,
-} from '@/lib/validation-engine';
+} from '@/lib/validation-engine-db';
 import { generateFixFile, PreflightError } from '@/lib/fix-file-generator';
+import { getAllCodeTablesForAgency } from '@/lib/db-lookups';
 import path from 'path';
-
-// Agency code for Fairfax
-const AGENCY_CODE = '23A';
 const OUTPUT_DIR = path.join(process.cwd(), 'output', 'fix-files');
 
 // Patient record type (from pipeline route)
@@ -119,10 +117,10 @@ function safeFormatDate(dateVal: string | Date | null | undefined): string | und
 }
 
 // Convert PatientRecord to validation record
-function toValidationRecord(record: PatientRecord): RecordToValidate {
+function toValidationRecord(record: PatientRecord, agencyCode: string): RecordToValidate {
   return {
     message_type: record.message_type,
-    agency_code: AGENCY_CODE,
+    agency_code: agencyCode,
     consumer_id: record.consumer_id,
     first_name: record.first_name,
     last_name: record.last_name,
@@ -200,7 +198,32 @@ function toValidationRecord(record: PatientRecord): RecordToValidate {
 export async function POST(request: NextRequest) {
   try {
     const data = await request.json().catch(() => ({}));
-    const { visitIds, generateFile = true, sendNotifications = true } = data;
+    const { visitIds, customer_id, generateFile = true, sendNotifications = true } = data;
+
+    // Resolve customer and agency — default to Fairfax CSB for backward compat
+    let agencyId: number;
+    let agencyCode: string;
+    if (customer_id) {
+      const customer = await customerQueries.getById(customer_id);
+      if (!customer) {
+        return NextResponse.json({ error: `Customer ${customer_id} not found` }, { status: 404 });
+      }
+      agencyId = customer.agency_id;
+      agencyCode = customer.agency_code;
+    } else {
+      const defaultCustomer = await customerQueries.getByCode('fairfax_csb');
+      if (defaultCustomer) {
+        agencyId = defaultCustomer.agency_id;
+        agencyCode = defaultCustomer.agency_code;
+      } else {
+        const dbhds = await agencyQueries.getByCode('DBHDS');
+        agencyId = dbhds?.id ?? 1;
+        agencyCode = '23A';
+      }
+    }
+
+    // Load DB-driven lookup tables for this agency (used by fix file generator)
+    const lookups = await getAllCodeTablesForAgency(agencyId);
 
     // Generate preflight ID
     const now = new Date();
@@ -318,8 +341,8 @@ export async function POST(request: NextRequest) {
     let warningCount = 0;
 
     for (const record of records) {
-      const validationRecord = toValidationRecord(record);
-      const result = validateWithEngine(validationRecord);
+      const validationRecord = toValidationRecord(record, agencyCode);
+      const result = await validateRecordForAgency(validationRecord, agencyId);
 
       if (result.valid) {
         validRecords.push(record);
@@ -371,7 +394,7 @@ export async function POST(request: NextRequest) {
     // Generate fix file if there are errors
     let fixFileResult = null;
     if (generateFile && preflightErrors.length > 0) {
-      fixFileResult = await generateFixFile(preflightId, preflightErrors, OUTPUT_DIR);
+      fixFileResult = await generateFixFile(preflightId, preflightErrors, OUTPUT_DIR, lookups);
       console.log(`Fix file generated: ${fixFileResult.filePath}`);
     }
 

@@ -43,7 +43,7 @@ import {
   screeningStatusOptions,
   dispositionOptions,
   LookupOption,
-} from './lookups';
+} from './lookups-seed-data';
 
 // Validation result types
 export type ValidationSeverity = 'FATAL' | 'WARNING' | 'INFO';

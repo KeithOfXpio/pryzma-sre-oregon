@@ -1,14 +1,13 @@
 // Pre-Validation API
-// Validates records against DBHDS rules before batch generation
+// Validates records against DB-driven rules before batch generation
 
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  validateRecord,
-  validateBatch,
-  getValidationRules,
+  validateRecordForAgency,
+  validateBatchForAgency,
   RecordToValidate,
-} from '@/lib/validation-engine';
-import { patientQueries, visitQueries, zaaQueries, query, queryOne } from '@/lib/db';
+} from '@/lib/validation-engine-db';
+import { patientQueries, visitQueries, zaaQueries, query, queryOne, agencyQueries, validationRuleQueries } from '@/lib/db';
 
 // Safe date formatter - handles both Date objects and strings from PostgreSQL
 function safeFormatDate(dateVal: string | Date | null | undefined): string | undefined {
@@ -75,14 +74,24 @@ interface ZaaSegment {
   smi_sed_status: string;
 }
 
+/**
+ * Resolve agencyId from request data. Accepts agency_id directly or defaults to DBHDS.
+ */
+async function resolveAgencyId(data: { agency_id?: number }): Promise<number> {
+  if (data.agency_id) return data.agency_id;
+  const dbhds = await agencyQueries.getByCode('DBHDS');
+  return dbhds?.id ?? 1;
+}
+
 // POST /api/validation - Validate records before batch generation
 export async function POST(request: NextRequest) {
   try {
     const data = await request.json();
+    const agencyId = await resolveAgencyId(data);
 
     // Option 1: Validate a single inline record
     if (data.record) {
-      const result = validateRecord(data.record as RecordToValidate);
+      const result = await validateRecordForAgency(data.record as RecordToValidate, agencyId);
       return NextResponse.json({
         success: true,
         data: result,
@@ -91,7 +100,7 @@ export async function POST(request: NextRequest) {
 
     // Option 2: Validate multiple inline records
     if (data.records && Array.isArray(data.records)) {
-      const result = validateBatch(data.records as RecordToValidate[]);
+      const result = await validateBatchForAgency(data.records as RecordToValidate[], agencyId);
       return NextResponse.json({
         success: true,
         data: result,
@@ -101,7 +110,7 @@ export async function POST(request: NextRequest) {
     // Option 3: Validate all pending records from database
     if (data.validate_pending === true) {
       const pendingRecords = await getPendingRecords();
-      const result = validateBatch(pendingRecords);
+      const result = await validateBatchForAgency(pendingRecords, agencyId);
 
       return NextResponse.json({
         success: true,
@@ -132,7 +141,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const result = validateRecord(record);
+      const result = await validateRecordForAgency(record, agencyId);
       return NextResponse.json({
         success: true,
         data: result,
@@ -153,12 +162,35 @@ export async function POST(request: NextRequest) {
 }
 
 // GET /api/validation - Get validation rules documentation
-export async function GET() {
+// Accepts optional ?agency_id= query param; defaults to DBHDS
+export async function GET(request: NextRequest) {
   try {
-    const rules = getValidationRules();
+    const { searchParams } = new URL(request.url);
+    const agencyIdStr = searchParams.get('agency_id');
+    let agencyId: number;
+    if (agencyIdStr) {
+      agencyId = parseInt(agencyIdStr, 10);
+    } else {
+      const dbhds = await agencyQueries.getByCode('DBHDS');
+      agencyId = dbhds?.id ?? 1;
+    }
+
+    const rules = await validationRuleQueries.getActiveByAgency(agencyId);
     return NextResponse.json({
       success: true,
-      data: rules,
+      data: {
+        agency_id: agencyId,
+        total_rules: rules.length,
+        rules: rules.map((r: any) => ({
+          rule_code: r.rule_code,
+          rule_type: r.rule_type,
+          severity: r.severity,
+          field_name: r.field_name,
+          segment: r.segment,
+          description: r.description,
+          applies_to: r.applies_to_message_types,
+        })),
+      },
     });
   } catch (error) {
     console.error('Error getting validation rules:', error);

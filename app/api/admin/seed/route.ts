@@ -619,6 +619,23 @@ export async function POST() {
       }
     }
 
+    // ========== SEED EHR API KEYS ==========
+    try {
+      const existingKey = await query(
+        'SELECT id FROM ehr_api_keys WHERE agency_code = $1',
+        ['23A']
+      );
+      if (existingKey.length === 0) {
+        await execute(
+          `INSERT INTO ehr_api_keys (api_key, agency_code, csb_name, ehr_system)
+           VALUES ($1, $2, $3, $4)`,
+          ['fairfax-23a-demo-key-2026', '23A', 'Fairfax-Falls Church CSB', 'NextGen']
+        );
+      }
+    } catch (err) {
+      results.errors.push(`EHR API Key: ${err}`);
+    }
+
     // ========== SEED TEST PATIENTS ==========
     for (const patient of samplePatients) {
       try {
