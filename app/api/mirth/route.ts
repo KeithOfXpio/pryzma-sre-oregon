@@ -8,8 +8,8 @@ import https from 'https';
 const MIRTH_CONFIG = {
   host: process.env.MIRTH_HOST || 'localhost',
   port: process.env.MIRTH_PORT || '8443',
-  username: process.env.MIRTH_USERNAME || 'admin',
-  password: process.env.MIRTH_PASSWORD || 'Bewareofdog2024!',
+  username: process.env.MIRTH_USERNAME || '',
+  password: process.env.MIRTH_PASSWORD || '',
 };
 
 const MIRTH_BASE_URL = `https://${MIRTH_CONFIG.host}:${MIRTH_CONFIG.port}/api`;
