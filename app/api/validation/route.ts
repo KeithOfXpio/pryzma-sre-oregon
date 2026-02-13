@@ -80,7 +80,8 @@ interface ZaaSegment {
 async function resolveAgencyId(data: { agency_id?: number }): Promise<number> {
   if (data.agency_id) return data.agency_id;
   const dbhds = await agencyQueries.getByCode('DBHDS');
-  return dbhds?.id ?? 1;
+  if (!dbhds) throw new Error('DBHDS agency not found in state_agencies table');
+  return dbhds.id;
 }
 
 // POST /api/validation - Validate records before batch generation
@@ -172,7 +173,10 @@ export async function GET(request: NextRequest) {
       agencyId = parseInt(agencyIdStr, 10);
     } else {
       const dbhds = await agencyQueries.getByCode('DBHDS');
-      agencyId = dbhds?.id ?? 1;
+      if (!dbhds) {
+        return NextResponse.json({ success: false, error: 'DBHDS agency not found in state_agencies table' }, { status: 500 });
+      }
+      agencyId = dbhds.id;
     }
 
     const rules = await validationRuleQueries.getActiveByAgency(agencyId);

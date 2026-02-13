@@ -1280,6 +1280,15 @@ export const customerQueries = {
       WHERE c.agency_id = $1 AND c.active = TRUE
     `, [agencyId]);
   },
+  async getByAgencyReportingCode(reportingCode: string) {
+    return queryOne(`
+      SELECT c.*, sa.name as agency_name, sa.code as agency_code, sa.full_name as agency_full_name,
+             sa.state_code as agency_state_code, sa.agency_type
+      FROM customers c
+      JOIN state_agencies sa ON c.agency_id = sa.id
+      WHERE c.agency_reporting_code = $1 AND c.active = TRUE
+    `, [reportingCode]);
+  },
 };
 
 // ============================================

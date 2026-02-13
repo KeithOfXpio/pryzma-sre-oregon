@@ -27,6 +27,7 @@ import {
   insuranceQueries,
   ehrExtractionQueries,
   agencyQueries,
+  customerQueries,
 } from '@/lib/db';
 import { validateApiKey } from '@/lib/ehr-auth';
 import { validateRecordForAgency, type RecordToValidate, type ValidationError } from '@/lib/validation-engine-db';
@@ -271,9 +272,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2b. Resolve agency ID for DB-driven validation
-    const agency = await agencyQueries.getByCode(body.agency_code);
-    const agencyId = agency?.id ?? 1;
+    // 2b. Resolve customer by agency_reporting_code, then get agency_id
+    const customer = await customerQueries.getByAgencyReportingCode(body.agency_code);
+    if (!customer) {
+      return NextResponse.json(
+        { success: false, error: `No active customer found for agency reporting code "${body.agency_code}"` },
+        { status: 404 }
+      );
+    }
+    const agencyId = customer.agency_id;
 
     // 3. Generate extraction ID
     const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);

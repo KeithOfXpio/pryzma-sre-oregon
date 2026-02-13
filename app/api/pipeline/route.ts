@@ -245,17 +245,10 @@ export async function POST(request: NextRequest) {
           submissionFormat,
         };
       } else {
-        const dbhds = await agencyQueries.getByCode('DBHDS');
-        agencyId = dbhds?.id ?? 1;
-        agencyCode = '23A';
-        submissionFormat = 'hl7_v28';
-        customerConfig = {
-          agencyCode: '23A',
-          agencyName: 'DBHDS',
-          customerName: 'Fairfax CSB',
-          ehrSystem: 'NextGen',
-          submissionFormat: 'hl7_v28',
-        };
+        return NextResponse.json(
+          { success: false, error: 'No active customer found. Provide customer_id in the request or ensure at least one customer is seeded.' },
+          { status: 400 }
+        );
       }
     }
 
