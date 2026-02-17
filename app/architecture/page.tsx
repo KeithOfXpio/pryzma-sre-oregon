@@ -105,6 +105,17 @@ function buildAiExplanations(agencyName: string, customerName: string, agencyCod
         'ai_audit_log: Compliance tracking for all AI interactions',
       ],
     },
+    metadata: {
+      title: 'Field Metadata Catalog',
+      explanation: `The field metadata layer eliminates hardcoded field mappings. Three tables (field_catalog, ehr_field_mappings, agency_field_mappings) document every field's journey from ${ehrSystem} through Pryzma to ${agencyName}. Adding a new field or supporting a new EHR becomes a data-only change — no code deploy needed.`,
+      keyPoints: [
+        'field_catalog: 80+ canonical field definitions with validation_key bridge',
+        `ehr_field_mappings: ${ehrSystem} screen/field → Pryzma column (with transform type)`,
+        `agency_field_mappings: Pryzma column → ${agencyName} HL7 segment/position`,
+        'Validation mapping: DB column names → SHORT keys (dob, gender, smi_sed)',
+        'Field Lineage page: Interactive tracing from EHR source to HL7 output',
+      ],
+    },
     mirth: {
       title: `${ehrSystem} Mirth Connect - HL7 Integration Engine`,
       explanation: `${ehrSystem} Mirth Connect is a healthcare integration engine. It handles HL7 message routing and transmission, seamlessly integrating with ${ehrSystem} EHR. Mirth reads generated messages, routes them based on type, and transmits to ${agencyName} via TCP/IP. ACK/NAK responses are parsed and fed back to Pryzma.`,
@@ -343,10 +354,10 @@ export default function ArchitecturePage() {
               </div>
             </div>
 
-            {/* Database and AI Row */}
-            <div className="mt-4 flex justify-center gap-4">
+            {/* Database, Metadata, and AI Row */}
+            <div className="mt-4 flex justify-center gap-4 flex-wrap">
               <div
-                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'database' ? 'ring-2 ring-orange-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                className={`bg-white rounded-lg p-4 text-center w-52 cursor-pointer transition-all ${activeLayer === 'database' ? 'ring-2 ring-orange-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
                 onClick={() => handleComponentClick('database')}
               >
                 <Database className="w-8 h-8 mx-auto mb-2 text-orange-600" />
@@ -354,7 +365,15 @@ export default function ArchitecturePage() {
                 <div className="text-xs text-gray-700">Patients, Visits, Batches, Rejections</div>
               </div>
               <div
-                className={`bg-white rounded-lg p-4 text-center w-64 cursor-pointer transition-all ${activeLayer === 'ai' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                className={`bg-white rounded-lg p-4 text-center w-52 cursor-pointer transition-all ${activeLayer === 'metadata' ? 'ring-2 ring-indigo-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
+                onClick={() => handleComponentClick('metadata')}
+              >
+                <Layers className="w-8 h-8 mx-auto mb-2 text-indigo-600" />
+                <div className="font-semibold text-gray-900">Field Metadata</div>
+                <div className="text-xs text-gray-700">EHR → Pryzma → HL7 Mapping</div>
+              </div>
+              <div
+                className={`bg-white rounded-lg p-4 text-center w-52 cursor-pointer transition-all ${activeLayer === 'ai' ? 'ring-2 ring-purple-500' : 'hover:shadow-md'} ${guideMode ? 'ring-2 ring-purple-300 ring-offset-2' : ''}`}
                 onClick={() => handleComponentClick('ai')}
               >
                 <Bot className="w-8 h-8 mx-auto mb-2 text-purple-600" />
@@ -499,6 +518,20 @@ export default function ArchitecturePage() {
                   <li><strong>batches</strong> - Submission tracking</li>
                   <li><strong>rejection_queue</strong> - Failed records for remediation</li>
                 </ul>
+              </div>
+            )}
+            {activeLayer === 'metadata' && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-2">Field Metadata Catalog</h3>
+                <p className="text-gray-600 text-sm mb-2">Metadata-driven field mapping eliminates hardcoded mappings:</p>
+                <ul className="text-sm text-gray-600 list-disc list-inside space-y-1">
+                  <li><strong>field_catalog</strong> - 80+ canonical field definitions with validation_key bridge</li>
+                  <li><strong>ehr_field_mappings</strong> - {ehrSystem} screen/field to Pryzma column mapping</li>
+                  <li><strong>agency_field_mappings</strong> - Pryzma column to {agencyName} HL7 position mapping</li>
+                  <li><strong>validation_key</strong> - Bridges DB column names to SHORT validation keys (dob, gender, smi_sed)</li>
+                  <li>Adding new fields or EHR systems is a data-only change — no code deploy</li>
+                </ul>
+                <p className="text-gray-600 text-sm mt-2"><strong>Explore:</strong> <a href="/field-lineage" className="text-indigo-600 hover:underline">Field Lineage page</a> shows the full journey of every field.</p>
               </div>
             )}
             {activeLayer === 'mirth' && (

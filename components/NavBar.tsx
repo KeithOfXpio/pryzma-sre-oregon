@@ -176,6 +176,9 @@ export default function NavBar() {
                     <Link href="/spec-manager" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                       Spec Manager
                     </Link>
+                    <Link href="/field-lineage" className="block px-4 py-2 text-sm text-indigo-700 hover:bg-indigo-50 font-medium">
+                      Field Lineage
+                    </Link>
                     <Link href="/help" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
                       Help / Docs
                     </Link>

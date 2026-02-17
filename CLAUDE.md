@@ -49,9 +49,10 @@ The system is **database-driven** — no hardcoded agency codes, customer names,
 └─────────────┘     │  │         PostgreSQL (Railway)         │     │     └──────────┘
                     │  │  patients, visits, zaa_segments,     │     │
 ┌─────────────┐     │  │  customers, validation_rules,       │     │
-│ Manual Entry│────▶│  │  agency_code_tables, batches,       │     │
-│ (Web UI)    │     │  │  rejection_queue, ai_audit_log      │     │
-└─────────────┘     │  └─────────────────────────────────────┘     │
+│ Manual Entry│────▶│  │  field_catalog, ehr_field_mappings,  │     │
+│ (Web UI)    │     │  │  agency_field_mappings, batches,     │     │
+└─────────────┘     │  │  rejection_queue, ai_audit_log      │     │
+                    │  └─────────────────────────────────────┘     │
                     └──────────────────────────────────────────────┘
 ```
 
@@ -179,13 +180,48 @@ id, agency_id (FK), table_name, hl7_segment, hl7_field, description, version, st
 id, code_table_id (FK), code ('01A'), description ('Male'), display_text, sort_order, active
 ```
 
+### Field Metadata Catalog (Migrations 005 + 006)
+
+Three tables that document every field's journey from EHR input through Pryzma storage to state agency output. Adding a new EHR system or agency is a data-only change — INSERT rows, no code deploy.
+
+### `field_catalog`
+Central registry of every field Pryzma knows about.
+```sql
+id, pryzma_table, pryzma_column, display_name, data_type,
+hl7_segment, hl7_field_number, code_table_name,
+validation_key (bridges canonical DB names → SHORT validation keys, e.g. 'date_of_birth' → 'dob'),
+active, created_at
+```
+
+### `ehr_field_mappings`
+Where each field comes from in a specific EHR system (e.g., NextGen).
+```sql
+id, field_catalog_id (FK), ehr_system ('NextGen'/'CareLogic'),
+source_type ('api'/'hl7'/'file'), source_field_name (EHR API field),
+source_table (EHR location e.g. 'Person > Demographics'),
+source_column (specific EHR field e.g. 'dateOfBirth'),
+transform_type ('direct'/'code_map'/'date_format'/'calculated'),
+transform_config (JSONB), active, created_at
+```
+
+### `agency_field_mappings`
+Where each field goes in the output to a specific state agency.
+```sql
+id, field_catalog_id (FK), agency_id (FK),
+target_format ('hl7_v28'/'akaims_csv'), target_segment ('ZAA'),
+target_field ('ZAA.7'), target_position (7),
+required_by_agency, notes, active, created_at
+```
+
+**Usage:** The shared module `lib/field-metadata.ts` provides cached lookups (5-min TTL) that extract, pipeline, preflight, and HL7 builder all use. The `/api/field-lineage` endpoint and Field Lineage GUI page expose this data to staff.
+
 ### Core Patient Tables
 
 | Table | Purpose |
 |-------|---------|
 | `patients` | Demographics (consumer_id, name, DOB, gender, SSN, address) |
 | `patient_visits` | Admission/discharge records per patient |
-| `zaa_segments` | Custom behavioral health data (52 fields per visit) |
+| `zaa_segments` | Custom behavioral health data (54 columns: core ZAA.1-28, assessments ZAA.29-52, v2.1 extensions ZAA.53-60) |
 | `diagnoses` | ICD-10 codes per visit |
 | `insurances` | Coverage information per patient |
 | `batches` | Submission batch tracking |
@@ -234,6 +270,16 @@ id, code_table_id (FK), code ('01A'), description ('Male'), display_text, sort_o
 | `/api/batches` | GET | Batch history |
 | `/api/batches/[id]` | GET | Batch detail |
 
+### Field Lineage APIs
+
+| Route | Method | Purpose |
+|-------|--------|---------|
+| `/api/field-lineage?ehr_system=NextGen` | GET | EHR source lineage — where each field comes from in NextGen |
+| `/api/field-lineage?agency_id=1&format=hl7_v28` | GET | Agency output lineage — what position each field occupies in HL7 |
+| `/api/field-lineage?ehr_system=NextGen&agency_id=1` | GET | End-to-end lineage — full EHR → Pryzma → State journey |
+
+Supports `&segment=ZAA` and `&search=drug` filters on all modes.
+
 ### AI & Monitoring APIs
 
 | Route | Method | Purpose |
@@ -260,28 +306,34 @@ id, code_table_id (FK), code ('01A'), description ('Male'), display_text, sort_o
 ### HL7 v2.8 Segments
 - **MSH** - Message Header (sender, receiver, timestamp, control ID)
 - **EVN** - Event (event type, timestamp, facility)
-- **PID** - Patient Identification (demographics, SSN, address)
+- **PID** - Patient Identification (demographics, SSN, address, county FIPS)
 - **PV1** - Patient Visit (class, admission/discharge dates, status)
-- **ZAA** - Custom DBHDS segment for behavioral health data (52 fields)
+- **ZAA** - Custom DBHDS segment for behavioral health data (60 fields, spec v2.1)
+- **ZBB** - Custom DBHDS extended data segment (v2.1 addition, emitted when populated)
 - **DG1** - Diagnosis (ICD-10 codes, repeatable)
-- **IN1** - Insurance (repeatable)
+- **IN1** - Insurance (repeatable, includes plan effective/expiration dates)
+- **PR1** - Procedures (repeatable, emitted when `procedures` array populated)
 
-### RecordToValidate Field Mapping
+### RecordToValidate Field Mapping (Metadata-Driven)
 
-The extract route maps incoming field names to short keys via `mapToValidationRecord()`. Validation rules' `field_name` column must match these exact keys:
+Field mapping is now **metadata-driven** via `field_catalog.validation_key`. The shared module `lib/field-metadata.ts` provides `buildValidationRecord()` (for pipeline/preflight DB rows) and `buildValidationRecordFromExtract()` (for extract API payloads) which read from the metadata tables with a static fallback.
 
-| Incoming Field | RecordToValidate Key | DB Rule field_name |
-|---------------|---------------------|-------------------|
+The `validation_key` column bridges canonical DB column names to SHORT keys used by all 12 custom validators:
+
+| DB Column (canonical) | validation_key (SHORT) | DB Rule field_name |
+|----------------------|----------------------|-------------------|
 | `date_of_birth` | `dob` | `dob` |
 | `gender_code` | `gender` | `gender` |
 | `race_code` | `race` | `race` |
 | `hispanic_origin_code` | `hispanic_origin` | `hispanic_origin` |
 | `zip_code` | `zip` | `zip` |
 | `referral_source_code` | `referral_source` | `referral_source` |
-| `zaa_employment_status` | `employment` | `employment` |
-| `zaa_drug_type_primary` | `primary_drug` | `primary_drug` |
-| `zaa_smi_sed_status` | `smi_sed` | `smi_sed` |
-| `zaa_pregnant_status` | `pregnant` | `pregnant` |
+| `employment_status` | `employment` | `employment` |
+| `drug_type_primary` | `primary_drug` | `primary_drug` |
+| `smi_sed_status` | `smi_sed` | `smi_sed` |
+| `pregnant_status` | `pregnant` | `pregnant` |
+
+**To add a new validated field:** INSERT a row in `field_catalog` with `validation_key` set, add a `validation_rules` row with matching `field_name`, and optionally add `ehr_field_mappings` / `agency_field_mappings` rows. No code changes needed.
 
 ### DBHDS Code Tables (24 tables, 226+ codes)
 All fields use specific coded values, not plain text. Examples:
@@ -317,9 +369,10 @@ All UI pages use `useRole()` context hook which provides:
 Pages that are fully dynamic (no hardcoded agency references):
 - Dashboard (`app/page.tsx`)
 - Help / Technical Reference (`app/help/page.tsx`)
-- Architecture Diagram (`app/architecture/page.tsx`)
+- Architecture Diagram (`app/architecture/page.tsx`) — includes metadata layer visualization
 - Demo Page (`app/demo/page.tsx`)
 - Admission Form (`app/admission/page.tsx`)
+- Field Lineage (`app/field-lineage/page.tsx`) — end-to-end data journey explorer (EHR → Pryzma → State)
 - NavBar (`components/NavBar.tsx`) — includes agency switcher for admins
 
 Code tables in the UI are loaded via `useLookups()` hook which calls `/api/lookups?agency_id=X`.
@@ -406,7 +459,8 @@ npm run build  # Must pass before pushing
 
 | File | Purpose |
 |------|---------|
-| `db.ts` | PostgreSQL pool, all query objects (patientQueries, customerQueries, validationRuleQueries, etc.) |
+| `db.ts` | PostgreSQL pool, all query objects (patientQueries, customerQueries, validationRuleQueries, fieldMetadataQueries, etc.) |
+| `field-metadata.ts` | Shared metadata module — cached EHR/agency field lookups, `buildValidationRecord()`, `buildValidationRecordFromExtract()` |
 | `validation-engine-db.ts` | DB-driven validation engine — loads rules from `validation_rules` table |
 | `db-lookups.ts` | Cached DB lookup provider for code tables |
 | `ehr-auth.ts` | API key authentication via `ehr_api_keys` table |
@@ -443,6 +497,8 @@ npm run build  # Must pass before pushing
 | `migrations/001_preflight_tables.sql` | Preflight batch tracking |
 | `migrations/002_ai_rule_detection_and_ack.sql` | AI analysis + ACK tracking |
 | `migrations/003_multi_agency_tables.sql` | customers, validation_rules, submission_configs |
+| `migrations/005_metadata_architecture.sql` | field_catalog, ehr_field_mappings, agency_field_mappings (~320 rows) |
+| `migrations/006_validation_key_column.sql` | Adds validation_key bridge column to field_catalog (~70 mappings) |
 
 ---
 
@@ -452,7 +508,7 @@ npm run build  # Must pass before pushing
 
 1. **No hardcoded fallbacks.** Never write `?? 1` or hardcode agency codes/names. If a lookup fails, return an explicit error.
 
-2. **field_name must match RecordToValidate keys.** The validation engine does `record[rule.field_name]`. If you add a validation rule, the `field_name` must match the SHORT key from `mapToValidationRecord()` (e.g., `dob` not `date_of_birth`, `gender` not `gender_code`).
+2. **field_name must match RecordToValidate keys.** The validation engine does `record[rule.field_name]`. If you add a validation rule, the `field_name` must match the SHORT validation_key from `field_catalog` (e.g., `dob` not `date_of_birth`, `gender` not `gender_code`). The `buildValidationRecord()` function in `lib/field-metadata.ts` uses `field_catalog.validation_key` to produce these SHORT keys.
 
 3. **Database is the source of truth.** Code tables, validation rules, and customer config all come from PostgreSQL. Never hardcode DBHDS codes in route handlers.
 
@@ -490,3 +546,6 @@ npm run build  # Must pass before pushing
 | NAK | Negative acknowledgment from state |
 | ZAA | Custom HL7 segment for behavioral health data |
 | RecordToValidate | Internal validation interface with SHORT field keys |
+| Field Catalog | Central registry of every field Pryzma knows about (`field_catalog` table) |
+| Field Lineage | End-to-end data journey: EHR source → Pryzma column → state agency output |
+| validation_key | Bridge column mapping canonical DB names to SHORT validation keys |
