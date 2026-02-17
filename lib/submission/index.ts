@@ -50,6 +50,7 @@ export interface PatientRecord {
   city: string | null;
   state: string | null;
   zip_code: string | null;
+  county_fips: string | null;
   phone: string | null;
   email: string | null;
   visit_number: string;
@@ -59,7 +60,7 @@ export interface PatientRecord {
   discharge_date: string | null;
   discharge_status: string | null;
   message_type: string;
-  // ZAA fields
+  // ZAA.1-28 core behavioral health
   type_of_residence: string | null;
   school_attendance: string | null;
   education_level: string | null;
@@ -88,7 +89,7 @@ export interface PatientRecord {
   independent_living_status: string | null;
   pregnant_status: string | null;
   gender_identity: string | null;
-  // Assessment fields
+  // ZAA.29-52 assessments
   assessment_columbia_date: string | null;
   assessment_columbia_value: string | null;
   assessment_bmi_date: string | null;
@@ -113,6 +114,8 @@ export interface PatientRecord {
   assessment_referral_dest_value: string | null;
   assessment_tuberculosis_date: string | null;
   assessment_tuberculosis_value: string | null;
+  // Allow additional fields from v2.1 or other expansions (index signature)
+  [key: string]: any;
 }
 
 /** Result of building a single record's submission content */
@@ -141,6 +144,8 @@ export interface SubmissionCustomerConfig {
   ehrSystem: string;
   /** The submission_format from customers table: 'hl7_v28' | 'akaims_csv' */
   submissionFormat: string;
+  /** Agency ID (FK to state_agencies) — needed for metadata-driven segment building */
+  agencyId?: number;
   /** Optional additional config from customers.config_json */
   extraConfig?: Record<string, unknown>;
 }

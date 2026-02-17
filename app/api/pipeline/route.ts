@@ -17,6 +17,7 @@ import {
   validateRecordForAgency,
   RecordToValidate,
 } from '@/lib/validation-engine-db';
+import { buildValidationRecord } from '@/lib/field-metadata';
 import {
   isDBHDSDirectEnabled,
   submitBatch,
@@ -57,9 +58,20 @@ interface ValidationResult {
 }
 
 /**
- * Convert PatientRecord to RecordToValidate for the validation engine
+ * Convert PatientRecord to RecordToValidate for the validation engine.
+ * Uses metadata-driven mapping from field_catalog.validation_key via buildValidationRecord().
+ * Falls back to static mapping if metadata tables aren't populated yet.
  */
-function toValidationRecord(record: PatientRecord, agencyCode: string): RecordToValidate {
+async function toValidationRecord(record: PatientRecord, agencyCode: string): Promise<RecordToValidate> {
+  // Try metadata-driven mapping (reads field_catalog.validation_key)
+  const metadataRecord = await buildValidationRecord(record as unknown as Record<string, any>, agencyCode, record.message_type);
+
+  // If metadata returned more than just message_type + agency_code, use it
+  if (Object.keys(metadataRecord).length > 2) {
+    return metadataRecord;
+  }
+
+  // Fallback to static mapping (field_catalog.validation_key not populated yet)
   return {
     message_type: record.message_type,
     agency_code: agencyCode,
@@ -108,7 +120,6 @@ function toValidationRecord(record: PatientRecord, agencyCode: string): RecordTo
     discharge_client_transaction_type: record.discharge_client_transaction_type || undefined,
     pregnant: record.pregnant_status || undefined,
     gender_identity: record.gender_identity || undefined,
-    // Assessment field mappings (ZAA.29-52)
     assessment_date_1: safeFormatDate(record.assessment_columbia_date),
     assessment_value_1: record.assessment_columbia_value || undefined,
     assessment_date_2: safeFormatDate(record.assessment_bmi_date),
@@ -141,7 +152,7 @@ function toValidationRecord(record: PatientRecord, agencyCode: string): RecordTo
  * Uses the async DB-driven validation engine from lib/validation-engine-db.ts
  */
 async function validateRecordPipeline(record: PatientRecord, agencyId: number, agencyCode: string): Promise<ValidationResult> {
-  const validationRecord = toValidationRecord(record, agencyCode);
+  const validationRecord = await toValidationRecord(record, agencyCode);
   const result = await validateRecordForAgency(validationRecord, agencyId);
 
   // Convert validation engine result to pipeline format
@@ -229,6 +240,7 @@ export async function POST(request: NextRequest) {
         customerName: customer.name,
         ehrSystem: customer.ehr_system || 'EHR',
         submissionFormat,
+        agencyId,
       };
     } else {
       // Default: look up first customer (backward compat for existing callers)
@@ -243,6 +255,7 @@ export async function POST(request: NextRequest) {
           customerName: defaultCustomer.name,
           ehrSystem: defaultCustomer.ehr_system || 'NextGen',
           submissionFormat,
+          agencyId,
         };
       } else {
         return NextResponse.json(
@@ -278,6 +291,7 @@ export async function POST(request: NextRequest) {
         p.city,
         p.state,
         p.zip_code,
+        p.county_fips,
         p.phone,
         p.email,
         v.visit_number,

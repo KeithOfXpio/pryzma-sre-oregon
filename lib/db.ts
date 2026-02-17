@@ -175,6 +175,7 @@ export interface AIAuditLogInsertData {
 export interface ZAAInsertData {
   patient_id: number;
   visit_id: number;
+  // ZAA.1-28 core behavioral health
   type_of_residence?: string | null;
   school_attendance?: string | null;
   education_level?: string | null;
@@ -192,12 +193,42 @@ export interface ZAAInsertData {
   method_tertiary?: string | null;
   frequency_tertiary?: string | null;
   age_first_use_tertiary?: string | null;
+  arrests_prior_30_days?: string | null;
+  social_connectedness?: string | null;
+  smi_sed_status?: string | null;
+  system_transaction_type?: string | null;
+  client_transaction_type?: string | null;
+  discharge_client_transaction_type?: string | null;
+  first_available_appointment?: string | null;
+  female_with_dependent_children?: string | null;
+  independent_living_status?: string | null;
   pregnant_status?: string | null;
   gender_identity?: string | null;
-  smi_sed_status?: string | null;
-  independent_living_status?: string | null;
-  first_available_appointment?: string | null;
-  system_transaction_type?: string | null;
+  // ZAA.29-52 assessments
+  assessment_columbia_date?: string | null;
+  assessment_columbia_value?: string | null;
+  assessment_bmi_date?: string | null;
+  assessment_bmi_value?: string | null;
+  assessment_bmi_followup_date?: string | null;
+  assessment_bmi_followup_value?: string | null;
+  assessment_phq9_date?: string | null;
+  assessment_phq9_value?: string | null;
+  assessment_same_day_access_date?: string | null;
+  assessment_same_day_access_value?: string | null;
+  assessment_first_appt_offered_date?: string | null;
+  assessment_first_appt_offered_value?: string | null;
+  assessment_primary_care_date?: string | null;
+  assessment_primary_care_value?: string | null;
+  assessment_antipsychotic_date?: string | null;
+  assessment_antipsychotic_value?: string | null;
+  assessment_metabolic_date?: string | null;
+  assessment_metabolic_value?: string | null;
+  assessment_dla20_date?: string | null;
+  assessment_dla20_value?: string | null;
+  assessment_referral_dest_date?: string | null;
+  assessment_referral_dest_value?: string | null;
+  assessment_tuberculosis_date?: string | null;
+  assessment_tuberculosis_value?: string | null;
 }
 
 export interface DiagnosisInsertData {
@@ -218,6 +249,8 @@ export interface InsuranceInsertData {
   company_id?: string | null;
   insurance_type?: string | null;
   medicaid_number?: string | null;
+  plan_effective_date?: string | null;
+  plan_expiration_date?: string | null;
 }
 
 export interface ValidationErrorInsertData {
@@ -950,17 +983,53 @@ export const zaaQueries = {
         drug_type_primary, method_primary, frequency_primary, age_first_use_primary,
         drug_type_secondary, method_secondary, frequency_secondary, age_first_use_secondary,
         drug_type_tertiary, method_tertiary, frequency_tertiary, age_first_use_tertiary,
-        pregnant_status, gender_identity, smi_sed_status, independent_living_status,
-        first_available_appointment, system_transaction_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
-      RETURNING id`,
-      [data.patient_id, data.visit_id, data.type_of_residence, data.school_attendance,
-       data.education_level, data.employment_status, data.prior_episodes,
-       data.drug_type_primary, data.method_primary, data.frequency_primary, data.age_first_use_primary,
-       data.drug_type_secondary, data.method_secondary, data.frequency_secondary, data.age_first_use_secondary,
-       data.drug_type_tertiary, data.method_tertiary, data.frequency_tertiary, data.age_first_use_tertiary,
-       data.pregnant_status, data.gender_identity, data.smi_sed_status, data.independent_living_status,
-       data.first_available_appointment, data.system_transaction_type]
+        arrests_prior_30_days, social_connectedness, smi_sed_status,
+        system_transaction_type, client_transaction_type, discharge_client_transaction_type,
+        first_available_appointment, female_with_dependent_children, independent_living_status,
+        pregnant_status, gender_identity,
+        assessment_columbia_date, assessment_columbia_value,
+        assessment_bmi_date, assessment_bmi_value,
+        assessment_bmi_followup_date, assessment_bmi_followup_value,
+        assessment_phq9_date, assessment_phq9_value,
+        assessment_same_day_access_date, assessment_same_day_access_value,
+        assessment_first_appt_offered_date, assessment_first_appt_offered_value,
+        assessment_primary_care_date, assessment_primary_care_value,
+        assessment_antipsychotic_date, assessment_antipsychotic_value,
+        assessment_metabolic_date, assessment_metabolic_value,
+        assessment_dla20_date, assessment_dla20_value,
+        assessment_referral_dest_date, assessment_referral_dest_value,
+        assessment_tuberculosis_date, assessment_tuberculosis_value
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
+        $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
+        $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
+        $51, $52, $53, $54
+      ) RETURNING id`,
+      [
+        data.patient_id, data.visit_id, data.type_of_residence, data.school_attendance,
+        data.education_level, data.employment_status, data.prior_episodes,
+        data.drug_type_primary, data.method_primary, data.frequency_primary, data.age_first_use_primary,
+        data.drug_type_secondary, data.method_secondary, data.frequency_secondary, data.age_first_use_secondary,
+        data.drug_type_tertiary, data.method_tertiary, data.frequency_tertiary, data.age_first_use_tertiary,
+        data.arrests_prior_30_days, data.social_connectedness, data.smi_sed_status,
+        data.system_transaction_type, data.client_transaction_type, data.discharge_client_transaction_type,
+        data.first_available_appointment, data.female_with_dependent_children, data.independent_living_status,
+        data.pregnant_status, data.gender_identity,
+        data.assessment_columbia_date, data.assessment_columbia_value,
+        data.assessment_bmi_date, data.assessment_bmi_value,
+        data.assessment_bmi_followup_date, data.assessment_bmi_followup_value,
+        data.assessment_phq9_date, data.assessment_phq9_value,
+        data.assessment_same_day_access_date, data.assessment_same_day_access_value,
+        data.assessment_first_appt_offered_date, data.assessment_first_appt_offered_value,
+        data.assessment_primary_care_date, data.assessment_primary_care_value,
+        data.assessment_antipsychotic_date, data.assessment_antipsychotic_value,
+        data.assessment_metabolic_date, data.assessment_metabolic_value,
+        data.assessment_dla20_date, data.assessment_dla20_value,
+        data.assessment_referral_dest_date, data.assessment_referral_dest_value,
+        data.assessment_tuberculosis_date, data.assessment_tuberculosis_value,
+      ]
     );
     return result.rows[0];
   },
@@ -1002,10 +1071,12 @@ export const insuranceQueries = {
   async insert(data: InsuranceInsertData) {
     const result = await execute(
       `INSERT INTO insurances (
-        patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number
-      ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        patient_id, set_id, plan_id, company_id, insurance_type, medicaid_number,
+        plan_effective_date, plan_expiration_date
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [data.patient_id, data.set_id, data.plan_id, data.company_id,
-       data.insurance_type, data.medicaid_number]
+       data.insurance_type, data.medicaid_number,
+       data.plan_effective_date, data.plan_expiration_date]
     );
     return result.rows[0];
   },
@@ -1488,6 +1559,72 @@ export const customerScopedQueries = {
         (SELECT COUNT(*) FROM pipeline_logs WHERE customer_id = $1 AND level IN ('error', 'fatal')
           AND created_at > NOW() - INTERVAL '24 hours') as recent_errors
     `, [customerId]);
+  },
+};
+
+// ============================================
+// Field Metadata Operations (field_catalog + ehr_field_mappings + agency_field_mappings)
+// ============================================
+
+export const fieldMetadataQueries = {
+  /** Get EHR field mappings joined with field_catalog for a given EHR system and source type */
+  async getEhrFieldMappings(ehrSystem: string, sourceType: string = 'api') {
+    return query(
+      `SELECT
+        efm.source_field_name,
+        fc.pryzma_table,
+        fc.pryzma_column,
+        fc.validation_key,
+        fc.data_type,
+        fc.hl7_segment,
+        fc.code_table_name,
+        efm.transform_fn
+      FROM ehr_field_mappings efm
+      JOIN field_catalog fc ON efm.field_catalog_id = fc.id
+      WHERE efm.ehr_system = $1
+        AND efm.source_type = $2
+        AND efm.active = TRUE
+        AND fc.active = TRUE
+      ORDER BY fc.pryzma_table, fc.pryzma_column`,
+      [ehrSystem, sourceType]
+    );
+  },
+
+  /** Get agency field mappings for a segment, ordered by field_position */
+  async getAgencySegmentFields(agencyId: number, targetFormat: string, targetSegment: string) {
+    return query(
+      `SELECT
+        afm.target_segment,
+        afm.field_position,
+        afm.target_field_name,
+        fc.pryzma_table,
+        fc.pryzma_column,
+        fc.validation_key,
+        fc.data_type,
+        afm.default_value,
+        afm.format_fn
+      FROM agency_field_mappings afm
+      JOIN field_catalog fc ON afm.field_catalog_id = fc.id
+      WHERE afm.agency_id = $1
+        AND afm.target_format = $2
+        AND afm.target_segment = $3
+        AND afm.active = TRUE
+        AND fc.active = TRUE
+      ORDER BY afm.field_position`,
+      [agencyId, targetFormat, targetSegment]
+    );
+  },
+
+  /** Get all validation_key mappings from field_catalog (for building RecordToValidate) */
+  async getValidationKeyMap() {
+    return query(
+      `SELECT pryzma_table, pryzma_column, validation_key
+      FROM field_catalog
+      WHERE validation_key IS NOT NULL
+        AND active = TRUE
+      ORDER BY pryzma_table, pryzma_column`,
+      []
+    );
   },
 };
 

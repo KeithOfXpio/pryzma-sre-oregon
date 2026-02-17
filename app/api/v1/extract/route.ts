@@ -31,6 +31,7 @@ import {
 } from '@/lib/db';
 import { validateApiKey } from '@/lib/ehr-auth';
 import { validateRecordForAgency, type RecordToValidate, type ValidationError } from '@/lib/validation-engine-db';
+import { buildValidationRecordFromExtract } from '@/lib/field-metadata';
 
 // ── Request types ──
 
@@ -180,7 +181,21 @@ function toDateOrNull(val?: string): string | null {
   return val;
 }
 
-function mapToValidationRecord(rec: ExtractRecord, agencyCode: string): RecordToValidate {
+/**
+ * Map EHR ExtractRecord → RecordToValidate.
+ * Uses metadata-driven mapping from field_catalog via buildValidationRecordFromExtract().
+ * Falls back to static mapping if metadata tables aren't populated yet.
+ */
+async function mapToValidationRecord(rec: ExtractRecord, agencyCode: string, ehrSystem: string = 'NextGen'): Promise<RecordToValidate> {
+  // Try metadata-driven mapping first
+  const metadataRecord = await buildValidationRecordFromExtract(rec as Record<string, any>, agencyCode, rec.determined_msg_type, ehrSystem);
+
+  // If metadata returned more than just message_type + agency_code, use it
+  if (Object.keys(metadataRecord).length > 2) {
+    return metadataRecord;
+  }
+
+  // Fallback to static mapping (ehr_field_mappings not seeded yet)
   return {
     message_type: rec.determined_msg_type,
     agency_code: agencyCode,
@@ -234,6 +249,31 @@ function mapToValidationRecord(rec: ExtractRecord, agencyCode: string): RecordTo
     diagnosis_code: rec.diagnoses?.[0]?.code,
     diagnosis_start_date: rec.diagnoses?.[0]?.start_date,
     first_available_appointment: rec.zaa_first_available_appt,
+    // Assessment fields (pipeline had these, extract was missing them)
+    assessment_date_1: rec.zaa_columbia_date,
+    assessment_value_1: rec.zaa_columbia_value,
+    assessment_date_2: rec.zaa_bmi_date,
+    assessment_value_2: rec.zaa_bmi_value,
+    assessment_date_3: rec.zaa_bmi_followup_date,
+    assessment_value_3: rec.zaa_bmi_followup_value,
+    assessment_date_4: rec.zaa_phq9_date,
+    assessment_value_4: rec.zaa_phq9_value,
+    assessment_date_5: rec.zaa_sda_date,
+    assessment_value_5: rec.zaa_sda_value,
+    assessment_date_6: rec.zaa_first_appt_offered_date,
+    assessment_value_6: rec.zaa_first_appt_offered_value,
+    assessment_date_7: rec.zaa_primary_care_date,
+    assessment_value_7: rec.zaa_primary_care_value,
+    assessment_date_8: rec.zaa_antipsychotic_date,
+    assessment_value_8: rec.zaa_antipsychotic_value,
+    assessment_date_9: rec.zaa_metabolic_date,
+    assessment_value_9: rec.zaa_metabolic_value,
+    assessment_date_10: rec.zaa_dla20_date,
+    assessment_value_10: rec.zaa_dla20_value,
+    assessment_date_11: rec.zaa_referral_dest_date,
+    assessment_value_11: rec.zaa_referral_dest_value,
+    assessment_date_12: rec.zaa_tuberculosis_date,
+    assessment_value_12: rec.zaa_tuberculosis_value,
   };
 }
 
@@ -310,7 +350,7 @@ export async function POST(request: Request) {
       }
 
       // Run preflight validation against DB-driven rules
-      const validationRecord = mapToValidationRecord(rec, body.agency_code);
+      const validationRecord = await mapToValidationRecord(rec, body.agency_code);
       const validationResult = await validateRecordForAgency(validationRecord, agencyId);
       const fatalErrors = validationResult.errors.filter((e: ValidationError) => e.severity === 'FATAL');
 
@@ -499,12 +539,41 @@ export async function POST(request: Request) {
           method_tertiary: rec.zaa_method_tertiary,
           frequency_tertiary: rec.zaa_frequency_tertiary,
           age_first_use_tertiary: rec.zaa_age_first_use_tertiary,
+          arrests_prior_30_days: rec.zaa_arrests_prior_30,
+          social_connectedness: rec.zaa_social_connectedness,
+          smi_sed_status: rec.zaa_smi_sed_status,
+          system_transaction_type: rec.zaa_system_transaction_type || 'A',
+          client_transaction_type: rec.zaa_client_transaction_type,
+          discharge_client_transaction_type: rec.zaa_discharge_client_tran_type,
+          first_available_appointment: toDateOrNull(rec.zaa_first_available_appt),
+          female_with_dependent_children: rec.zaa_female_with_dependents,
+          independent_living_status: rec.zaa_independent_living,
           pregnant_status: rec.zaa_pregnant_status,
           gender_identity: rec.zaa_gender_identity,
-          smi_sed_status: rec.zaa_smi_sed_status,
-          independent_living_status: rec.zaa_independent_living,
-          first_available_appointment: toDateOrNull(rec.zaa_first_available_appt),
-          system_transaction_type: rec.zaa_system_transaction_type || 'A',
+          assessment_columbia_date: toDateOrNull(rec.zaa_columbia_date),
+          assessment_columbia_value: rec.zaa_columbia_value,
+          assessment_bmi_date: toDateOrNull(rec.zaa_bmi_date),
+          assessment_bmi_value: rec.zaa_bmi_value,
+          assessment_bmi_followup_date: toDateOrNull(rec.zaa_bmi_followup_date),
+          assessment_bmi_followup_value: rec.zaa_bmi_followup_value,
+          assessment_phq9_date: toDateOrNull(rec.zaa_phq9_date),
+          assessment_phq9_value: rec.zaa_phq9_value,
+          assessment_same_day_access_date: toDateOrNull(rec.zaa_sda_date),
+          assessment_same_day_access_value: rec.zaa_sda_value,
+          assessment_first_appt_offered_date: toDateOrNull(rec.zaa_first_appt_offered_date),
+          assessment_first_appt_offered_value: rec.zaa_first_appt_offered_value,
+          assessment_primary_care_date: toDateOrNull(rec.zaa_primary_care_date),
+          assessment_primary_care_value: rec.zaa_primary_care_value,
+          assessment_antipsychotic_date: toDateOrNull(rec.zaa_antipsychotic_date),
+          assessment_antipsychotic_value: rec.zaa_antipsychotic_value,
+          assessment_metabolic_date: toDateOrNull(rec.zaa_metabolic_date),
+          assessment_metabolic_value: rec.zaa_metabolic_value,
+          assessment_dla20_date: toDateOrNull(rec.zaa_dla20_date),
+          assessment_dla20_value: rec.zaa_dla20_value,
+          assessment_referral_dest_date: toDateOrNull(rec.zaa_referral_dest_date),
+          assessment_referral_dest_value: rec.zaa_referral_dest_value,
+          assessment_tuberculosis_date: toDateOrNull(rec.zaa_tuberculosis_date),
+          assessment_tuberculosis_value: rec.zaa_tuberculosis_value,
         });
       }
 

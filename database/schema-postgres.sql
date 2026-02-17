@@ -99,6 +99,38 @@ CREATE TABLE IF NOT EXISTS zaa_segments (
     assessment_referral_dest_value TEXT,
     assessment_tuberculosis_date DATE,
     assessment_tuberculosis_value TEXT,
+    -- v2.1: ZAA.53-58
+    iv_drug_user TEXT,
+    pamphlet TEXT,
+    housing_stability TEXT,
+    allowed_to_contact TEXT,
+    first_episode_psychosis_date DATE,
+    crisis_referral_timestamp TIMESTAMP,
+    -- v2.1: WHODAS 2.0 (ZAA.59-60)
+    whodas_date DATE,
+    whodas_cognition TEXT,
+    whodas_mobility TEXT,
+    whodas_self_care TEXT,
+    whodas_getting_along TEXT,
+    whodas_life_activities TEXT,
+    whodas_participation TEXT,
+    -- v2.1: ZBB Preadmission Screening
+    zbb_screening_date DATE,
+    zbb_screening_location TEXT,
+    zbb_referral_source TEXT,
+    zbb_evaluating_csb TEXT,
+    zbb_csb_of_residence TEXT,
+    zbb_csb_contacted TEXT,
+    zbb_reach_contacted TEXT,
+    zbb_eco TEXT,
+    zbb_disposition TEXT,
+    zbb_currently_in_treatment TEXT,
+    zbb_history_of_treatment TEXT,
+    zbb_prescreener_diagnosis TEXT,
+    zbb_prescreener_diagnosis_type TEXT,
+    zbb_symptoms TEXT,
+    zbb_capacity TEXT,
+    zbb_preadmission_transaction_type TEXT,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -117,6 +149,24 @@ CREATE TABLE IF NOT EXISTS diagnoses (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
+-- Procedures (PR1 - repeatable, v2.1)
+CREATE TABLE IF NOT EXISTS procedures (
+    id SERIAL PRIMARY KEY,
+    patient_id INTEGER REFERENCES patients(id) ON DELETE CASCADE,
+    visit_id INTEGER REFERENCES patient_visits(id) ON DELETE CASCADE,
+    set_id INTEGER NOT NULL,
+    procedure_code TEXT NOT NULL,
+    coding_system TEXT,
+    procedure_date DATE,
+    service_modality TEXT,
+    associated_diagnosis_code TEXT,
+    modifiers TEXT,
+    procedure_identifier TEXT,
+    action_code TEXT DEFAULT 'A',
+    service_location TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
 -- Insurance (IN1 - repeatable)
 CREATE TABLE IF NOT EXISTS insurances (
     id SERIAL PRIMARY KEY,
@@ -126,6 +176,8 @@ CREATE TABLE IF NOT EXISTS insurances (
     company_id TEXT NOT NULL,
     insurance_type TEXT,
     medicaid_number TEXT,
+    plan_effective_date DATE,
+    plan_expiration_date DATE,
     created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -577,6 +629,8 @@ CREATE INDEX IF NOT EXISTS idx_zaa_patient_id ON zaa_segments(patient_id);
 CREATE INDEX IF NOT EXISTS idx_zaa_visit_id ON zaa_segments(visit_id);
 CREATE INDEX IF NOT EXISTS idx_diagnoses_patient_id ON diagnoses(patient_id);
 CREATE INDEX IF NOT EXISTS idx_insurances_patient_id ON insurances(patient_id);
+CREATE INDEX IF NOT EXISTS idx_procedures_patient_id ON procedures(patient_id);
+CREATE INDEX IF NOT EXISTS idx_procedures_visit_id ON procedures(visit_id);
 CREATE INDEX IF NOT EXISTS idx_batches_status ON batches(status);
 CREATE INDEX IF NOT EXISTS idx_change_log_processed ON change_log(processed);
 CREATE INDEX IF NOT EXISTS idx_lookups_type ON lookups(lookup_type);
@@ -818,3 +872,68 @@ DO $$ BEGIN
     END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS idx_preflight_batches_customer ON preflight_batches(customer_id);
+
+-- =============================================================================
+-- Metadata Architecture Tables (Keith's Issue 1 — Steps 1-4)
+-- Three-table field catalog for metadata-driven EHR intake and agency output
+-- =============================================================================
+
+-- Field Catalog: Canonical Pryzma data element registry
+CREATE TABLE IF NOT EXISTS field_catalog (
+    id SERIAL PRIMARY KEY,
+    pryzma_table TEXT NOT NULL,
+    pryzma_column TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    data_type TEXT NOT NULL DEFAULT 'text',
+    hl7_segment TEXT,
+    code_table_name TEXT,
+    required_default BOOLEAN DEFAULT FALSE,
+    description TEXT,
+    validation_key TEXT,
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(pryzma_table, pryzma_column)
+);
+
+CREATE INDEX IF NOT EXISTS idx_field_catalog_table ON field_catalog(pryzma_table);
+CREATE INDEX IF NOT EXISTS idx_field_catalog_segment ON field_catalog(hl7_segment);
+CREATE INDEX IF NOT EXISTS idx_field_catalog_validation_key ON field_catalog(validation_key) WHERE validation_key IS NOT NULL;
+
+-- EHR Field Mappings: Inbound mapping per EHR system
+CREATE TABLE IF NOT EXISTS ehr_field_mappings (
+    id SERIAL PRIMARY KEY,
+    field_catalog_id INTEGER NOT NULL REFERENCES field_catalog(id),
+    ehr_system TEXT NOT NULL,
+    source_type TEXT NOT NULL DEFAULT 'api',
+    source_field_name TEXT NOT NULL,
+    source_table TEXT,
+    source_column TEXT,
+    transform_type TEXT DEFAULT 'direct',
+    transform_notes TEXT,
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(field_catalog_id, ehr_system, source_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ehr_field_mappings_ehr ON ehr_field_mappings(ehr_system, source_type);
+CREATE INDEX IF NOT EXISTS idx_ehr_field_mappings_catalog ON ehr_field_mappings(field_catalog_id);
+
+-- Agency Field Mappings: Outbound mapping per reporting agency
+CREATE TABLE IF NOT EXISTS agency_field_mappings (
+    id SERIAL PRIMARY KEY,
+    field_catalog_id INTEGER NOT NULL REFERENCES field_catalog(id),
+    agency_id INTEGER NOT NULL REFERENCES state_agencies(id),
+    target_format TEXT NOT NULL,
+    target_segment TEXT NOT NULL,
+    target_field TEXT,
+    target_position INTEGER,
+    target_subposition TEXT,
+    required_by_agency BOOLEAN DEFAULT FALSE,
+    notes TEXT,
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(field_catalog_id, agency_id, target_format)
+);
+
+CREATE INDEX IF NOT EXISTS idx_agency_field_mappings_agency ON agency_field_mappings(agency_id, target_format);
+CREATE INDEX IF NOT EXISTS idx_agency_field_mappings_catalog ON agency_field_mappings(field_catalog_id);

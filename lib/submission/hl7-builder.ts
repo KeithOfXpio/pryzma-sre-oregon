@@ -16,6 +16,7 @@ import type {
   BuildResult,
   BatchBuildResult,
 } from './index';
+import { getAgencySegmentFields, type AgencySegmentField } from '../field-metadata';
 
 // =============================================================================
 // HL7 Date Formatters
@@ -67,8 +68,9 @@ function buildHL7Message(
 
   // PID - Patient Identification
   const patientName = `${record.last_name}^${record.first_name}`;
+  const countyFips = record.county_fips || '';
   const address = record.street_address
-    ? `${record.street_address}^^${record.city || ''}^${record.state || 'VA'}^${record.zip_code || ''}^^^^`
+    ? `${record.street_address}^^${record.city || ''}^${record.state || 'VA'}^${record.zip_code || ''}^^^^^${countyFips}`
     : '';
   const ssn = record.ssn ? record.ssn.replace(/-/g, '') : '';
   const phoneEmail = record.phone ? `${record.phone}^^^${record.email || ''}` : '';
@@ -150,17 +152,83 @@ function buildHL7Message(
     );
   });
 
-  // IN1 - Insurance (repeatable)
+  // IN1 - Insurance (repeatable) — now includes plan_effective_date and plan_expiration_date
   insurances.forEach((ins, index) => {
+    const effectiveDate = (ins as any).plan_effective_date ? formatHL7Date((ins as any).plan_effective_date) : '';
+    const expirationDate = (ins as any).plan_expiration_date ? formatHL7Date((ins as any).plan_expiration_date) : '';
     segments.push(
-      `IN1|${index + 1}|${ins.plan_id || ''}|${ins.company_id || ''}||||||||||||${ins.insurance_type || ''}|||||||||||||||||||||${ins.medicaid_number || ''}||||||||||||||`
+      `IN1|${index + 1}|${ins.plan_id || ''}|${ins.company_id || ''}||||||||||||${ins.insurance_type || ''}||${effectiveDate}|||||||||||||||||||${ins.medicaid_number || ''}||||||${expirationDate}||||||||`
     );
   });
+
+  // PR1 - Procedures (repeatable, v2.1 spec) — emit only if record has procedures
+  if (record.procedures && Array.isArray(record.procedures)) {
+    (record.procedures as any[]).forEach((proc, index) => {
+      segments.push(
+        `PR1|${index + 1}||${proc.code || ''}^${proc.description || ''}^${proc.coding_system || 'CPT'}|||${formatHL7Date(proc.date) || ''}||||${proc.modality || ''}|${proc.modifiers || ''}||||${proc.service_location || ''}|${proc.action_code || ''}`
+      );
+    });
+  }
+
+  // ZBB - Extended behavioral health segment (v2.1 spec) — emit only when ZBB fields are populated
+  const zbbFields: string[] = [];
+  let hasZbbData = false;
+  for (let i = 1; i <= 10; i++) {
+    const val = record[`zbb_field_${i}`] || '';
+    zbbFields.push(val);
+    if (val) hasZbbData = true;
+  }
+  if (hasZbbData) {
+    segments.push(`ZBB|${zbbFields.join('|')}`);
+  }
 
   return {
     content: segments.join('\r'),
     trackingId: messageControlId,
   };
+}
+
+// =============================================================================
+// Metadata-Driven Segment Builder (reads agency_field_mappings)
+// =============================================================================
+
+/**
+ * Build a segment string from agency_field_mappings metadata.
+ * Falls back to null if no mappings exist for this agency/format/segment,
+ * allowing callers to use the hardcoded builder as a fallback.
+ */
+export async function buildSegmentFromMetadata(
+  record: PatientRecord,
+  agencyId: number,
+  targetFormat: string,
+  segment: string
+): Promise<string | null> {
+  let fields: AgencySegmentField[];
+  try {
+    fields = await getAgencySegmentFields(agencyId, targetFormat, segment);
+  } catch {
+    return null;
+  }
+
+  if (fields.length === 0) return null;
+
+  // Build field values in position order
+  const maxPosition = fields[fields.length - 1].field_position;
+  const values: string[] = new Array(maxPosition).fill('');
+
+  for (const field of fields) {
+    const idx = field.field_position - 1; // 1-based to 0-based
+    let value = (record as any)[field.pryzma_column] || field.default_value || '';
+
+    // Apply format functions
+    if (value && field.format_fn === 'formatHL7Date') {
+      value = formatHL7Date(value);
+    }
+
+    values[idx] = value;
+  }
+
+  return `${segment}|${values.join('|')}`;
 }
 
 // =============================================================================
