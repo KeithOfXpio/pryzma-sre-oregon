@@ -50,6 +50,7 @@ interface FormData {
   state: string;
   zip_code: string;
   phone: string;
+  county_fips: string;
   // Visit (PV1)
   visit_number: string;
   patient_class: string;
@@ -58,6 +59,8 @@ interface FormData {
   discharge_date: string;
   discharge_status: string;
   message_type: string;
+  client_transaction_type: string;
+  discharge_client_transaction_type: string;
   // ZAA Primary
   type_of_residence: string;
   school_attendance: string;
@@ -85,6 +88,9 @@ interface FormData {
   independent_living_status: string;
   first_available_appointment: string;
   system_transaction_type: string;
+  arrests_prior_30_days: string;
+  social_connectedness: string;
+  female_with_dependent_children: string;
   // ZAA Assessments (ZAA.29-52)
   assessment_columbia_date: string;
   assessment_columbia_value: string;
@@ -144,6 +150,7 @@ const initialFormData: FormData = {
   state: 'VA',
   zip_code: '',
   phone: '',
+  county_fips: '',
   visit_number: '',
   patient_class: 'O',
   referral_source_code: '',
@@ -151,6 +158,8 @@ const initialFormData: FormData = {
   discharge_date: '',
   discharge_status: '',
   message_type: 'A01',
+  client_transaction_type: 'A',
+  discharge_client_transaction_type: '',
   type_of_residence: '',
   school_attendance: '',
   education_level: '',
@@ -174,6 +183,9 @@ const initialFormData: FormData = {
   independent_living_status: '',
   first_available_appointment: '',
   system_transaction_type: 'A',
+  arrests_prior_30_days: '',
+  social_connectedness: '',
+  female_with_dependent_children: '',
   // Assessments (ZAA.29-52)
   assessment_columbia_date: '',
   assessment_columbia_value: '',
@@ -374,6 +386,7 @@ export default function AdmissionForm() {
             state: data.patient.state || 'VA',
             zip_code: data.patient.zip_code || '',
             phone: data.patient.phone || '',
+            county_fips: data.patient.county_fips || '',
             visit_number: data.visit?.visit_number || '',
             patient_class: data.visit?.patient_class || 'O',
             referral_source_code: data.visit?.referral_source_code || '',
@@ -381,6 +394,8 @@ export default function AdmissionForm() {
             discharge_date: data.visit?.discharge_date || '',
             discharge_status: data.visit?.discharge_status || '',
             message_type: data.visit?.message_type || 'A01',
+            client_transaction_type: data.zaa?.client_transaction_type || 'A',
+            discharge_client_transaction_type: data.zaa?.discharge_client_transaction_type || '',
             type_of_residence: data.zaa?.type_of_residence || '',
             school_attendance: data.zaa?.school_attendance || '',
             education_level: data.zaa?.education_level || '',
@@ -404,6 +419,9 @@ export default function AdmissionForm() {
             independent_living_status: data.zaa?.independent_living_status || '',
             first_available_appointment: data.zaa?.first_available_appointment || '',
             system_transaction_type: data.zaa?.system_transaction_type || 'A',
+            arrests_prior_30_days: data.zaa?.arrests_prior_30_days || '',
+            social_connectedness: data.zaa?.social_connectedness || '',
+            female_with_dependent_children: data.zaa?.female_with_dependent_children || '',
             // Assessment fields (ZAA.29-52)
             assessment_columbia_date: data.zaa?.assessment_columbia_date || '',
             assessment_columbia_value: data.zaa?.assessment_columbia_value || '',
@@ -768,6 +786,7 @@ export default function AdmissionForm() {
               <InputField label="City" value={formData.city} onChange={(v) => updateField('city', v)} />
               <SelectField label="State" value={formData.state} onChange={(v) => updateField('state', v)} options={stateOptions} />
               <InputField label="ZIP Code" value={formData.zip_code} onChange={(v) => updateField('zip_code', v)} />
+              <InputField label="County FIPS Code" value={formData.county_fips} onChange={(v) => updateField('county_fips', v)} placeholder="e.g. 51059" />
               <InputField label="Phone" value={formData.phone} onChange={(v) => updateField('phone', v)} />
             </div>
           )}
@@ -781,6 +800,8 @@ export default function AdmissionForm() {
               <InputField label="Admission Date" value={formData.admission_date} onChange={(v) => updateField('admission_date', v)} type="date" required />
               <InputField label="Discharge Date" value={formData.discharge_date} onChange={(v) => updateField('discharge_date', v)} type="date" required={formData.message_type === 'A03'} />
               <SelectField label="Discharge Status" value={formData.discharge_status} onChange={(v) => updateField('discharge_status', v)} options={dischargeStatusOptions} required={formData.message_type === 'A03'} />
+              <SelectField label="Client Transaction Type" value={formData.client_transaction_type} onChange={(v) => updateField('client_transaction_type', v)} options={transactionTypeOptions} />
+              <SelectField label="Discharge Transaction Type" value={formData.discharge_client_transaction_type} onChange={(v) => updateField('discharge_client_transaction_type', v)} options={transactionTypeOptions} />
             </div>
           )}
 
@@ -841,7 +862,10 @@ export default function AdmissionForm() {
               <SelectField label="SMI/SED Status" value={formData.smi_sed_status} onChange={(v) => updateField('smi_sed_status', v)} options={smiSedOptions} />
               <SelectField label="Independent Living Status" value={formData.independent_living_status} onChange={(v) => updateField('independent_living_status', v)} options={yesNoOptions} />
               <InputField label="First Available Appointment" value={formData.first_available_appointment} onChange={(v) => updateField('first_available_appointment', v)} type="date" />
-              <SelectField label="Transaction Type" value={formData.system_transaction_type} onChange={(v) => updateField('system_transaction_type', v)} options={transactionTypeOptions} />
+              <SelectField label="System Transaction Type" value={formData.system_transaction_type} onChange={(v) => updateField('system_transaction_type', v)} options={transactionTypeOptions} />
+              <InputField label="Arrests Prior 30 Days" value={formData.arrests_prior_30_days} onChange={(v) => updateField('arrests_prior_30_days', v)} placeholder="e.g. 00" />
+              <SelectField label="Social Connectedness" value={formData.social_connectedness} onChange={(v) => updateField('social_connectedness', v)} options={yesNoOptions} />
+              <SelectField label="Female with Dependent Children" value={formData.female_with_dependent_children} onChange={(v) => updateField('female_with_dependent_children', v)} options={yesNoOptions} />
             </div>
           )}
 
