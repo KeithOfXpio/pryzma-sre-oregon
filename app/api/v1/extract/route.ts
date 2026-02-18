@@ -62,6 +62,8 @@ interface ExtractInsurance {
   company_id: string;
   insurance_type?: string;
   medicaid_number?: string;
+  plan_effective_date?: string;
+  plan_expiration_date?: string;
 }
 
 interface ExtractRecord {
@@ -605,6 +607,8 @@ export async function POST(request: Request) {
             company_id: ins.company_id,
             insurance_type: ins.insurance_type || null,
             medicaid_number: ins.medicaid_number || null,
+            plan_effective_date: ins.plan_effective_date || null,
+            plan_expiration_date: ins.plan_expiration_date || null,
           });
         }
       }

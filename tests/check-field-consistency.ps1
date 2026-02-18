@@ -20,12 +20,14 @@ $ErrorActionPreference = "Continue"
 $warnings = @()
 $errors = @()
 
-Write-Host "`n========================================" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "========================================" -ForegroundColor Cyan
 Write-Host " FIELD CONSISTENCY CHECKER" -ForegroundColor Cyan
 Write-Host " Target: $Base" -ForegroundColor Cyan
-Write-Host "========================================`n" -ForegroundColor Cyan
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host ""
 
-# Known SHORT → LONG mappings (must stay in sync with field_catalog.validation_key)
+# Known SHORT -> LONG mappings (must stay in sync with field_catalog.validation_key)
 $shortToLong = @{
     'dob' = 'date_of_birth'
     'gender' = 'gender_code'
@@ -46,10 +48,11 @@ $shortToLong = @{
 
 $longNames = $shortToLong.Values
 
-# ── CHECK 1: Validation rules use SHORT keys ──
+# --- CHECK 1: Validation rules use SHORT keys ---
 Write-Host "CHECK 1: Validation rules use SHORT field_names" -ForegroundColor Yellow
 try {
-    $rules = (Invoke-RestMethod -Uri "$Base/api/validation" -TimeoutSec 15).rules
+    $valResp = Invoke-RestMethod -Uri "$Base/api/validation" -TimeoutSec 15
+    $rules = if ($valResp.data) { $valResp.data.rules } else { $valResp.rules }
     $badRules = @()
     foreach ($rule in $rules) {
         if ($longNames -contains $rule.field_name) {
@@ -67,13 +70,15 @@ try {
     Write-Host "  SKIP: Could not load validation rules ($($_.Exception.Message))" -ForegroundColor DarkYellow
 }
 
-# ── CHECK 2: Code tables referenced by rules exist ──
-Write-Host "`nCHECK 2: Code tables referenced by validation rules exist" -ForegroundColor Yellow
+# --- CHECK 2: Code tables referenced by rules exist ---
+Write-Host ""
+Write-Host "CHECK 2: Code tables referenced by validation rules exist" -ForegroundColor Yellow
 try {
-    $rules = (Invoke-RestMethod -Uri "$Base/api/validation" -TimeoutSec 15).rules
+    $valResp2 = Invoke-RestMethod -Uri "$Base/api/validation" -TimeoutSec 15
+    $rules2 = if ($valResp2.data) { $valResp2.data.rules } else { $valResp2.rules }
     $allTables = (Invoke-RestMethod -Uri "$Base/api/lookups?agency_id=1" -TimeoutSec 15).tables
 
-    $referencedTables = $rules | Where-Object { $_.code_table_name } | ForEach-Object { $_.code_table_name } | Sort-Object -Unique
+    $referencedTables = $rules2 | Where-Object { $_.code_table_name } | ForEach-Object { $_.code_table_name } | Sort-Object -Unique
     $existingTableNames = $allTables.PSObject.Properties.Name
 
     $missingTables = @()
@@ -93,8 +98,9 @@ try {
     Write-Host "  SKIP: Could not check code tables ($($_.Exception.Message))" -ForegroundColor DarkYellow
 }
 
-# ── CHECK 3: Field metadata has validation_keys populated ──
-Write-Host "`nCHECK 3: Field metadata validation_key coverage" -ForegroundColor Yellow
+# --- CHECK 3: Field metadata has validation_keys populated ---
+Write-Host ""
+Write-Host "CHECK 3: Field metadata validation_key coverage" -ForegroundColor Yellow
 try {
     $lineage = Invoke-RestMethod -Uri "$Base/api/field-lineage?ehr_system=NextGen" -TimeoutSec 15
 
@@ -108,17 +114,23 @@ try {
         Write-Host "  INFO: $withKey/$totalFields fields have validation_key ($withoutKey without)" -ForegroundColor Yellow
         # Only fields that need validation need a key, so this is a warning not error
         $fieldsWithoutKey = $lineage.fields | Where-Object { -not $_.validation_key } | ForEach-Object { $_.pryzma_column }
-        Write-Host "  Fields without key: $($fieldsWithoutKey[0..4] -join ', ')$(if ($fieldsWithoutKey.Count -gt 5) { '...' })" -ForegroundColor DarkYellow
+        $previewFields = $fieldsWithoutKey[0..4] -join ', '
+        if ($fieldsWithoutKey.Count -gt 5) {
+            $previewFields = "$previewFields..."
+        }
+        Write-Host "  Fields without key: $previewFields" -ForegroundColor DarkYellow
         $warnings += "Some fields lack validation_key (may be intentional)"
     }
 } catch {
     Write-Host "  SKIP: Could not load field metadata ($($_.Exception.Message))" -ForegroundColor DarkYellow
 }
 
-# ── CHECK 4: All HL7 segments have agency output mappings ──
-Write-Host "`nCHECK 4: Agency output mapping coverage" -ForegroundColor Yellow
+# --- CHECK 4: All HL7 segments have agency output mappings ---
+Write-Host ""
+Write-Host "CHECK 4: Agency output mapping coverage" -ForegroundColor Yellow
 try {
-    $output = Invoke-RestMethod -Uri "$Base/api/field-lineage?agency_id=1&format=hl7_v28" -TimeoutSec 15
+    $outputUrl = "$Base/api/field-lineage?agency_id=1" + "&format=hl7_v28"
+    $output = Invoke-RestMethod -Uri $outputUrl -TimeoutSec 15
 
     $segments = $output.fields | ForEach-Object { $_.target_segment } | Sort-Object -Unique
     $requiredSegments = @('PID', 'PV1', 'ZAA')
@@ -143,10 +155,12 @@ try {
     Write-Host "  SKIP: Could not load agency output ($($_.Exception.Message))" -ForegroundColor DarkYellow
 }
 
-# ── CHECK 5: End-to-end lineage has no orphan fields ──
-Write-Host "`nCHECK 5: End-to-end lineage completeness" -ForegroundColor Yellow
+# --- CHECK 5: End-to-end lineage has no orphan fields ---
+Write-Host ""
+Write-Host "CHECK 5: End-to-end lineage completeness" -ForegroundColor Yellow
 try {
-    $e2e = Invoke-RestMethod -Uri "$Base/api/field-lineage?ehr_system=NextGen&agency_id=1" -TimeoutSec 15
+    $e2eUrl = "$Base/api/field-lineage?ehr_system=NextGen" + "&agency_id=1"
+    $e2e = Invoke-RestMethod -Uri $e2eUrl -TimeoutSec 15
 
     $noSource = @()
     $noOutput = @()
@@ -175,8 +189,9 @@ try {
     Write-Host "  SKIP: Could not load end-to-end lineage ($($_.Exception.Message))" -ForegroundColor DarkYellow
 }
 
-# ── CHECK 6: Extract and pipeline produce same validation keys ──
-Write-Host "`nCHECK 6: Extract ↔ Pipeline validation parity" -ForegroundColor Yellow
+# --- CHECK 6: Extract and pipeline produce same validation keys ---
+Write-Host ""
+Write-Host "CHECK 6: Extract/Pipeline validation parity" -ForegroundColor Yellow
 
 # Test by sending a record through extract and checking inline validation produces same result
 try {
@@ -194,13 +209,16 @@ try {
 
     $valResult = Invoke-RestMethod -Uri "$Base/api/validation" -Method Post -Body $pipelineStyle -ContentType "application/json" -TimeoutSec 15
 
-    $fatalErrors = ($valResult.errors | Where-Object { $_.severity -eq 'FATAL' }).Count
+    $valErrors = if ($valResult.data) { $valResult.data.errors } else { $valResult.errors }
+    $fatalErrors = ($valErrors | Where-Object { $_.severity -eq 'FATAL' }).Count
 
     if ($fatalErrors -eq 0) {
-        Write-Host "  PASS: Pipeline-style SHORT keys validate correctly ($($valResult.errors.Count) warnings)" -ForegroundColor Green
+        $warnCount = 0
+        if ($valErrors) { $warnCount = $valErrors.Count }
+        Write-Host "  PASS: Pipeline-style SHORT keys validate correctly ($warnCount warnings)" -ForegroundColor Green
     } else {
-        Write-Host "  FAIL: $fatalErrors FATAL errors with SHORT keys — field_name mismatch suspected" -ForegroundColor Red
-        $valResult.errors | Where-Object { $_.severity -eq 'FATAL' } | ForEach-Object {
+        Write-Host "  FAIL: $fatalErrors FATAL errors with SHORT keys - field_name mismatch suspected" -ForegroundColor Red
+        $valErrors | Where-Object { $_.severity -eq 'FATAL' } | ForEach-Object {
             Write-Host "    $($_.rule_code): $($_.message)" -ForegroundColor Red
         }
         $errors += "Extract/pipeline field parity failure: $fatalErrors FATAL errors"
@@ -209,19 +227,31 @@ try {
     Write-Host "  SKIP: Could not run parity check ($($_.Exception.Message))" -ForegroundColor DarkYellow
 }
 
-# ── SUMMARY ──
-Write-Host "`n========================================" -ForegroundColor Cyan
+# --- SUMMARY ---
+Write-Host ""
+Write-Host "========================================" -ForegroundColor Cyan
 Write-Host " CONSISTENCY CHECK RESULTS" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  Errors:   $($errors.Count)" -ForegroundColor $(if ($errors.Count -gt 0) { "Red" } else { "Green" })
-Write-Host "  Warnings: $($warnings.Count)" -ForegroundColor $(if ($warnings.Count -gt 0) { "Yellow" } else { "Green" })
 
 if ($errors.Count -gt 0) {
-    Write-Host "`n  ERRORS:" -ForegroundColor Red
+    Write-Host "  Errors:   $($errors.Count)" -ForegroundColor Red
+} else {
+    Write-Host "  Errors:   0" -ForegroundColor Green
+}
+if ($warnings.Count -gt 0) {
+    Write-Host "  Warnings: $($warnings.Count)" -ForegroundColor Yellow
+} else {
+    Write-Host "  Warnings: 0" -ForegroundColor Green
+}
+
+if ($errors.Count -gt 0) {
+    Write-Host ""
+    Write-Host "  ERRORS:" -ForegroundColor Red
     $errors | ForEach-Object { Write-Host "    - $_" -ForegroundColor Red }
 }
 if ($warnings.Count -gt 0) {
-    Write-Host "`n  WARNINGS:" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "  WARNINGS:" -ForegroundColor Yellow
     $warnings | ForEach-Object { Write-Host "    - $_" -ForegroundColor Yellow }
 }
 
@@ -231,6 +261,7 @@ if ($errors.Count -eq 0) {
 } else {
     Write-Host "  FIELD CONSISTENCY: FAIL" -ForegroundColor Red
 }
-Write-Host "========================================`n" -ForegroundColor Cyan
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host ""
 
 if ($errors.Count -gt 0) { exit 1 }

@@ -1,6 +1,6 @@
 ## Pryzma SRE Smoke Test
 ## Quick 5-test check to run after every deploy or code change
-## Verifies the critical path: auth → extract → validate → pipeline → data
+## Verifies the critical path: auth -> extract -> validate -> pipeline -> data
 ##
 ## Usage:
 ##   .\tests\smoke-test.ps1                              # Against Railway
@@ -27,7 +27,10 @@ function Smoke-Test {
     }
 }
 
-Write-Host "`nPRYZMA SMOKE TEST — $Base`n" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "PRYZMA SMOKE TEST" -ForegroundColor Cyan
+Write-Host "Target: $Base" -ForegroundColor Cyan
+Write-Host ""
 
 Smoke-Test "1. Customers API responds" {
     $r = Invoke-RestMethod -Uri "$Base/api/customers" -TimeoutSec 10
@@ -35,13 +38,15 @@ Smoke-Test "1. Customers API responds" {
 }
 
 Smoke-Test "2. Code tables load" {
-    $r = Invoke-RestMethod -Uri "$Base/api/lookups?agency_id=1&table=gender" -TimeoutSec 10
-    if ($r.values.Count -lt 2) { throw "Gender table has < 2 codes" }
+    $url = "$Base/api/lookups?agency_id=1" + "&table=gender"
+    $r = Invoke-RestMethod -Uri $url -TimeoutSec 10
+    if ($r.values.Count -lt 2) { throw "Gender table has fewer than 2 codes" }
 }
 
 Smoke-Test "3. Validation rules load" {
     $r = Invoke-RestMethod -Uri "$Base/api/validation" -TimeoutSec 10
-    if ($r.rules.Count -lt 20) { throw "Expected >= 20 rules, got $($r.rules.Count)" }
+    $rules = if ($r.data) { $r.data.rules } else { $r.rules }
+    if ($rules.Count -lt 20) { throw "Expected 20+ rules, got $($rules.Count)" }
 }
 
 Smoke-Test "4. Extract accepts valid record" {
@@ -70,14 +75,20 @@ Smoke-Test "4. Extract accepts valid record" {
         })
     } | ConvertTo-Json -Depth 5
     $r = Invoke-RestMethod -Uri "$Base/api/v1/extract" -Method Post -Body $body -ContentType "application/json" -TimeoutSec 20
-    if ($r.accepted -lt 1) { throw "Expected accepted >= 1, got $($r.accepted)" }
+    if ($r.accepted -lt 1) { throw "Expected accepted 1+, got $($r.accepted)" }
 }
 
 Smoke-Test "5. Pipeline generates output" {
     $body = @{ customer_id = 1; process_pending = $true } | ConvertTo-Json
-    $r = Invoke-RestMethod -Uri "$Base/api/pipeline" -Method Post -Body $body -ContentType "application/json" -TimeoutSec 30
-    if ($r -eq $null) { throw "Pipeline returned null" }
+    $r = Invoke-RestMethod -Uri "$Base/api/pipeline" -Method Post -Body $body -ContentType "application/json" -TimeoutSec 60
+    if ($null -eq $r) { throw "Pipeline returned null" }
 }
 
-Write-Host "`nResult: $pass passed, $fail failed`n" -ForegroundColor $(if ($fail -eq 0) { "Green" } else { "Red" })
+Write-Host ""
+if ($fail -eq 0) {
+    Write-Host "Result: $pass passed, $fail failed" -ForegroundColor Green
+} else {
+    Write-Host "Result: $pass passed, $fail failed" -ForegroundColor Red
+}
+Write-Host ""
 if ($fail -gt 0) { exit 1 }

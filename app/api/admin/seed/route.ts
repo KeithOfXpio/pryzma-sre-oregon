@@ -1285,7 +1285,7 @@ export async function POST() {
             validation_regex: '^\\d{12}$' },
 
           // Date rules
-          { rule_code: 'DATE-DOB-PAST', rule_type: 'date', severity: 'FATAL', field_name: 'date_of_birth', segment: 'PID', field_number: '7',
+          { rule_code: 'DATE-DOB-PAST', rule_type: 'date', severity: 'FATAL', field_name: 'dob', segment: 'PID', field_number: '7',
             applies_to: ['A01','A03'], description: 'DOB must be in the past', error_template: 'Date of birth cannot be in the future' },
           { rule_code: 'DATE-ADMIT-AFTERDOB', rule_type: 'date', severity: 'FATAL', field_name: 'admission_date', segment: 'PV1', field_number: '44',
             applies_to: ['A01','A03'], description: 'Admission date must be after DOB', error_template: 'Admission date must be after date of birth' },
