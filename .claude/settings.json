@@ -1,14 +1,14 @@
 {
   "permissions": {
     "allow": [
-      "npm run build",
-      "npm run dev",
-      "npx tsc --noEmit",
-      "git status",
-      "git diff",
-      "git log",
-      "git add",
-      "git commit"
+      "Npm run build",
+      "Npm run dev",
+      "Npx tsc --noEmit",
+      "Git status",
+      "Git diff",
+      "Git log",
+      "Git add",
+      "Git commit"
     ]
   }
 }
