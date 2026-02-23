@@ -229,6 +229,23 @@ export interface ZAAInsertData {
   assessment_referral_dest_value?: string | null;
   assessment_tuberculosis_date?: string | null;
   assessment_tuberculosis_value?: string | null;
+  // ZBB Preadmission Screening (v2.1)
+  zbb_screening_date?: string | null;
+  zbb_screening_location?: string | null;
+  zbb_referral_source?: string | null;
+  zbb_evaluating_csb?: string | null;
+  zbb_csb_of_residence?: string | null;
+  zbb_csb_contacted?: string | null;
+  zbb_reach_contacted?: string | null;
+  zbb_eco?: string | null;
+  zbb_disposition?: string | null;
+  zbb_currently_in_treatment?: string | null;
+  zbb_history_of_treatment?: string | null;
+  zbb_prescreener_diagnosis?: string | null;
+  zbb_prescreener_diagnosis_type?: string | null;
+  zbb_symptoms?: string | null;
+  zbb_capacity?: string | null;
+  zbb_preadmission_transaction_type?: string | null;
 }
 
 export interface DiagnosisInsertData {
@@ -998,14 +1015,21 @@ export const zaaQueries = {
         assessment_metabolic_date, assessment_metabolic_value,
         assessment_dla20_date, assessment_dla20_value,
         assessment_referral_dest_date, assessment_referral_dest_value,
-        assessment_tuberculosis_date, assessment_tuberculosis_value
+        assessment_tuberculosis_date, assessment_tuberculosis_value,
+        zbb_screening_date, zbb_screening_location, zbb_referral_source,
+        zbb_evaluating_csb, zbb_csb_of_residence, zbb_csb_contacted,
+        zbb_reach_contacted, zbb_eco, zbb_disposition,
+        zbb_currently_in_treatment, zbb_history_of_treatment,
+        zbb_prescreener_diagnosis, zbb_prescreener_diagnosis_type,
+        zbb_symptoms, zbb_capacity, zbb_preadmission_transaction_type
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
         $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
-        $51, $52, $53, $54
+        $51, $52, $53, $54, $55, $56, $57, $58, $59, $60,
+        $61, $62, $63, $64, $65, $66, $67, $68, $69, $70
       ) RETURNING id`,
       [
         data.patient_id, data.visit_id, data.type_of_residence, data.school_attendance,
@@ -1029,6 +1053,12 @@ export const zaaQueries = {
         data.assessment_dla20_date, data.assessment_dla20_value,
         data.assessment_referral_dest_date, data.assessment_referral_dest_value,
         data.assessment_tuberculosis_date, data.assessment_tuberculosis_value,
+        data.zbb_screening_date, data.zbb_screening_location, data.zbb_referral_source,
+        data.zbb_evaluating_csb, data.zbb_csb_of_residence, data.zbb_csb_contacted,
+        data.zbb_reach_contacted, data.zbb_eco, data.zbb_disposition,
+        data.zbb_currently_in_treatment, data.zbb_history_of_treatment,
+        data.zbb_prescreener_diagnosis, data.zbb_prescreener_diagnosis_type,
+        data.zbb_symptoms, data.zbb_capacity, data.zbb_preadmission_transaction_type,
       ]
     );
     return result.rows[0];

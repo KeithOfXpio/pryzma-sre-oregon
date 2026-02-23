@@ -170,14 +170,26 @@ function buildHL7Message(
     });
   }
 
-  // ZBB - Extended behavioral health segment (v2.1 spec) — emit only when ZBB fields are populated
-  const zbbFields: string[] = [];
-  let hasZbbData = false;
-  for (let i = 1; i <= 10; i++) {
-    const val = record[`zbb_field_${i}`] || '';
-    zbbFields.push(val);
-    if (val) hasZbbData = true;
-  }
+  // ZBB - Preadmission Screening segment (v2.1 spec) — emit only when ZBB fields are populated
+  const zbbFields = [
+    record.zbb_screening_date ? formatHL7Date(record.zbb_screening_date) : '',     // ZBB.1
+    record.zbb_screening_location || '',                                            // ZBB.2
+    record.zbb_referral_source || '',                                               // ZBB.3 lkpReferral
+    record.zbb_evaluating_csb || '',                                                // ZBB.4 lkpAgency
+    record.zbb_csb_of_residence || '',                                              // ZBB.5 lkpAgency
+    record.zbb_csb_contacted || '',                                                 // ZBB.6 lkpYESNO
+    record.zbb_reach_contacted || '',                                               // ZBB.7 lkpYESNO
+    record.zbb_eco || '',                                                           // ZBB.8 lkpECO
+    record.zbb_disposition || '',                                                   // ZBB.9 lkpDisposition (~)
+    record.zbb_currently_in_treatment || '',                                        // ZBB.10 lkpYESNO
+    record.zbb_history_of_treatment || '',                                          // ZBB.11 lkpYESNO
+    record.zbb_prescreener_diagnosis || '',                                         // ZBB.12 ICD-10
+    record.zbb_prescreener_diagnosis_type || '',                                    // ZBB.13 P/H
+    record.zbb_symptoms || '',                                                      // ZBB.14 lkpSymptoms (~)
+    record.zbb_capacity || '',                                                      // ZBB.15 lkpYESNO
+    record.zbb_preadmission_transaction_type || '',                                 // ZBB.16 A/C/D
+  ];
+  const hasZbbData = zbbFields.some(f => f !== '');
   if (hasZbbData) {
     segments.push(`ZBB|${zbbFields.join('|')}`);
   }

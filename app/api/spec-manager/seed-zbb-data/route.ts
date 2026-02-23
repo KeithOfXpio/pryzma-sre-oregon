@@ -1,4 +1,5 @@
 // Seed sample ZBB Preadmission Screening data for demo patients
+// Uses correct V2.1 spec field names and lookup codes
 import { NextResponse } from 'next/server';
 import { query, execute } from '@/lib/db';
 
@@ -16,97 +17,100 @@ export async function POST() {
       );
     }
 
-    // Sample ZBB data variations for realistic demo
+    // Sample ZBB data using correct V2.1 field names and lookup codes
+    // lkpReferral (ZBB.3), lkpAgency (ZBB.4/5), lkpYESNO (ZBB.6/7/10/11/15),
+    // lkpECO (ZBB.8): 01A/02A/03A, lkpDisposition (ZBB.9): 01A/02A (~ multiselect),
+    // lkpSymptoms (ZBB.14): 01A/02A (~ multiselect), ZBB.16: A/C/D
     const sampleZBBData = [
       {
-        zbb_screening_status: 'C',
         zbb_screening_date: '2026-01-20',
-        zbb_screening_location: 'FAIRFAX-CSB-01',
-        zbb_screener_name: 'Smith^John^A^^^LCSW',
-        zbb_screener_credentials: 'LCSW',
-        zbb_presenting_problem: 'Anxiety and depression symptoms',
-        zbb_mental_health_history: 'Prior outpatient treatment 2024',
-        zbb_substance_use_history: 'Alcohol use disorder, in remission',
-        zbb_medical_conditions: 'Hypertension, well controlled',
-        zbb_current_medications: 'Lisinopril 10mg, Lexapro 10mg',
-        zbb_risk_assessment: 'Low',
-        zbb_risk_factors: 'Stress at work, limited social support',
-        zbb_protective_factors: 'Employed, engaged in treatment',
-        zbb_recommended_level: 'Outpatient',
-        zbb_recommended_services: 'Individual therapy, medication management',
-        zbb_disposition: 'A'
+        zbb_screening_location: 'Fairfax CSB Main Office',
+        zbb_referral_source: '01A',             // lkpReferral
+        zbb_evaluating_csb: '23A',              // lkpAgency (Fairfax)
+        zbb_csb_of_residence: '23A',            // lkpAgency
+        zbb_csb_contacted: '01A',               // lkpYESNO Yes
+        zbb_reach_contacted: '02A',             // lkpYESNO No
+        zbb_eco: '01A',                         // lkpECO - No ECO
+        zbb_disposition: '01A',                  // lkpDisposition - Release
+        zbb_currently_in_treatment: '01A',       // Yes
+        zbb_history_of_treatment: '01A',         // Yes
+        zbb_prescreener_diagnosis: 'F32.1',      // ICD-10
+        zbb_prescreener_diagnosis_type: 'P',     // Provisional
+        zbb_symptoms: '01A~02A',                 // lkpSymptoms multiselect
+        zbb_capacity: '01A',                     // Yes
+        zbb_preadmission_transaction_type: 'A',  // Add
       },
       {
-        zbb_screening_status: 'C',
         zbb_screening_date: '2026-01-22',
-        zbb_screening_location: 'FAIRFAX-CSB-02',
-        zbb_screener_name: 'Jones^Mary^B^^^LPC',
-        zbb_screener_credentials: 'LPC',
-        zbb_presenting_problem: 'Substance use - opioids',
-        zbb_mental_health_history: 'No prior MH treatment',
-        zbb_substance_use_history: 'Active opioid use disorder',
-        zbb_medical_conditions: 'None reported',
-        zbb_current_medications: 'None',
-        zbb_risk_assessment: 'Moderate',
-        zbb_risk_factors: 'Active substance use, recent job loss',
-        zbb_protective_factors: 'Family support, motivated for treatment',
-        zbb_recommended_level: 'Intensive Outpatient',
-        zbb_recommended_services: 'MAT evaluation, IOP groups, case management',
-        zbb_disposition: 'A'
+        zbb_screening_location: 'Fairfax CSB South County',
+        zbb_referral_source: '02A',
+        zbb_evaluating_csb: '23A',
+        zbb_csb_of_residence: '23A',
+        zbb_csb_contacted: '01A',
+        zbb_reach_contacted: '01A',
+        zbb_eco: '02A',                         // Magistrate Issued
+        zbb_disposition: '02A',                  // Referral
+        zbb_currently_in_treatment: '02A',       // No
+        zbb_history_of_treatment: '02A',         // No
+        zbb_prescreener_diagnosis: 'F11.20',     // ICD-10 Opioid use disorder
+        zbb_prescreener_diagnosis_type: 'P',
+        zbb_symptoms: '01A',
+        zbb_capacity: '01A',
+        zbb_preadmission_transaction_type: 'A',
       },
       {
-        zbb_screening_status: 'P',
         zbb_screening_date: '2026-01-24',
-        zbb_screening_location: 'FAIRFAX-CSB-01',
-        zbb_screener_name: 'Williams^Sarah^C^^^LCSW',
-        zbb_screener_credentials: 'LCSW',
-        zbb_presenting_problem: 'Depression with SI',
-        zbb_mental_health_history: 'Multiple hospitalizations',
-        zbb_substance_use_history: 'Cannabis use',
-        zbb_medical_conditions: 'Diabetes Type 2',
-        zbb_current_medications: 'Metformin 500mg BID',
-        zbb_risk_assessment: 'High',
-        zbb_risk_factors: 'SI ideation, prior attempts, limited support',
-        zbb_protective_factors: 'Future oriented, willing to contract safety',
-        zbb_recommended_level: 'Crisis Stabilization',
-        zbb_recommended_services: 'CSU evaluation, psychiatric consult',
-        zbb_disposition: 'R'
+        zbb_screening_location: 'Fairfax CSB Emergency Services',
+        zbb_referral_source: '03A',
+        zbb_evaluating_csb: '23A',
+        zbb_csb_of_residence: '23A',
+        zbb_csb_contacted: '01A',
+        zbb_reach_contacted: '01A',
+        zbb_eco: '03A',                         // Law Enforcement Initiated
+        zbb_disposition: '01A~02A',              // multiselect: Release + Referral
+        zbb_currently_in_treatment: '01A',
+        zbb_history_of_treatment: '01A',
+        zbb_prescreener_diagnosis: 'F31.9',      // Bipolar
+        zbb_prescreener_diagnosis_type: 'H',     // Historical
+        zbb_symptoms: '02A',
+        zbb_capacity: '02A',                     // No
+        zbb_preadmission_transaction_type: 'A',
       },
       {
-        zbb_screening_status: 'C',
         zbb_screening_date: '2026-01-23',
-        zbb_screening_location: 'FAIRFAX-CSB-03',
-        zbb_screener_name: 'Brown^David^E^^^LMFT',
-        zbb_screener_credentials: 'LMFT',
-        zbb_presenting_problem: 'Family conflict, marital issues',
-        zbb_mental_health_history: 'Couples therapy 2023',
-        zbb_substance_use_history: 'Social drinking only',
-        zbb_medical_conditions: 'None',
-        zbb_current_medications: 'None',
-        zbb_risk_assessment: 'Low',
-        zbb_risk_factors: 'Marital stress',
-        zbb_protective_factors: 'Employed, children, motivated',
-        zbb_recommended_level: 'Outpatient',
-        zbb_recommended_services: 'Family therapy, individual therapy',
-        zbb_disposition: 'A'
+        zbb_screening_location: 'Fairfax CSB Merrifield Center',
+        zbb_referral_source: '01A',
+        zbb_evaluating_csb: '23A',
+        zbb_csb_of_residence: '23A',
+        zbb_csb_contacted: '02A',
+        zbb_reach_contacted: '02A',
+        zbb_eco: '01A',
+        zbb_disposition: '01A',
+        zbb_currently_in_treatment: '02A',
+        zbb_history_of_treatment: '01A',
+        zbb_prescreener_diagnosis: 'F41.1',      // GAD
+        zbb_prescreener_diagnosis_type: 'P',
+        zbb_symptoms: '01A',
+        zbb_capacity: '01A',
+        zbb_preadmission_transaction_type: 'A',
       },
       {
-        zbb_screening_status: 'C',
         zbb_screening_date: '2026-01-21',
-        zbb_screening_location: 'FAIRFAX-CSB-02',
-        zbb_screener_name: 'Garcia^Maria^F^^^LCSW',
-        zbb_screener_credentials: 'LCSW',
-        zbb_presenting_problem: 'Bipolar disorder stabilization',
-        zbb_mental_health_history: 'Diagnosed bipolar I, multiple episodes',
-        zbb_substance_use_history: 'None',
-        zbb_medical_conditions: 'Hypothyroidism',
-        zbb_current_medications: 'Lithium 600mg, Synthroid 50mcg',
-        zbb_risk_assessment: 'Moderate',
-        zbb_risk_factors: 'Medication non-compliance history',
-        zbb_protective_factors: 'Insight into illness, supportive family',
-        zbb_recommended_level: 'Partial Hospitalization',
-        zbb_recommended_services: 'PHP program, med management, peer support',
-        zbb_disposition: 'A'
+        zbb_screening_location: 'Fairfax CSB Main Office',
+        zbb_referral_source: '02A',
+        zbb_evaluating_csb: '23A',
+        zbb_csb_of_residence: '23A',
+        zbb_csb_contacted: '01A',
+        zbb_reach_contacted: '02A',
+        zbb_eco: '01A',
+        zbb_disposition: '02A',
+        zbb_currently_in_treatment: '01A',
+        zbb_history_of_treatment: '01A',
+        zbb_prescreener_diagnosis: 'F31.10',
+        zbb_prescreener_diagnosis_type: 'H',
+        zbb_symptoms: '01A~02A',
+        zbb_capacity: '01A',
+        zbb_preadmission_transaction_type: 'A',
       }
     ];
 
@@ -117,40 +121,40 @@ export async function POST() {
 
       await execute(`
         UPDATE zaa_segments SET
-          zbb_screening_status = $1,
-          zbb_screening_date = $2,
-          zbb_screening_location = $3,
-          zbb_screener_name = $4,
-          zbb_screener_credentials = $5,
-          zbb_presenting_problem = $6,
-          zbb_mental_health_history = $7,
-          zbb_substance_use_history = $8,
-          zbb_medical_conditions = $9,
-          zbb_current_medications = $10,
-          zbb_risk_assessment = $11,
-          zbb_risk_factors = $12,
-          zbb_protective_factors = $13,
-          zbb_recommended_level = $14,
-          zbb_recommended_services = $15,
-          zbb_disposition = $16
+          zbb_screening_date = $1,
+          zbb_screening_location = $2,
+          zbb_referral_source = $3,
+          zbb_evaluating_csb = $4,
+          zbb_csb_of_residence = $5,
+          zbb_csb_contacted = $6,
+          zbb_reach_contacted = $7,
+          zbb_eco = $8,
+          zbb_disposition = $9,
+          zbb_currently_in_treatment = $10,
+          zbb_history_of_treatment = $11,
+          zbb_prescreener_diagnosis = $12,
+          zbb_prescreener_diagnosis_type = $13,
+          zbb_symptoms = $14,
+          zbb_capacity = $15,
+          zbb_preadmission_transaction_type = $16
         WHERE id = $17
       `, [
-        sampleData.zbb_screening_status,
         sampleData.zbb_screening_date,
         sampleData.zbb_screening_location,
-        sampleData.zbb_screener_name,
-        sampleData.zbb_screener_credentials,
-        sampleData.zbb_presenting_problem,
-        sampleData.zbb_mental_health_history,
-        sampleData.zbb_substance_use_history,
-        sampleData.zbb_medical_conditions,
-        sampleData.zbb_current_medications,
-        sampleData.zbb_risk_assessment,
-        sampleData.zbb_risk_factors,
-        sampleData.zbb_protective_factors,
-        sampleData.zbb_recommended_level,
-        sampleData.zbb_recommended_services,
+        sampleData.zbb_referral_source,
+        sampleData.zbb_evaluating_csb,
+        sampleData.zbb_csb_of_residence,
+        sampleData.zbb_csb_contacted,
+        sampleData.zbb_reach_contacted,
+        sampleData.zbb_eco,
         sampleData.zbb_disposition,
+        sampleData.zbb_currently_in_treatment,
+        sampleData.zbb_history_of_treatment,
+        sampleData.zbb_prescreener_diagnosis,
+        sampleData.zbb_prescreener_diagnosis_type,
+        sampleData.zbb_symptoms,
+        sampleData.zbb_capacity,
+        sampleData.zbb_preadmission_transaction_type,
         record.id
       ]);
       updatedCount++;
@@ -178,7 +182,7 @@ export async function GET() {
   try {
     const result = await query(`
       SELECT COUNT(*) as total,
-             COUNT(zbb_screening_status) as with_zbb_data
+             COUNT(zbb_screening_date) as with_zbb_data
       FROM zaa_segments
     `);
 

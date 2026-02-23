@@ -70,22 +70,22 @@ interface ExtractedRecord {
   first_available_appointment: string | null;
   system_transaction_type: string | null;
   // V2.1 ZBB Preadmission Screening fields
-  zbb_screening_status: string | null;
   zbb_screening_date: string | null;
   zbb_screening_location: string | null;
-  zbb_screener_name: string | null;
-  zbb_screener_credentials: string | null;
-  zbb_presenting_problem: string | null;
-  zbb_mental_health_history: string | null;
-  zbb_substance_use_history: string | null;
-  zbb_medical_conditions: string | null;
-  zbb_current_medications: string | null;
-  zbb_risk_assessment: string | null;
-  zbb_risk_factors: string | null;
-  zbb_protective_factors: string | null;
-  zbb_recommended_level: string | null;
-  zbb_recommended_services: string | null;
+  zbb_referral_source: string | null;
+  zbb_evaluating_csb: string | null;
+  zbb_csb_of_residence: string | null;
+  zbb_csb_contacted: string | null;
+  zbb_reach_contacted: string | null;
+  zbb_eco: string | null;
   zbb_disposition: string | null;
+  zbb_currently_in_treatment: string | null;
+  zbb_history_of_treatment: string | null;
+  zbb_prescreener_diagnosis: string | null;
+  zbb_prescreener_diagnosis_type: string | null;
+  zbb_symptoms: string | null;
+  zbb_capacity: string | null;
+  zbb_preadmission_transaction_type: string | null;
 }
 
 interface ValidationCheck {
@@ -372,22 +372,22 @@ function buildTransformMappings(record: ExtractedRecord): TransformMapping[] {
   mappings.push({ source_field: 'system_transaction_type', source_value: record.system_transaction_type, hl7_segment: 'ZAA', hl7_field: 'ZAA-23 (Transaction Type)', hl7_value: record.system_transaction_type || 'A', nextgen_source: 'System.TransactionType → Computed from Message Type' });
 
   // ===== ZBB SEGMENT - V2.1 Preadmission Screening (NEW in V2.1) =====
-  mappings.push({ source_field: 'zbb_screening_status', source_value: record.zbb_screening_status, hl7_segment: 'ZBB', hl7_field: 'ZBB-1 (Screening Status)', hl7_value: record.zbb_screening_status || '', is_v21: true, nextgen_source: 'Screening.Status → EHR.PreadmissionScreening.StatusID [V2.1 NEW - Lookup: P=Pending, C=Complete]' });
-  mappings.push({ source_field: 'zbb_screening_date', source_value: record.zbb_screening_date, hl7_segment: 'ZBB', hl7_field: 'ZBB-2 (Screening Date)', hl7_value: formatHL7Date(record.zbb_screening_date), is_v21: true, nextgen_source: 'Screening.Date → EHR.PreadmissionScreening.ScreeningDate [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_screening_location', source_value: record.zbb_screening_location, hl7_segment: 'ZBB', hl7_field: 'ZBB-3 (Screening Location)', hl7_value: record.zbb_screening_location || '', is_v21: true, nextgen_source: 'Screening.Location → EHR.PreadmissionScreening.FacilityCode [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_screener_name', source_value: record.zbb_screener_name, hl7_segment: 'ZBB', hl7_field: 'ZBB-4 (Screener Name)', hl7_value: record.zbb_screener_name || '', is_v21: true, nextgen_source: 'Screening.ScreenerName → EHR.PreadmissionScreening.ScreenerName [V2.1 NEW - XCN format]' });
-  mappings.push({ source_field: 'zbb_screener_credentials', source_value: record.zbb_screener_credentials, hl7_segment: 'ZBB', hl7_field: 'ZBB-5 (Screener Credentials)', hl7_value: record.zbb_screener_credentials || '', is_v21: true, nextgen_source: 'Screening.Credentials → EHR.Providers.Credentials [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_presenting_problem', source_value: record.zbb_presenting_problem, hl7_segment: 'ZBB', hl7_field: 'ZBB-6 (Presenting Problem)', hl7_value: record.zbb_presenting_problem || '', is_v21: true, nextgen_source: 'Screening.ChiefComplaint → EHR.PreadmissionScreening.PresentingProblem [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_mental_health_history', source_value: record.zbb_mental_health_history, hl7_segment: 'ZBB', hl7_field: 'ZBB-7 (MH History)', hl7_value: record.zbb_mental_health_history || '', is_v21: true, nextgen_source: 'Screening.MHHistory → EHR.PreadmissionScreening.MentalHealthHistory [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_substance_use_history', source_value: record.zbb_substance_use_history, hl7_segment: 'ZBB', hl7_field: 'ZBB-8 (SA History)', hl7_value: record.zbb_substance_use_history || '', is_v21: true, nextgen_source: 'Screening.SAHistory → EHR.PreadmissionScreening.SubstanceUseHistory [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_medical_conditions', source_value: record.zbb_medical_conditions, hl7_segment: 'ZBB', hl7_field: 'ZBB-9 (Medical Conditions)', hl7_value: record.zbb_medical_conditions || '', is_v21: true, nextgen_source: 'Screening.MedicalConditions → EHR.PreadmissionScreening.MedicalConditions [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_current_medications', source_value: record.zbb_current_medications, hl7_segment: 'ZBB', hl7_field: 'ZBB-10 (Current Meds)', hl7_value: record.zbb_current_medications || '', is_v21: true, nextgen_source: 'Screening.CurrentMeds → EHR.PreadmissionScreening.CurrentMedications [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_risk_assessment', source_value: record.zbb_risk_assessment, hl7_segment: 'ZBB', hl7_field: 'ZBB-11 (Risk Assessment)', hl7_value: record.zbb_risk_assessment || '', is_v21: true, nextgen_source: 'Screening.RiskLevel → EHR.PreadmissionScreening.RiskAssessmentResult [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_risk_factors', source_value: record.zbb_risk_factors, hl7_segment: 'ZBB', hl7_field: 'ZBB-12 (Risk Factors)', hl7_value: record.zbb_risk_factors || '', is_v21: true, nextgen_source: 'Screening.RiskFactors → EHR.PreadmissionScreening.IdentifiedRiskFactors [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_protective_factors', source_value: record.zbb_protective_factors, hl7_segment: 'ZBB', hl7_field: 'ZBB-13 (Protective Factors)', hl7_value: record.zbb_protective_factors || '', is_v21: true, nextgen_source: 'Screening.ProtectiveFactors → EHR.PreadmissionScreening.ProtectiveFactors [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_recommended_level', source_value: record.zbb_recommended_level, hl7_segment: 'ZBB', hl7_field: 'ZBB-14 (Recommended LOC)', hl7_value: record.zbb_recommended_level || '', is_v21: true, nextgen_source: 'Screening.RecommendedLOC → EHR.PreadmissionScreening.RecommendedLevelOfCare [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_recommended_services', source_value: record.zbb_recommended_services, hl7_segment: 'ZBB', hl7_field: 'ZBB-15 (Recommended Services)', hl7_value: record.zbb_recommended_services || '', is_v21: true, nextgen_source: 'Screening.RecommendedServices → EHR.PreadmissionScreening.RecommendedServices [V2.1 NEW]' });
-  mappings.push({ source_field: 'zbb_disposition', source_value: record.zbb_disposition, hl7_segment: 'ZBB', hl7_field: 'ZBB-16 (Disposition)', hl7_value: record.zbb_disposition || '', is_v21: true, nextgen_source: 'Screening.Disposition → EHR.PreadmissionScreening.DispositionID [V2.1 NEW - Lookup: D=Discharged, A=Admitted, R=Referred]' });
+  mappings.push({ source_field: 'zbb_screening_date', source_value: record.zbb_screening_date, hl7_segment: 'ZBB', hl7_field: 'ZBB-1 (Screening Date)', hl7_value: formatHL7Date(record.zbb_screening_date), is_v21: true, nextgen_source: 'SP1.ZBB_ScreeningDate → EHR.PreadmissionScreening.ScreeningDate [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_screening_location', source_value: record.zbb_screening_location, hl7_segment: 'ZBB', hl7_field: 'ZBB-2 (Screening Location)', hl7_value: record.zbb_screening_location || '', is_v21: true, nextgen_source: 'SP1.ZBB_ScreeningLocation → EHR.PreadmissionScreening.FacilityCode [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_referral_source', source_value: record.zbb_referral_source, hl7_segment: 'ZBB', hl7_field: 'ZBB-3 (Referral Source)', hl7_value: record.zbb_referral_source || '', is_v21: true, nextgen_source: 'SP1.ZBB_ReferralSource → lkpReferral [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_evaluating_csb', source_value: record.zbb_evaluating_csb, hl7_segment: 'ZBB', hl7_field: 'ZBB-4 (Evaluating CSB)', hl7_value: record.zbb_evaluating_csb || '', is_v21: true, nextgen_source: 'SP1.ZBB_EvaluatingCSB → lkpAgency [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_csb_of_residence', source_value: record.zbb_csb_of_residence, hl7_segment: 'ZBB', hl7_field: 'ZBB-5 (CSB of Residence)', hl7_value: record.zbb_csb_of_residence || '', is_v21: true, nextgen_source: 'SP1.ZBB_CSBOfResidence → lkpAgency [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_csb_contacted', source_value: record.zbb_csb_contacted, hl7_segment: 'ZBB', hl7_field: 'ZBB-6 (CSB Contacted)', hl7_value: record.zbb_csb_contacted || '', is_v21: true, nextgen_source: 'SP1.ZBB_CSBContacted → lkpYESNO [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_reach_contacted', source_value: record.zbb_reach_contacted, hl7_segment: 'ZBB', hl7_field: 'ZBB-7 (REACH Contacted)', hl7_value: record.zbb_reach_contacted || '', is_v21: true, nextgen_source: 'SP1.ZBB_REACHContacted → lkpYESNO [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_eco', source_value: record.zbb_eco, hl7_segment: 'ZBB', hl7_field: 'ZBB-8 (ECO)', hl7_value: record.zbb_eco || '', is_v21: true, nextgen_source: 'SP1.ZBB_ECO → lkpECO: 01A=No ECO, 02A=Magistrate, 03A=Law Enforcement [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_disposition', source_value: record.zbb_disposition, hl7_segment: 'ZBB', hl7_field: 'ZBB-9 (Disposition)', hl7_value: record.zbb_disposition || '', is_v21: true, nextgen_source: 'SP1.ZBB_Disposition → lkpDisposition multiselect ~ [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_currently_in_treatment', source_value: record.zbb_currently_in_treatment, hl7_segment: 'ZBB', hl7_field: 'ZBB-10 (Currently In Treatment)', hl7_value: record.zbb_currently_in_treatment || '', is_v21: true, nextgen_source: 'SP1.ZBB_CurrentlyInTreatment → lkpYESNO [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_history_of_treatment', source_value: record.zbb_history_of_treatment, hl7_segment: 'ZBB', hl7_field: 'ZBB-11 (History of Treatment)', hl7_value: record.zbb_history_of_treatment || '', is_v21: true, nextgen_source: 'SP1.ZBB_HistoryOfTreatment → lkpYESNO [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_prescreener_diagnosis', source_value: record.zbb_prescreener_diagnosis, hl7_segment: 'ZBB', hl7_field: 'ZBB-12 (Prescreener Dx)', hl7_value: record.zbb_prescreener_diagnosis || '', is_v21: true, nextgen_source: 'SP1.ZBB_PrescreenerDx → ICD-10 free text [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_prescreener_diagnosis_type', source_value: record.zbb_prescreener_diagnosis_type, hl7_segment: 'ZBB', hl7_field: 'ZBB-13 (Dx Type)', hl7_value: record.zbb_prescreener_diagnosis_type || '', is_v21: true, nextgen_source: 'SP1.ZBB_PrescreenerDxType → P=Provisional, H=Historical [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_symptoms', source_value: record.zbb_symptoms, hl7_segment: 'ZBB', hl7_field: 'ZBB-14 (Symptoms)', hl7_value: record.zbb_symptoms || '', is_v21: true, nextgen_source: 'SP1.ZBB_Symptoms → lkpSymptoms multiselect ~ [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_capacity', source_value: record.zbb_capacity, hl7_segment: 'ZBB', hl7_field: 'ZBB-15 (Capacity)', hl7_value: record.zbb_capacity || '', is_v21: true, nextgen_source: 'SP1.ZBB_Capacity → lkpYESNO [V2.1 NEW]' });
+  mappings.push({ source_field: 'zbb_preadmission_transaction_type', source_value: record.zbb_preadmission_transaction_type, hl7_segment: 'ZBB', hl7_field: 'ZBB-16 (Transaction Type)', hl7_value: record.zbb_preadmission_transaction_type || '', is_v21: true, nextgen_source: 'SP1.ZBB_TransactionType → A=Add, C=Change, D=Delete [V2.1 NEW]' });
 
   // ===== IN1 SEGMENT - Insurance =====
   mappings.push({ source_field: 'plan_id', source_value: '(from insurances table)', hl7_segment: 'IN1', hl7_field: 'IN1-2 (Insurance Plan)', hl7_value: '(plan code)', nextgen_source: 'Insurance.PlanID → EPM.PatientInsurance.PlanID' });

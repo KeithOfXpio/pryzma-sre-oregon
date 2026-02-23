@@ -147,6 +147,23 @@ interface ExtractRecord {
   zaa_referral_dest_value?: string;
   zaa_tuberculosis_date?: string;
   zaa_tuberculosis_value?: string;
+  // ZBB Preadmission Screening (v2.1)
+  zbb_screening_date?: string;
+  zbb_screening_location?: string;
+  zbb_referral_source?: string;
+  zbb_evaluating_csb?: string;
+  zbb_csb_of_residence?: string;
+  zbb_csb_contacted?: string;
+  zbb_reach_contacted?: string;
+  zbb_eco?: string;
+  zbb_disposition?: string;
+  zbb_currently_in_treatment?: string;
+  zbb_history_of_treatment?: string;
+  zbb_prescreener_diagnosis?: string;
+  zbb_prescreener_diagnosis_type?: string;
+  zbb_symptoms?: string;
+  zbb_capacity?: string;
+  zbb_preadmission_transaction_type?: string;
   // Repeatable segments
   diagnoses?: ExtractDiagnosis[];
   procedures?: ExtractProcedure[];
@@ -492,8 +509,16 @@ export async function POST(request: Request) {
             assessment_dla20_date = $47, assessment_dla20_value = $48,
             assessment_referral_dest_date = $49, assessment_referral_dest_value = $50,
             assessment_tuberculosis_date = $51, assessment_tuberculosis_value = $52,
+            zbb_screening_date = $53, zbb_screening_location = $54,
+            zbb_referral_source = $55, zbb_evaluating_csb = $56,
+            zbb_csb_of_residence = $57, zbb_csb_contacted = $58,
+            zbb_reach_contacted = $59, zbb_eco = $60,
+            zbb_disposition = $61, zbb_currently_in_treatment = $62,
+            zbb_history_of_treatment = $63, zbb_prescreener_diagnosis = $64,
+            zbb_prescreener_diagnosis_type = $65, zbb_symptoms = $66,
+            zbb_capacity = $67, zbb_preadmission_transaction_type = $68,
             updated_at = NOW()
-          WHERE id = $53`,
+          WHERE id = $69`,
           [
             rec.zaa_type_of_residence, rec.zaa_school_attendance, rec.zaa_education_level,
             rec.zaa_employment_status, rec.zaa_prior_episodes,
@@ -517,6 +542,15 @@ export async function POST(request: Request) {
             toDateOrNull(rec.zaa_dla20_date), rec.zaa_dla20_value,
             toDateOrNull(rec.zaa_referral_dest_date), rec.zaa_referral_dest_value,
             toDateOrNull(rec.zaa_tuberculosis_date), rec.zaa_tuberculosis_value,
+            // ZBB fields
+            toDateOrNull(rec.zbb_screening_date), rec.zbb_screening_location,
+            rec.zbb_referral_source, rec.zbb_evaluating_csb,
+            rec.zbb_csb_of_residence, rec.zbb_csb_contacted,
+            rec.zbb_reach_contacted, rec.zbb_eco,
+            rec.zbb_disposition, rec.zbb_currently_in_treatment,
+            rec.zbb_history_of_treatment, rec.zbb_prescreener_diagnosis,
+            rec.zbb_prescreener_diagnosis_type, rec.zbb_symptoms,
+            rec.zbb_capacity, rec.zbb_preadmission_transaction_type,
             existingZaa.id,
           ]
         );
@@ -576,6 +610,23 @@ export async function POST(request: Request) {
           assessment_referral_dest_value: rec.zaa_referral_dest_value,
           assessment_tuberculosis_date: toDateOrNull(rec.zaa_tuberculosis_date),
           assessment_tuberculosis_value: rec.zaa_tuberculosis_value,
+          // ZBB Preadmission Screening fields
+          zbb_screening_date: toDateOrNull(rec.zbb_screening_date),
+          zbb_screening_location: rec.zbb_screening_location,
+          zbb_referral_source: rec.zbb_referral_source,
+          zbb_evaluating_csb: rec.zbb_evaluating_csb,
+          zbb_csb_of_residence: rec.zbb_csb_of_residence,
+          zbb_csb_contacted: rec.zbb_csb_contacted,
+          zbb_reach_contacted: rec.zbb_reach_contacted,
+          zbb_eco: rec.zbb_eco,
+          zbb_disposition: rec.zbb_disposition,
+          zbb_currently_in_treatment: rec.zbb_currently_in_treatment,
+          zbb_history_of_treatment: rec.zbb_history_of_treatment,
+          zbb_prescreener_diagnosis: rec.zbb_prescreener_diagnosis,
+          zbb_prescreener_diagnosis_type: rec.zbb_prescreener_diagnosis_type,
+          zbb_symptoms: rec.zbb_symptoms,
+          zbb_capacity: rec.zbb_capacity,
+          zbb_preadmission_transaction_type: rec.zbb_preadmission_transaction_type,
         });
       }
 
