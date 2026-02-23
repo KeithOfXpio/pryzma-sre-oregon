@@ -12,6 +12,7 @@ export async function POST(request: NextRequest) {
       '004_zbb_columns',
       '007_submission_status_view',
       '008_fix_zbb_columns',
+      '009_fix_insurances_columns',
     ];
 
     if (!migration || !allowedMigrations.includes(migration)) {
@@ -132,6 +133,11 @@ export async function POST(request: NextRequest) {
       await execute(`CREATE INDEX IF NOT EXISTS idx_zaa_zbb_screening_date ON zaa_segments(zbb_screening_date)`);
     }
 
+    if (migration === '009_fix_insurances_columns') {
+      await execute(`ALTER TABLE insurances ADD COLUMN IF NOT EXISTS plan_effective_date DATE`);
+      await execute(`ALTER TABLE insurances ADD COLUMN IF NOT EXISTS plan_expiration_date DATE`);
+    }
+
     return NextResponse.json({
       success: true,
       message: `Migration ${migration} applied successfully`,
@@ -154,6 +160,7 @@ export async function GET() {
       { name: '004_zbb_columns', description: 'LEGACY: Add old ZBB columns (use 008 instead)' },
       { name: '007_submission_status_view', description: 'Create submission_status view for NextGen SP integration' },
       { name: '008_fix_zbb_columns', description: 'Fix ZBB columns: drop wrong 004 columns, add correct V2.1 spec columns' },
+      { name: '009_fix_insurances_columns', description: 'Add missing plan_effective_date and plan_expiration_date to insurances table' },
     ]
   });
 }

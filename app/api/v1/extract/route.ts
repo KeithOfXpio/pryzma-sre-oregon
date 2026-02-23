@@ -701,10 +701,8 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error('Extract API error:', error);
-    const detail = error instanceof Error ? error.message : String(error);
-    const stack = error instanceof Error ? error.stack?.split('\n').slice(0, 3).join(' | ') : undefined;
     return NextResponse.json(
-      { success: false, error: 'Internal server error', detail, stack },
+      { success: false, error: 'Internal server error', detail: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     );
   }
