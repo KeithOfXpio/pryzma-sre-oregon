@@ -66,16 +66,16 @@ export async function POST(request: NextRequest) {
             m.sent_at AS last_sent_at,
             m.ack_received_at,
             (
-                SELECT string_agg(rq.error_code || ': ' || rq.error_message, '; ')
+                SELECT string_agg(rq.error_code || ': ' || rq.error_description, '; ')
                 FROM rejection_queue rq
                 WHERE rq.visit_id = pv.id
-                  AND rq.status = 'open'
+                  AND rq.status IN ('open', 'pending')
             ) AS error_summary,
             (
                 SELECT COUNT(*)::integer
                 FROM rejection_queue rq2
                 WHERE rq2.visit_id = pv.id
-                  AND rq2.status = 'open'
+                  AND rq2.status IN ('open', 'pending')
             ) AS open_error_count,
             pv.updated_at AS visit_updated_at,
             GREATEST(pv.updated_at, COALESCE(m.updated_at, pv.updated_at)) AS updated_since,
