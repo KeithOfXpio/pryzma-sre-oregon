@@ -7,8 +7,12 @@ export async function POST(request: NextRequest) {
   try {
     const { migration } = await request.json();
 
-    // Only allow specific migrations
-    const allowedMigrations = ['003_v21_spec_columns', '004_zbb_columns'];
+    const allowedMigrations = [
+      '003_v21_spec_columns',
+      '004_zbb_columns',
+      '007_submission_status_view',
+      '008_fix_zbb_columns',
+    ];
 
     if (!migration || !allowedMigrations.includes(migration)) {
       return NextResponse.json(
@@ -20,23 +24,14 @@ export async function POST(request: NextRequest) {
     console.log(`Running migration: ${migration}`);
 
     if (migration === '003_v21_spec_columns') {
-      // Add V2.1 spec change columns
-      await execute(`
-        ALTER TABLE spec_changes ADD COLUMN IF NOT EXISTS technical_impact TEXT
-      `);
-      await execute(`
-        ALTER TABLE spec_changes ADD COLUMN IF NOT EXISTS implementation_notes TEXT
-      `);
-      await execute(`
-        ALTER TABLE spec_changes ADD COLUMN IF NOT EXISTS change_category TEXT
-      `);
-      await execute(`
-        CREATE INDEX IF NOT EXISTS idx_spec_changes_category ON spec_changes(change_category)
-      `);
+      await execute(`ALTER TABLE spec_changes ADD COLUMN IF NOT EXISTS technical_impact TEXT`);
+      await execute(`ALTER TABLE spec_changes ADD COLUMN IF NOT EXISTS implementation_notes TEXT`);
+      await execute(`ALTER TABLE spec_changes ADD COLUMN IF NOT EXISTS change_category TEXT`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_spec_changes_category ON spec_changes(change_category)`);
     }
 
     if (migration === '004_zbb_columns') {
-      // Add V2.1 ZBB Preadmission Screening columns
+      // Legacy — adds old wrong columns. Use 008_fix_zbb_columns instead.
       const zbbColumns = [
         'zbb_screening_status', 'zbb_screening_date', 'zbb_screening_location',
         'zbb_screener_name', 'zbb_screener_credentials', 'zbb_presenting_problem',
@@ -50,6 +45,91 @@ export async function POST(request: NextRequest) {
         await execute(`ALTER TABLE zaa_segments ADD COLUMN IF NOT EXISTS ${col} ${dataType}`);
       }
       await execute(`CREATE INDEX IF NOT EXISTS idx_zaa_zbb_screening_status ON zaa_segments(zbb_screening_status)`);
+    }
+
+    if (migration === '007_submission_status_view') {
+      await execute(`
+        CREATE OR REPLACE VIEW submission_status AS
+        SELECT
+            p.consumer_id,
+            pv.visit_number,
+            pv.message_type,
+            pv.admission_date,
+            pv.discharge_date,
+            CASE
+                WHEN m.id IS NULL THEN 'never_sent'
+                WHEN m.status = 'accepted' THEN 'accepted'
+                WHEN m.status = 'rejected' THEN 'rejected'
+                WHEN m.status = 'pending' THEN 'pending'
+                ELSE 'unknown'
+            END AS status,
+            m.sent_at AS last_sent_at,
+            m.ack_received_at,
+            (
+                SELECT string_agg(rq.error_code || ': ' || rq.error_message, '; ')
+                FROM rejection_queue rq
+                WHERE rq.visit_id = pv.id
+                  AND rq.status = 'open'
+            ) AS error_summary,
+            (
+                SELECT COUNT(*)::integer
+                FROM rejection_queue rq2
+                WHERE rq2.visit_id = pv.id
+                  AND rq2.status = 'open'
+            ) AS open_error_count,
+            pv.updated_at AS visit_updated_at,
+            GREATEST(pv.updated_at, COALESCE(m.updated_at, pv.updated_at)) AS updated_since,
+            m.message_control_id
+        FROM patients p
+        JOIN patient_visits pv ON pv.patient_id = p.id
+        LEFT JOIN LATERAL (
+            SELECT msg.id, msg.status, msg.sent_at, msg.ack_received_at,
+                   msg.updated_at, msg.message_control_id
+            FROM hl7_messages msg
+            WHERE msg.visit_id = pv.id
+            ORDER BY msg.created_at DESC
+            LIMIT 1
+        ) m ON TRUE
+      `);
+    }
+
+    if (migration === '008_fix_zbb_columns') {
+      // Drop wrong columns from migration 004
+      const wrongColumns = [
+        'zbb_screening_status', 'zbb_screener_name', 'zbb_screener_credentials',
+        'zbb_presenting_problem', 'zbb_mental_health_history', 'zbb_substance_use_history',
+        'zbb_medical_conditions', 'zbb_current_medications', 'zbb_risk_assessment',
+        'zbb_risk_factors', 'zbb_protective_factors', 'zbb_recommended_level',
+        'zbb_recommended_services',
+      ];
+      for (const col of wrongColumns) {
+        await execute(`ALTER TABLE zaa_segments DROP COLUMN IF EXISTS ${col}`);
+      }
+      await execute(`DROP INDEX IF EXISTS idx_zaa_zbb_screening_status`);
+
+      // Ensure correct V2.1 spec columns
+      const correctColumns: [string, string][] = [
+        ['zbb_screening_date', 'DATE'],
+        ['zbb_screening_location', 'TEXT'],
+        ['zbb_referral_source', 'TEXT'],
+        ['zbb_evaluating_csb', 'TEXT'],
+        ['zbb_csb_of_residence', 'TEXT'],
+        ['zbb_csb_contacted', 'TEXT'],
+        ['zbb_reach_contacted', 'TEXT'],
+        ['zbb_eco', 'TEXT'],
+        ['zbb_disposition', 'TEXT'],
+        ['zbb_currently_in_treatment', 'TEXT'],
+        ['zbb_history_of_treatment', 'TEXT'],
+        ['zbb_prescreener_diagnosis', 'TEXT'],
+        ['zbb_prescreener_diagnosis_type', 'TEXT'],
+        ['zbb_symptoms', 'TEXT'],
+        ['zbb_capacity', 'TEXT'],
+        ['zbb_preadmission_transaction_type', 'TEXT'],
+      ];
+      for (const [col, dataType] of correctColumns) {
+        await execute(`ALTER TABLE zaa_segments ADD COLUMN IF NOT EXISTS ${col} ${dataType}`);
+      }
+      await execute(`CREATE INDEX IF NOT EXISTS idx_zaa_zbb_screening_date ON zaa_segments(zbb_screening_date)`);
     }
 
     return NextResponse.json({
@@ -70,8 +150,10 @@ export async function GET() {
   return NextResponse.json({
     success: true,
     available_migrations: [
-      { name: '003_v21_spec_columns', description: 'Add V2.1 spec change columns (technical_impact, implementation_notes, change_category)' },
-      { name: '004_zbb_columns', description: 'Add V2.1 ZBB Preadmission Screening columns (16 new fields)' }
+      { name: '003_v21_spec_columns', description: 'Add V2.1 spec change columns' },
+      { name: '004_zbb_columns', description: 'LEGACY: Add old ZBB columns (use 008 instead)' },
+      { name: '007_submission_status_view', description: 'Create submission_status view for NextGen SP integration' },
+      { name: '008_fix_zbb_columns', description: 'Fix ZBB columns: drop wrong 004 columns, add correct V2.1 spec columns' },
     ]
   });
 }
