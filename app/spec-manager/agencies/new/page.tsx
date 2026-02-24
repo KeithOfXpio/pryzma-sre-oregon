@@ -144,7 +144,7 @@ export default function NewAgencyPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="bg-white rounded-xl shadow-lg p-12 text-center">
           <CheckCircle2 className="w-16 h-16 mx-auto text-green-500 mb-4" />
-          <h2 className="text-2xl font-bold text-black mb-2">Agency Created!</h2>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Agency Created!</h2>
           <p className="text-gray-800">Redirecting to agency details...</p>
         </div>
       </div>
@@ -161,7 +161,7 @@ export default function NewAgencyPage() {
           </Link>
           <Building2 className="w-10 h-10 text-purple-600" />
           <div>
-            <h1 className="text-2xl font-bold text-black">Add New Agency</h1>
+            <h1 className="text-2xl font-bold text-gray-900">Add New Agency</h1>
             <p className="text-gray-800">Configure a new state reporting agency</p>
           </div>
         </div>
@@ -178,12 +178,12 @@ export default function NewAgencyPage() {
 
         {/* Basic Information */}
         <div className="mb-8">
-          <h3 className="text-lg font-bold text-black mb-4 pb-2 border-b-2 border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900 mb-4 pb-2 border-b-2 border-gray-200">
             Basic Information
           </h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Agency Code <span className="text-red-500">*</span>
               </label>
               <input
@@ -196,7 +196,7 @@ export default function NewAgencyPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 State <span className="text-red-500">*</span>
               </label>
               <select
@@ -214,7 +214,7 @@ export default function NewAgencyPage() {
               </select>
             </div>
             <div className="col-span-2">
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Short Name <span className="text-red-500">*</span>
               </label>
               <input
@@ -227,7 +227,7 @@ export default function NewAgencyPage() {
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Full Name
               </label>
               <input
@@ -239,7 +239,7 @@ export default function NewAgencyPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Agency Type
               </label>
               <select
@@ -254,7 +254,7 @@ export default function NewAgencyPage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Timezone
               </label>
               <select
@@ -272,12 +272,12 @@ export default function NewAgencyPage() {
 
         {/* URLs */}
         <div className="mb-8">
-          <h3 className="text-lg font-bold text-black mb-4 pb-2 border-b-2 border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900 mb-4 pb-2 border-b-2 border-gray-200">
             URLs & Endpoints
           </h3>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Website URL
               </label>
               <input
@@ -289,7 +289,7 @@ export default function NewAgencyPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-black mb-1">
+              <label className="block text-sm font-bold text-gray-900 mb-1">
                 Specification URL
               </label>
               <input
@@ -302,7 +302,7 @@ export default function NewAgencyPage() {
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div className="col-span-2">
-                <label className="block text-sm font-bold text-black mb-1">
+                <label className="block text-sm font-bold text-gray-900 mb-1">
                   SFTP Endpoint
                 </label>
                 <input
@@ -314,7 +314,7 @@ export default function NewAgencyPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-bold text-black mb-1">
+                <label className="block text-sm font-bold text-gray-900 mb-1">
                   SFTP Port
                 </label>
                 <input
@@ -330,13 +330,13 @@ export default function NewAgencyPage() {
 
         {/* HL7 Configuration */}
         <div className="mb-8">
-          <h3 className="text-lg font-bold text-black mb-4 pb-2 border-b-2 border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900 mb-4 pb-2 border-b-2 border-gray-200">
             HL7 Configuration
           </h3>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-bold text-black mb-1">
+                <label className="block text-sm font-bold text-gray-900 mb-1">
                   HL7 Version
                 </label>
                 <select
@@ -355,7 +355,7 @@ export default function NewAgencyPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold text-black mb-1">
+                <label className="block text-sm font-bold text-gray-900 mb-1">
                   Check Frequency (hours)
                 </label>
                 <input
@@ -368,7 +368,7 @@ export default function NewAgencyPage() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-bold text-black mb-2">
+              <label className="block text-sm font-bold text-gray-900 mb-2">
                 Supported Message Types
               </label>
               <div className="flex flex-wrap gap-2">
@@ -398,7 +398,7 @@ export default function NewAgencyPage() {
         <div className="flex items-center justify-end gap-3 pt-4 border-t-2 border-gray-200">
           <Link
             href="/spec-manager/agencies"
-            className="px-6 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+            className="px-6 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
           >
             Cancel
           </Link>

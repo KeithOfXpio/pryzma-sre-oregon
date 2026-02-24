@@ -188,7 +188,7 @@ export default function DocumentsPage() {
           <div className="flex items-center gap-4">
             <FileText className="w-10 h-10 text-purple-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">Document Library</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Document Library</h1>
               <p className="text-gray-800">
                 Manage specification documents across all agencies
               </p>
@@ -197,7 +197,7 @@ export default function DocumentsPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={fetchDocuments}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -259,13 +259,13 @@ export default function DocumentsPage() {
         <table className="w-full">
           <thead>
             <tr className="bg-gray-100 border-b-2 border-gray-200">
-              <th className="text-left p-4 font-bold text-black">Document</th>
-              <th className="text-left p-4 font-bold text-black">Agency</th>
-              <th className="text-left p-4 font-bold text-black">Type</th>
-              <th className="text-center p-4 font-bold text-black">Version</th>
-              <th className="text-center p-4 font-bold text-black">Status</th>
-              <th className="text-left p-4 font-bold text-black">Uploaded</th>
-              <th className="text-center p-4 font-bold text-black">Actions</th>
+              <th className="text-left p-4 font-bold text-gray-900">Document</th>
+              <th className="text-left p-4 font-bold text-gray-900">Agency</th>
+              <th className="text-left p-4 font-bold text-gray-900">Type</th>
+              <th className="text-center p-4 font-bold text-gray-900">Version</th>
+              <th className="text-center p-4 font-bold text-gray-900">Status</th>
+              <th className="text-left p-4 font-bold text-gray-900">Uploaded</th>
+              <th className="text-center p-4 font-bold text-gray-900">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -296,7 +296,7 @@ export default function DocumentsPage() {
                     <div className="flex items-center gap-3">
                       <FileText className="w-8 h-8 text-purple-600 flex-shrink-0" />
                       <div>
-                        <div className="font-bold text-black">{doc.title}</div>
+                        <div className="font-bold text-gray-900">{doc.title}</div>
                         {doc.notes && (
                           <div className="text-xs text-gray-600 mt-1 truncate max-w-xs">
                             {doc.notes}
@@ -310,7 +310,7 @@ export default function DocumentsPage() {
                       href={`/spec-manager/agencies/${doc.agency_id}`}
                       className="hover:text-purple-600"
                     >
-                      <div className="font-bold text-black">{doc.agency_name}</div>
+                      <div className="font-bold text-gray-900">{doc.agency_name}</div>
                       <div className="text-sm text-gray-600">{doc.state_code}</div>
                     </Link>
                   </td>
@@ -400,7 +400,7 @@ export default function DocumentsPage() {
               </p>
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div className="bg-gray-100 rounded-lg p-4 text-center">
-                  <div className="text-3xl font-bold text-black">{currentAnalysis.counts.total}</div>
+                  <div className="text-3xl font-bold text-gray-900">{currentAnalysis.counts.total}</div>
                   <div className="text-sm text-gray-600">Total Changes</div>
                 </div>
                 <div className="bg-green-100 rounded-lg p-4 text-center">

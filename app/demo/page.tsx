@@ -418,7 +418,7 @@ export default function DemoPage() {
                     </div>
                     <span className={`px-2 py-1 text-xs font-bold rounded ${
                       fixesApplied.has(idx) ? 'bg-green-500 text-white' :
-                      error.severity === 'FATAL' ? 'bg-red-500 text-white' : 'bg-yellow-500 text-black'
+                      error.severity === 'FATAL' ? 'bg-red-500 text-white' : 'bg-yellow-500 text-gray-900'
                     }`}>
                       {fixesApplied.has(idx) ? 'FIXED' : error.severity}
                     </span>
@@ -555,7 +555,7 @@ export default function DemoPage() {
                           {error.segment}-{error.field}
                         </span>
                         <span className={`px-2 py-0.5 text-xs font-bold rounded ${
-                          error.severity === 'FATAL' ? 'bg-red-500 text-white' : 'bg-yellow-500 text-black'
+                          error.severity === 'FATAL' ? 'bg-red-500 text-white' : 'bg-yellow-500 text-gray-900'
                         }`}>
                           {error.severity}
                         </span>

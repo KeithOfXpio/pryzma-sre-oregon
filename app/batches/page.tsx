@@ -203,10 +203,10 @@ export default function BatchesPage() {
 
   const getStatusBadge = (status: Batch['status']) => {
     const styles = {
-      completed: 'bg-green-100 text-green-700',
-      failed: 'bg-red-100 text-red-700',
-      processing: 'bg-yellow-100 text-yellow-700',
-      pending: 'bg-gray-100 text-gray-700',
+      completed: 'bg-green-100 text-green-800',
+      failed: 'bg-red-100 text-red-800',
+      processing: 'bg-yellow-100 text-yellow-800',
+      pending: 'bg-gray-100 text-gray-800',
     };
     return (
       <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status]}`}>
@@ -233,9 +233,9 @@ export default function BatchesPage() {
 
   const getAckBadge = (ackCode: string) => {
     const styles: Record<string, string> = {
-      'AA': 'bg-green-100 text-green-700',
-      'AE': 'bg-red-100 text-red-700',
-      'AR': 'bg-red-100 text-red-700',
+      'AA': 'bg-green-100 text-green-800',
+      'AE': 'bg-red-100 text-red-800',
+      'AR': 'bg-red-100 text-red-800',
     };
     const labels: Record<string, string> = {
       'AA': 'Accepted',
@@ -262,7 +262,7 @@ export default function BatchesPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Batch History</h1>
-            <p className="text-gray-900 mt-1">
+            <p className="text-gray-600 mt-1">
               View past DBHDS submissions and validation results
             </p>
           </div>
@@ -320,14 +320,14 @@ export default function BatchesPage() {
                 <tbody className="divide-y divide-gray-200">
                   {loading ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-gray-800">
+                      <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
                         <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
                         Loading batches...
                       </td>
                     </tr>
                   ) : filteredBatches.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-gray-800">
+                      <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
                         <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
                         No batches found
                       </td>
@@ -606,7 +606,7 @@ export default function BatchesPage() {
               )}
             </div>
           ) : (
-            <div className="bg-white rounded-xl shadow-lg p-6 text-center text-gray-800">
+            <div className="bg-white rounded-xl shadow-lg p-6 text-center text-gray-600">
               <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
               <p>Select a batch to view details</p>
             </div>

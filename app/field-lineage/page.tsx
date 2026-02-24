@@ -160,8 +160,8 @@ export default function FieldLineagePage() {
           <div className="flex items-center gap-4">
             <GitBranch className="w-12 h-12 text-indigo-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">Field Lineage</h1>
-              <p className="text-black font-medium">
+              <h1 className="text-2xl font-bold text-gray-900">Field Lineage</h1>
+              <p className="text-gray-900 font-medium">
                 Trace every field from {ehrSystem} through Pryzma to {agencyName}
               </p>
             </div>

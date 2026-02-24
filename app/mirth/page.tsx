@@ -137,8 +137,8 @@ export default function MirthPage() {
           <div className="flex items-center gap-4">
             <Radio className="w-10 h-10 text-orange-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">Mirth Connect Dashboard</h1>
-              <p className="text-black font-medium">
+              <h1 className="text-2xl font-bold text-gray-900">Mirth Connect Dashboard</h1>
+              <p className="text-gray-900 font-medium">
                 Real-time channel monitoring and control
               </p>
             </div>
@@ -181,10 +181,10 @@ export default function MirthPage() {
                 <AlertTriangle className="w-8 h-8 text-yellow-600" />
               )}
               <div>
-                <div className="font-bold text-black text-lg">
+                <div className="font-bold text-gray-900 text-lg">
                   {mirthData.connected ? 'Connected to Mirth Connect' : 'Demo Mode (Mirth Not Connected)'}
                 </div>
-                <div className="text-black">
+                <div className="text-gray-900">
                   {mirthData.serverInfo?.version} | Server Time: {mirthData.serverInfo?.serverTime ? formatTimestamp(mirthData.serverInfo.serverTime) : 'N/A'}
                 </div>
               </div>
@@ -203,7 +203,7 @@ export default function MirthPage() {
             </div>
             <div className="bg-gray-100 border-2 border-gray-300 rounded-xl p-4 text-center">
               <div className="text-4xl font-bold text-gray-800">{mirthData.summary.stoppedChannels}</div>
-              <div className="text-sm font-bold text-black">Stopped</div>
+              <div className="text-sm font-bold text-gray-900">Stopped</div>
             </div>
             <div className="bg-indigo-100 border-2 border-indigo-300 rounded-xl p-4 text-center">
               <div className="text-4xl font-bold text-indigo-800">{mirthData.summary.totalReceived.toLocaleString()}</div>
@@ -222,19 +222,19 @@ export default function MirthPage() {
           {/* Channels Table */}
           <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
             <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
-              <h2 className="font-bold text-black text-xl">Channel Status</h2>
+              <h2 className="font-bold text-gray-900 text-xl">Channel Status</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="bg-gray-50 border-b-2 border-gray-300">
-                    <th className="text-left p-4 font-bold text-black">Channel Name</th>
-                    <th className="text-center p-4 font-bold text-black">Status</th>
-                    <th className="text-right p-4 font-bold text-black">Received</th>
-                    <th className="text-right p-4 font-bold text-black">Sent</th>
-                    <th className="text-right p-4 font-bold text-black">Errors</th>
-                    <th className="text-right p-4 font-bold text-black">Queued</th>
-                    <th className="text-center p-4 font-bold text-black">Actions</th>
+                    <th className="text-left p-4 font-bold text-gray-900">Channel Name</th>
+                    <th className="text-center p-4 font-bold text-gray-900">Status</th>
+                    <th className="text-right p-4 font-bold text-gray-900">Received</th>
+                    <th className="text-right p-4 font-bold text-gray-900">Sent</th>
+                    <th className="text-right p-4 font-bold text-gray-900">Errors</th>
+                    <th className="text-right p-4 font-bold text-gray-900">Queued</th>
+                    <th className="text-center p-4 font-bold text-gray-900">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -248,7 +248,7 @@ export default function MirthPage() {
                     mirthData.channels.map((channel) => (
                       <tr key={channel.id} className="border-b border-gray-200 hover:bg-gray-50">
                         <td className="p-4">
-                          <div className="font-bold text-black text-lg">{channel.name}</div>
+                          <div className="font-bold text-gray-900 text-lg">{channel.name}</div>
                           <div className="text-xs text-gray-900 font-mono">ID: {channel.id}</div>
                         </td>
                         <td className="p-4 text-center">
@@ -263,7 +263,7 @@ export default function MirthPage() {
                             {channel.state}
                           </span>
                         </td>
-                        <td className="p-4 text-right font-mono text-lg text-black font-bold">{channel.received.toLocaleString()}</td>
+                        <td className="p-4 text-right font-mono text-lg text-gray-900 font-bold">{channel.received.toLocaleString()}</td>
                         <td className="p-4 text-right font-mono text-lg text-green-700 font-bold">{channel.sent.toLocaleString()}</td>
                         <td className="p-4 text-right font-mono text-lg text-red-700 font-bold">{channel.error.toLocaleString()}</td>
                         <td className="p-4 text-right font-mono text-lg text-blue-700 font-bold">{channel.queued.toLocaleString()}</td>
@@ -321,7 +321,7 @@ export default function MirthPage() {
           {/* Recent Activity */}
           <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
             <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
-              <h2 className="font-bold text-black text-xl">Recent Activity</h2>
+              <h2 className="font-bold text-gray-900 text-xl">Recent Activity</h2>
             </div>
             <div className="divide-y divide-gray-200">
               {mirthData.recentActivity.length === 0 ? (
@@ -341,7 +341,7 @@ export default function MirthPage() {
                       {activity.status === 'warning' && <AlertTriangle className="w-6 h-6 text-yellow-600" />}
                     </div>
                     <div className="flex-1">
-                      <div className="font-bold text-black">{activity.event}</div>
+                      <div className="font-bold text-gray-900">{activity.event}</div>
                       <div className="text-sm text-gray-900">{activity.channelName}</div>
                     </div>
                     <div className="text-sm text-gray-800 font-medium">

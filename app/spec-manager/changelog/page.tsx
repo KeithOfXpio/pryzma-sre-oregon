@@ -181,7 +181,7 @@ export default function ChangeLogPage() {
           <div className="flex items-center gap-4">
             <History className="w-10 h-10 text-indigo-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">Change Log</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Change Log</h1>
               <p className="text-gray-800">
                 Version history and implementation timeline
               </p>
@@ -189,7 +189,7 @@ export default function ChangeLogPage() {
           </div>
           <button
             onClick={fetchChangelog}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -201,13 +201,13 @@ export default function ChangeLogPage() {
           <div className="flex items-center gap-6 mt-4 pt-4 border-t-2 border-gray-200">
             <div className="flex items-center gap-2">
               <GitBranch className="w-5 h-5 text-indigo-600" />
-              <span className="text-black font-bold">{summary.totalVersions}</span>
+              <span className="text-gray-900 font-bold">{summary.totalVersions}</span>
               <span className="text-gray-600">Versions</span>
             </div>
             {summary.activeVersion && (
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-green-600" />
-                <span className="text-black font-bold">V{summary.activeVersion}</span>
+                <span className="text-gray-900 font-bold">V{summary.activeVersion}</span>
                 <span className="text-gray-600">Active</span>
               </div>
             )}
@@ -215,12 +215,12 @@ export default function ChangeLogPage() {
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-purple-600" />
                 <span className="text-gray-600">Production:</span>
-                <span className="text-black font-bold">{formatDate(summary.productionDate)}</span>
+                <span className="text-gray-900 font-bold">{formatDate(summary.productionDate)}</span>
               </div>
             )}
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5 text-blue-600" />
-              <span className="text-black font-bold">{summary.totalEvents}</span>
+              <span className="text-gray-900 font-bold">{summary.totalEvents}</span>
               <span className="text-gray-600">Events</span>
             </div>
           </div>
@@ -304,7 +304,7 @@ export default function ChangeLogPage() {
                           </div>
                           <div>
                             <div className="flex items-center gap-3">
-                              <h3 className="font-bold text-black">{version.title}</h3>
+                              <h3 className="font-bold text-gray-900">{version.title}</h3>
                               {getStatusBadge(version.status, version.is_current)}
                             </div>
                             <div className="flex items-center gap-4 mt-1 text-sm text-gray-600">
@@ -342,32 +342,32 @@ export default function ChangeLogPage() {
                       <div className="border-t-2 border-gray-200 p-4 bg-gray-50">
                         <div className="grid grid-cols-2 gap-6">
                           <div>
-                            <h4 className="font-bold text-black mb-3">Version Details</h4>
+                            <h4 className="font-bold text-gray-900 mb-3">Version Details</h4>
                             <dl className="space-y-2 text-sm">
                               <div className="flex justify-between">
                                 <dt className="text-gray-600">Version:</dt>
-                                <dd className="font-mono font-bold text-black">{version.version || 'Not Set'}</dd>
+                                <dd className="font-mono font-bold text-gray-900">{version.version || 'Not Set'}</dd>
                               </div>
                               <div className="flex justify-between">
                                 <dt className="text-gray-600">Status:</dt>
-                                <dd className="font-medium text-black">{version.status}</dd>
+                                <dd className="font-medium text-gray-900">{version.status}</dd>
                               </div>
                               <div className="flex justify-between">
                                 <dt className="text-gray-600">Effective Date:</dt>
-                                <dd className="font-medium text-black">{formatDate(version.effective_date)}</dd>
+                                <dd className="font-medium text-gray-900">{formatDate(version.effective_date)}</dd>
                               </div>
                               <div className="flex justify-between">
                                 <dt className="text-gray-600">Expiration Date:</dt>
-                                <dd className="font-medium text-black">{formatDate(version.expiration_date)}</dd>
+                                <dd className="font-medium text-gray-900">{formatDate(version.expiration_date)}</dd>
                               </div>
                               <div className="flex justify-between">
                                 <dt className="text-gray-600">Associated Changes:</dt>
-                                <dd className="font-medium text-black">{version.change_count}</dd>
+                                <dd className="font-medium text-gray-900">{version.change_count}</dd>
                               </div>
                             </dl>
                           </div>
                           <div>
-                            <h4 className="font-bold text-black mb-3">Actions</h4>
+                            <h4 className="font-bold text-gray-900 mb-3">Actions</h4>
                             <div className="space-y-2">
                               <Link
                                 href={`/spec-manager/changes?document=${version.id}`}
@@ -427,7 +427,7 @@ export default function ChangeLogPage() {
                           <div className="flex items-start gap-3">
                             {getActionIcon(event.action_type)}
                             <div>
-                              <p className="font-medium text-black">{event.description}</p>
+                              <p className="font-medium text-gray-900">{event.description}</p>
                               <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
                                 <span className="flex items-center gap-1">
                                   <Clock className="w-3 h-3" />

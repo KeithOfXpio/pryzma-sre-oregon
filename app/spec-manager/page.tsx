@@ -170,7 +170,7 @@ export default function SpecManagerDashboard() {
               <Map className="w-7 h-7 text-purple-600" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-black">XPIO Spec Manager</h1>
+              <h1 className="text-2xl font-bold text-gray-900">XPIO Spec Manager</h1>
               <p className="text-gray-800">
                 State Reporting Change Management System
               </p>
@@ -179,7 +179,7 @@ export default function SpecManagerDashboard() {
           <div className="flex items-center gap-3">
             <button
               onClick={fetchDashboardData}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -235,7 +235,7 @@ export default function SpecManagerDashboard() {
         {/* Recent Changes Panel */}
         <div className="col-span-2 bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
           <div className="bg-gray-100 p-4 border-b-2 border-gray-200 flex items-center justify-between">
-            <h2 className="font-bold text-black text-lg flex items-center gap-2">
+            <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2">
               <Bell className="w-5 h-5 text-purple-600" />
               Recent Changes Requiring Review
             </h2>
@@ -260,7 +260,7 @@ export default function SpecManagerDashboard() {
                   {getStatusIcon(change.status)}
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-black">{change.agency_code}:</span>
+                      <span className="font-bold text-gray-900">{change.agency_code}:</span>
                       <span className="text-gray-800">{change.description}</span>
                     </div>
                     <div className="text-sm text-gray-600 mt-1">
@@ -277,7 +277,7 @@ export default function SpecManagerDashboard() {
         {/* Quick Actions Panel */}
         <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
           <div className="bg-gray-100 p-4 border-b-2 border-gray-200">
-            <h2 className="font-bold text-black text-lg flex items-center gap-2">
+            <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2">
               <Settings className="w-5 h-5 text-purple-600" />
               Quick Actions
             </h2>
@@ -325,7 +325,7 @@ export default function SpecManagerDashboard() {
       {/* Agencies by State */}
       <div className="mt-6 bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
         <div className="bg-gray-100 p-4 border-b-2 border-gray-200 flex items-center justify-between">
-          <h2 className="font-bold text-black text-lg flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2">
             <Building2 className="w-5 h-5 text-purple-600" />
             Agencies by State
           </h2>
@@ -364,7 +364,7 @@ export default function SpecManagerDashboard() {
                         : 'bg-gray-50 border-gray-200'
                     }`}
                   >
-                    <div className="text-2xl font-bold text-black">{stateCode}</div>
+                    <div className="text-2xl font-bold text-gray-900">{stateCode}</div>
                     <div className="text-sm text-gray-600">{stateAgencies.length} {stateAgencies.length === 1 ? 'agency' : 'agencies'}</div>
                     {stateAgencies.some(a => a.pending_changes > 0) && (
                       <div className="absolute -top-2 -right-2 w-5 h-5 bg-yellow-500 rounded-full flex items-center justify-center">
@@ -389,7 +389,7 @@ export default function SpecManagerDashboard() {
       {/* Implementation Status */}
       <div className="mt-6 bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
         <div className="bg-gray-100 p-4 border-b-2 border-gray-200">
-          <h2 className="font-bold text-black text-lg flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-purple-600" />
             Implementation Status
           </h2>

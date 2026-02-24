@@ -91,7 +91,7 @@ function AgenciesContent() {
           <div className="flex items-center gap-4">
             <Building2 className="w-10 h-10 text-purple-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">
+              <h1 className="text-2xl font-bold text-gray-900">
                 State Agencies
                 {stateFilter && <span className="text-purple-600 ml-2">({stateFilter})</span>}
               </h1>
@@ -103,7 +103,7 @@ function AgenciesContent() {
           <div className="flex items-center gap-3">
             <button
               onClick={fetchAgencies}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -145,7 +145,7 @@ function AgenciesContent() {
           {stateFilter && (
             <Link
               href="/spec-manager/agencies"
-              className="px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+              className="px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
             >
               Clear State Filter
             </Link>
@@ -158,14 +158,14 @@ function AgenciesContent() {
         <table className="w-full">
           <thead>
             <tr className="bg-gray-100 border-b-2 border-gray-200">
-              <th className="text-left p-4 font-bold text-black">Agency</th>
-              <th className="text-center p-4 font-bold text-black">State</th>
-              <th className="text-center p-4 font-bold text-black">Status</th>
-              <th className="text-center p-4 font-bold text-black">Documents</th>
-              <th className="text-center p-4 font-bold text-black">Code Tables</th>
-              <th className="text-center p-4 font-bold text-black">Changes</th>
-              <th className="text-center p-4 font-bold text-black">Monitors</th>
-              <th className="text-center p-4 font-bold text-black">Actions</th>
+              <th className="text-left p-4 font-bold text-gray-900">Agency</th>
+              <th className="text-center p-4 font-bold text-gray-900">State</th>
+              <th className="text-center p-4 font-bold text-gray-900">Status</th>
+              <th className="text-center p-4 font-bold text-gray-900">Documents</th>
+              <th className="text-center p-4 font-bold text-gray-900">Code Tables</th>
+              <th className="text-center p-4 font-bold text-gray-900">Changes</th>
+              <th className="text-center p-4 font-bold text-gray-900">Monitors</th>
+              <th className="text-center p-4 font-bold text-gray-900">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -194,7 +194,7 @@ function AgenciesContent() {
                 <tr key={agency.id} className="border-b border-gray-200 hover:bg-gray-50">
                   <td className="p-4">
                     <Link href={`/spec-manager/agencies/${agency.id}`} className="block">
-                      <div className="font-bold text-black text-lg">{agency.name}</div>
+                      <div className="font-bold text-gray-900 text-lg">{agency.name}</div>
                       <div className="text-sm text-gray-600 font-mono">{agency.code}</div>
                       {agency.full_name && (
                         <div className="text-xs text-gray-700 mt-1">{agency.full_name}</div>
@@ -220,11 +220,11 @@ function AgenciesContent() {
                   <td className="p-4 text-center">
                     <div className="flex items-center justify-center gap-1">
                       <FileText className="w-4 h-4 text-purple-600" />
-                      <span className="font-bold text-black">{agency.document_count}</span>
+                      <span className="font-bold text-gray-900">{agency.document_count}</span>
                     </div>
                   </td>
                   <td className="p-4 text-center">
-                    <span className="font-bold text-black">{agency.code_table_count}</span>
+                    <span className="font-bold text-gray-900">{agency.code_table_count}</span>
                   </td>
                   <td className="p-4 text-center">
                     {agency.pending_changes > 0 ? (
@@ -238,7 +238,7 @@ function AgenciesContent() {
                   <td className="p-4 text-center">
                     <div className="flex items-center justify-center gap-1">
                       <Globe className="w-4 h-4 text-indigo-600" />
-                      <span className="font-bold text-black">{agency.active_monitors}</span>
+                      <span className="font-bold text-gray-900">{agency.active_monitors}</span>
                     </div>
                   </td>
                   <td className="p-4 text-center">

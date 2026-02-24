@@ -240,8 +240,8 @@ export default function HelpPage() {
         <div className="flex items-center gap-4">
           <BookOpen className="w-12 h-12 text-blue-600" />
           <div>
-            <h1 className="text-2xl font-bold text-black">{agencyName} State Reporting Technical Reference</h1>
-            <p className="text-black font-medium">
+            <h1 className="text-2xl font-bold text-gray-900">{agencyName} State Reporting Technical Reference</h1>
+            <p className="text-gray-900 font-medium">
               {agencyName} Interface Design — {customerName} ({agencyCode})
             </p>
           </div>
@@ -294,8 +294,8 @@ export default function HelpPage() {
           {expandedSection === 'overview' && (
             <div className="p-6">
               <div className="mb-6">
-                <h3 className="text-xl font-bold text-black mb-4">ETL Pipeline Architecture</h3>
-                <p className="text-black mb-4">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">ETL Pipeline Architecture</h3>
+                <p className="text-gray-900 mb-4">
                   Pryzma State Reporting Engine (SRE) transforms {customerName} admission data into HL7 v2.8 ADT messages
                   for submission to {agencyName}. The system uses a transparent 4-stage ETL pipeline:
                 </p>
@@ -303,22 +303,22 @@ export default function HelpPage() {
                 <div className="grid grid-cols-4 gap-4 mb-6">
                   <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-4 text-center">
                     <Database className="w-10 h-10 mx-auto text-blue-600 mb-2" />
-                    <div className="font-bold text-black">1. EXTRACT</div>
+                    <div className="font-bold text-gray-900">1. EXTRACT</div>
                     <div className="text-sm text-gray-900">Pull records from PostgreSQL database with patient, visit, and ZAA segment data</div>
                   </div>
                   <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-4 text-center">
                     <Shield className="w-10 h-10 mx-auto text-yellow-600 mb-2" />
-                    <div className="font-bold text-black">2. VALIDATE</div>
+                    <div className="font-bold text-gray-900">2. VALIDATE</div>
                     <div className="text-sm text-gray-900">Apply {agencyName} business rules - check required fields, format, code values</div>
                   </div>
                   <div className="bg-purple-50 border-2 border-purple-300 rounded-lg p-4 text-center">
                     <Code className="w-10 h-10 mx-auto text-purple-600 mb-2" />
-                    <div className="font-bold text-black">3. TRANSFORM</div>
+                    <div className="font-bold text-gray-900">3. TRANSFORM</div>
                     <div className="text-sm text-gray-900">Map database fields to HL7 segments (MSH, EVN, PID, PV1, ZAA, DG1, IN1)</div>
                   </div>
                   <div className="bg-green-50 border-2 border-green-300 rounded-lg p-4 text-center">
                     <FileText className="w-10 h-10 mx-auto text-green-600 mb-2" />
-                    <div className="font-bold text-black">4. LOAD</div>
+                    <div className="font-bold text-gray-900">4. LOAD</div>
                     <div className="text-sm text-gray-900">Write HL7 file to output folder for Mirth Connect pickup</div>
                   </div>
                 </div>
@@ -341,7 +341,7 @@ export default function HelpPage() {
 
               <div className="grid grid-cols-2 gap-6">
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3 flex items-center gap-2">
+                  <h4 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
                     <Server className="w-5 h-5 text-blue-600" />
                     Technology Stack
                   </h4>
@@ -355,7 +355,7 @@ export default function HelpPage() {
                   </ul>
                 </div>
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3 flex items-center gap-2">
+                  <h4 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
                     <HardDrive className="w-5 h-5 text-purple-600" />
                     Data Flow
                   </h4>
@@ -390,17 +390,17 @@ export default function HelpPage() {
                 <div key={seg.segment} className="border-2 border-gray-200 rounded-lg overflow-hidden">
                   <div className="bg-gray-100 p-3 flex items-center gap-3">
                     <span className="bg-purple-600 text-white px-3 py-1 rounded font-mono font-bold">{seg.segment}</span>
-                    <span className="font-bold text-black">{seg.name}</span>
+                    <span className="font-bold text-gray-900">{seg.name}</span>
                   </div>
                   <div className="p-4">
-                    <p className="text-black mb-3">{seg.description}</p>
+                    <p className="text-gray-900 mb-3">{seg.description}</p>
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b-2 border-gray-200">
-                          <th className="text-left p-2 font-bold text-black w-20">Field</th>
-                          <th className="text-left p-2 font-bold text-black">Name</th>
-                          <th className="text-left p-2 font-bold text-black">Value/Format</th>
-                          <th className="text-center p-2 font-bold text-black w-24">Required</th>
+                          <th className="text-left p-2 font-bold text-gray-900 w-20">Field</th>
+                          <th className="text-left p-2 font-bold text-gray-900">Name</th>
+                          <th className="text-left p-2 font-bold text-gray-900">Value/Format</th>
+                          <th className="text-center p-2 font-bold text-gray-900 w-24">Required</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -437,18 +437,18 @@ export default function HelpPage() {
           </button>
           {expandedSection === 'validation' && (
             <div className="p-6">
-              <p className="text-black mb-4">
+              <p className="text-gray-900 mb-4">
                 Records are validated against {agencyName} business rules before HL7 generation.
                 FATAL errors reject the record; WARNING issues are logged but allowed.
               </p>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b-2 border-gray-300 bg-gray-100">
-                    <th className="text-left p-3 font-bold text-black">Rule ID</th>
-                    <th className="text-left p-3 font-bold text-black">Field</th>
-                    <th className="text-left p-3 font-bold text-black">Rule Name</th>
-                    <th className="text-center p-3 font-bold text-black">Severity</th>
-                    <th className="text-left p-3 font-bold text-black">Description</th>
+                    <th className="text-left p-3 font-bold text-gray-900">Rule ID</th>
+                    <th className="text-left p-3 font-bold text-gray-900">Field</th>
+                    <th className="text-left p-3 font-bold text-gray-900">Rule Name</th>
+                    <th className="text-center p-3 font-bold text-gray-900">Severity</th>
+                    <th className="text-left p-3 font-bold text-gray-900">Description</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -498,7 +498,7 @@ export default function HelpPage() {
                       <div className="flex items-center gap-3">
                         {expandedTable === table.id ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
                         <span className="bg-green-600 text-white px-2 py-1 rounded font-mono text-sm">{table.segment}-{table.field}</span>
-                        <span className="font-bold text-black">{table.name}</span>
+                        <span className="font-bold text-gray-900">{table.name}</span>
                         <span className="text-gray-800 text-sm">({filteredOpts.length} codes)</span>
                       </div>
                     </button>
@@ -507,8 +507,8 @@ export default function HelpPage() {
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b-2 border-gray-200">
-                              <th className="text-left p-2 font-bold text-black w-24">Code</th>
-                              <th className="text-left p-2 font-bold text-black">Description</th>
+                              <th className="text-left p-2 font-bold text-gray-900 w-24">Code</th>
+                              <th className="text-left p-2 font-bold text-gray-900">Description</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -545,7 +545,7 @@ export default function HelpPage() {
             <div className="p-6">
               <div className="grid grid-cols-2 gap-6">
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3">Message Types</h4>
+                  <h4 className="font-bold text-gray-900 mb-3">Message Types</h4>
                   <ul className="space-y-2 text-sm">
                     <li><span className="font-mono bg-green-100 px-2 py-1 rounded">ADT^A01</span> - Admit / Start of Episode</li>
                     <li><span className="font-mono bg-purple-100 px-2 py-1 rounded">ADT^A03</span> - Discharge / End of Episode</li>
@@ -553,7 +553,7 @@ export default function HelpPage() {
                   </ul>
                 </div>
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3">Common Codes</h4>
+                  <h4 className="font-bold text-gray-900 mb-3">Common Codes</h4>
                   <ul className="space-y-2 text-sm">
                     <li><span className="font-mono bg-gray-100 px-2 py-1 rounded">96A</span> - Not Applicable</li>
                     <li><span className="font-mono bg-gray-100 px-2 py-1 rounded">97A</span> - Unknown</li>
@@ -561,7 +561,7 @@ export default function HelpPage() {
                   </ul>
                 </div>
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3">Date Formats</h4>
+                  <h4 className="font-bold text-gray-900 mb-3">Date Formats</h4>
                   <ul className="space-y-2 text-sm">
                     <li><span className="font-mono">YYYYMMDD</span> - Date only (e.g., 20260126)</li>
                     <li><span className="font-mono">YYYYMMDDHHMMSS</span> - Full timestamp</li>
@@ -569,7 +569,7 @@ export default function HelpPage() {
                   </ul>
                 </div>
                 <div className="border-2 border-gray-200 rounded-lg p-4">
-                  <h4 className="font-bold text-black mb-3">Agency Code ({customerName})</h4>
+                  <h4 className="font-bold text-gray-900 mb-3">Agency Code ({customerName})</h4>
                   <div className="bg-blue-100 p-3 rounded-lg">
                     <span className="font-mono text-2xl font-bold text-blue-800">{agencyCode}</span>
                     <p className="text-sm text-blue-700 mt-1">{customerName}</p>
@@ -581,8 +581,8 @@ export default function HelpPage() {
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" />
                   <div>
-                    <h4 className="font-bold text-black">Important Notes</h4>
-                    <ul className="text-sm text-black mt-2 space-y-1">
+                    <h4 className="font-bold text-gray-900">Important Notes</h4>
+                    <ul className="text-sm text-gray-900 mt-2 space-y-1">
                       <li>- SSN must be submitted without dashes (9 digits)</li>
                       <li>- Dates in HL7 use YYYYMMDD format (no dashes)</li>
                       <li>- Consumer ID format: ID^^^AgencyCode^PI</li>

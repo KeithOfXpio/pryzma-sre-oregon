@@ -591,10 +591,10 @@ export default function Dashboard() {
                   <ArrowRight className="w-4 h-4 text-gray-600" />
                 )}
               </div>
-              <div className="text-2xl font-bold text-black">
+              <div className="text-2xl font-bold text-gray-900">
                 {loading ? '...' : card.value}
               </div>
-              <div className="text-sm font-medium text-black">{card.title}</div>
+              <div className="text-sm font-medium text-gray-900">{card.title}</div>
             </Link>
           </div>
         ))}
@@ -602,7 +602,7 @@ export default function Dashboard() {
 
       {/* Pipeline Flow Diagram */}
       <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
-        <h2 className="text-xl font-bold text-black mb-4 flex items-center gap-2">
+        <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
           State Reporting Pipeline
           {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any stage for details)</span>}
         </h2>
@@ -683,7 +683,7 @@ export default function Dashboard() {
         {/* Recent Batches */}
         <div className="bg-white rounded-xl shadow-lg p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold text-black">
+            <h2 className="text-xl font-bold text-gray-900">
               {isAdmin ? 'Recent Batches' : 'Your Recent Batches'}
             </h2>
             <Link
@@ -694,7 +694,7 @@ export default function Dashboard() {
             </Link>
           </div>
           {recentBatches.length === 0 ? (
-            <div className="text-center py-8 text-black">
+            <div className="text-center py-8 text-gray-900">
               <Clock className="w-12 h-12 mx-auto mb-2 text-gray-700" />
               <p className="font-medium">No batches processed yet</p>
               <p className="text-sm mt-1 text-gray-700">
@@ -717,7 +717,7 @@ export default function Dashboard() {
                       <RefreshCw className="w-5 h-5 text-yellow-500 animate-spin" />
                     )}
                     <div>
-                      <div className="font-bold text-sm text-black">{batch.batch_id}</div>
+                      <div className="font-bold text-sm text-gray-900">{batch.batch_id}</div>
                       <div className="text-xs text-gray-700 font-medium">
                         {batch.valid_records}/{batch.total_records} valid
                       </div>
@@ -734,7 +734,7 @@ export default function Dashboard() {
 
         {/* Quick Actions */}
         <div className="bg-white rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-bold text-black mb-4">
+          <h2 className="text-xl font-bold text-gray-900 mb-4">
             {isAdmin ? 'Quick Actions' : 'Your Daily Tasks'}
           </h2>
           <div className="space-y-3">
@@ -815,8 +815,8 @@ export default function Dashboard() {
           <div className="mt-6 p-4 bg-gray-50 rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <RefreshCw className="w-5 h-5 text-black" />
-                <span className="font-bold text-black">
+                <RefreshCw className="w-5 h-5 text-gray-900" />
+                <span className="font-bold text-gray-900">
                   Scheduler Status
                 </span>
               </div>
@@ -824,7 +824,7 @@ export default function Dashboard() {
                 Active
               </span>
             </div>
-            <div className="mt-2 text-sm text-black font-medium">
+            <div className="mt-2 text-sm text-gray-900 font-medium">
               5x Daily (7am, 10am, 1pm, 4pm, 7pm) | Processes new/changed records
             </div>
             {stats?.nextBatchTime && (
@@ -846,7 +846,7 @@ export default function Dashboard() {
       <div className={`mt-8 rounded-xl shadow-lg p-6 ${
         !isAdmin ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'
       }`}>
-        <h2 className="text-xl font-bold text-black mb-4 flex items-center gap-2">
+        <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
           {isAdmin ? `${agencyName} Reporting Requirements` : 'Understanding State Reporting'}
           {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any item for details)</span>}
           {!isAdmin && !explainerMode && (
@@ -855,7 +855,7 @@ export default function Dashboard() {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
           <div>
-            <h3 className="font-bold text-black mb-2">Message Types</h3>
+            <h3 className="font-bold text-gray-900 mb-2">Message Types</h3>
             <ul className="text-sm space-y-1">
               {[
                 { code: 'A01', desc: 'Admit/Visit Notification' },
@@ -866,7 +866,7 @@ export default function Dashboard() {
                 <li
                   key={msg.code}
                   onClick={(e) => showExplainer(msg.code, e)}
-                  className={`text-black ${
+                  className={`text-gray-900 ${
                     explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
                   }`}
                 >
@@ -876,7 +876,7 @@ export default function Dashboard() {
             </ul>
           </div>
           <div>
-            <h3 className="font-bold text-black mb-2">HL7 Segments</h3>
+            <h3 className="font-bold text-gray-900 mb-2">HL7 Segments</h3>
             <ul className="text-sm space-y-1">
               {[
                 { code: 'MSH', desc: 'Message Header' },
@@ -891,7 +891,7 @@ export default function Dashboard() {
                 <li
                   key={seg.code}
                   onClick={(e) => showExplainer(seg.code, e)}
-                  className={`text-black ${
+                  className={`text-gray-900 ${
                     explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
                   }`}
                 >
@@ -901,8 +901,8 @@ export default function Dashboard() {
             </ul>
           </div>
           <div>
-            <h3 className="font-bold text-black mb-2">Validation</h3>
-            <ul className="text-sm text-black space-y-1">
+            <h3 className="font-bold text-gray-900 mb-2">Validation</h3>
+            <ul className="text-sm text-gray-900 space-y-1">
               {[
                 '70+ DBHDS Business Rules',
                 'Required field validation',
@@ -921,7 +921,7 @@ export default function Dashboard() {
             </ul>
           </div>
           <div>
-            <h3 className="font-bold text-black mb-2">ACK/NAK Responses</h3>
+            <h3 className="font-bold text-gray-900 mb-2">ACK/NAK Responses</h3>
             <ul className="text-sm space-y-1">
               {[
                 { code: 'AA', desc: 'Application Accept' },
@@ -931,7 +931,7 @@ export default function Dashboard() {
                 <li
                   key={ack.code}
                   onClick={(e) => showExplainer(ack.code, e)}
-                  className={`text-black ${
+                  className={`text-gray-900 ${
                     explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
                   }`}
                 >
@@ -941,8 +941,8 @@ export default function Dashboard() {
             </ul>
           </div>
           <div>
-            <h3 className="font-bold text-black mb-2">Error Sources</h3>
-            <ul className="text-sm text-black space-y-1">
+            <h3 className="font-bold text-gray-900 mb-2">Error Sources</h3>
+            <ul className="text-sm text-gray-900 space-y-1">
               {[
                 'Pre-flight validation',
                 'State NAK rejections',

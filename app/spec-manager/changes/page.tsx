@@ -385,7 +385,7 @@ export default function ChangesPage() {
           <div className="flex items-center gap-4">
             <AlertTriangle className="w-10 h-10 text-yellow-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">Specification Changes</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Specification Changes</h1>
               <p className="text-gray-800">
                 Review and manage detected changes across all agencies
               </p>
@@ -393,7 +393,7 @@ export default function ChangesPage() {
           </div>
           <button
             onClick={fetchChanges}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -405,22 +405,22 @@ export default function ChangesPage() {
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2">
               <Zap className="w-5 h-5 text-green-600" />
-              <span className="text-black font-bold">{engineFixableCount}</span>
+              <span className="text-gray-900 font-bold">{engineFixableCount}</span>
               <span className="text-gray-600">Auto-Fixable</span>
             </div>
             <div className="flex items-center gap-2">
               <ExternalLink className="w-5 h-5 text-orange-600" />
-              <span className="text-black font-bold">{nextgenRequiredCount}</span>
+              <span className="text-gray-900 font-bold">{nextgenRequiredCount}</span>
               <span className="text-gray-600">NextGen Required</span>
             </div>
             <div className="flex items-center gap-2">
               <XCircle className="w-5 h-5 text-red-600" />
-              <span className="text-black font-bold">{breakingCount}</span>
+              <span className="text-gray-900 font-bold">{breakingCount}</span>
               <span className="text-gray-600">Breaking</span>
             </div>
             <div className="flex items-center gap-2">
               <Clock className="w-5 h-5 text-purple-600" />
-              <span className="text-black font-bold">{changes.length}</span>
+              <span className="text-gray-900 font-bold">{changes.length}</span>
               <span className="text-gray-600">Total</span>
             </div>
           </div>
@@ -525,7 +525,7 @@ export default function ChangesPage() {
         ) : changes.length === 0 ? (
           <div className="bg-white rounded-xl shadow-lg p-8 text-center">
             <CheckCircle2 className="w-12 h-12 mx-auto text-green-500 mb-3" />
-            <p className="text-black font-bold text-lg">All Clear!</p>
+            <p className="text-gray-900 font-bold text-lg">All Clear!</p>
             <p className="text-gray-600">No pending changes require review.</p>
           </div>
         ) : (
@@ -562,7 +562,7 @@ export default function ChangesPage() {
                     {getCategoryBadge(change.change_category)}
                     {getAgeBadge(change.days_old)}
                     <div>
-                      <h3 className="font-bold text-black">{change.description}</h3>
+                      <h3 className="font-bold text-gray-900">{change.description}</h3>
                       <div className="flex items-center gap-3 mt-1 text-sm text-gray-600">
                         <span className="flex items-center gap-1">
                           <Building2 className="w-4 h-4" />
@@ -621,11 +621,11 @@ export default function ChangesPage() {
 
                   <div className="grid grid-cols-2 gap-6">
                     <div>
-                      <h4 className="font-bold text-black mb-2">Change Details</h4>
+                      <h4 className="font-bold text-gray-900 mb-2">Change Details</h4>
                       <dl className="space-y-2 text-sm">
                         <div>
                           <dt className="text-gray-600">Change Type:</dt>
-                          <dd className="font-medium text-black">{change.change_type}</dd>
+                          <dd className="font-medium text-gray-900">{change.change_type}</dd>
                         </div>
                         {change.old_value && (
                           <div>
@@ -644,7 +644,7 @@ export default function ChangesPage() {
                             <dt className="text-gray-600">Source Document:</dt>
                             <dd className="flex items-center gap-1">
                               <FileText className="w-4 h-4 text-purple-600" />
-                              <span className="text-black">{change.document_title}</span>
+                              <span className="text-gray-900">{change.document_title}</span>
                             </dd>
                           </div>
                         )}
@@ -653,7 +653,7 @@ export default function ChangesPage() {
                     <div>
                       {change.technical_impact && (
                         <div className="mb-4">
-                          <h4 className="font-bold text-black mb-2 flex items-center gap-2">
+                          <h4 className="font-bold text-gray-900 mb-2 flex items-center gap-2">
                             <AlertCircle className="w-4 h-4 text-red-500" />
                             Technical Impact
                           </h4>
@@ -664,7 +664,7 @@ export default function ChangesPage() {
                       )}
                       {change.implementation_notes && (
                         <div>
-                          <h4 className="font-bold text-black mb-2 flex items-center gap-2">
+                          <h4 className="font-bold text-gray-900 mb-2 flex items-center gap-2">
                             <Wrench className="w-4 h-4 text-blue-500" />
                             Implementation Notes
                           </h4>

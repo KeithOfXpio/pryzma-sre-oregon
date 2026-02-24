@@ -285,8 +285,8 @@ function RejectionsContent() {
           <div className="flex items-center gap-4">
             <AlertTriangle className="w-10 h-10 text-orange-600" />
             <div>
-              <h1 className="text-2xl font-bold text-black">Rejection Queue</h1>
-              <p className="text-gray-800">
+              <h1 className="text-2xl font-bold text-gray-900">Rejection Queue</h1>
+              <p className="text-gray-600">
                 Review and fix records rejected by DBHDS
               </p>
             </div>
@@ -308,7 +308,7 @@ function RejectionsContent() {
             )}
             <button
               onClick={fetchData}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -320,7 +320,7 @@ function RejectionsContent() {
         {summary && (
           <div className="grid grid-cols-5 gap-4 mt-6 pt-6 border-t-2 border-gray-200">
             <div className="text-center p-3 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-black">{summary.total}</div>
+              <div className="text-2xl font-bold text-gray-900">{summary.total}</div>
               <div className="text-sm text-gray-600 font-medium">Total</div>
             </div>
             <div className="text-center p-3 bg-orange-50 rounded-lg border-2 border-orange-200">
@@ -365,7 +365,7 @@ function RejectionsContent() {
       {/* Category Breakdown */}
       {categories.length > 0 && (
         <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
-          <h3 className="font-bold text-black mb-3">Errors by Category</h3>
+          <h3 className="font-bold text-gray-900 mb-3">Errors by Category</h3>
           <div className="flex gap-3 flex-wrap">
             {categories.map((cat) => {
               const info = getCategoryInfo(cat.error_category);
@@ -381,7 +381,7 @@ function RejectionsContent() {
                   }`}
                 >
                   <Icon className={`w-4 h-4 ${COLOR_TEXT_600[info.color] || 'text-gray-600'}`} />
-                  <span className="font-medium text-black">{info.label}</span>
+                  <span className="font-medium text-gray-900">{info.label}</span>
                   <span className="px-2 py-0.5 bg-gray-100 text-gray-800 rounded-full text-sm font-bold">
                     {cat.pending}
                   </span>
@@ -425,12 +425,12 @@ function RejectionsContent() {
         {loading ? (
           <div className="bg-white rounded-xl shadow-lg p-8 text-center">
             <RefreshCw className="w-8 h-8 mx-auto text-purple-600 animate-spin mb-2" />
-            <p className="text-gray-800">Loading rejections...</p>
+            <p className="text-gray-600">Loading rejections...</p>
           </div>
         ) : filteredRejections.length === 0 ? (
           <div className="bg-white rounded-xl shadow-lg p-8 text-center">
             <CheckCircle2 className="w-12 h-12 mx-auto text-green-500 mb-3" />
-            <p className="text-black font-bold text-lg">All Clear!</p>
+            <p className="text-gray-900 font-bold text-lg">All Clear!</p>
             <p className="text-gray-600">No pending rejections to review.</p>
           </div>
         ) : (
@@ -460,7 +460,7 @@ function RejectionsContent() {
                       <div>
                         <div className="flex items-center gap-2">
                           {rejection.first_name && rejection.last_name ? (
-                            <span className="font-bold text-black">
+                            <span className="font-bold text-gray-900">
                               {rejection.first_name} {rejection.last_name}
                             </span>
                           ) : (
@@ -547,11 +547,11 @@ function RejectionsContent() {
                   <div className="border-t-2 border-gray-200 p-4 bg-gray-50">
                     <div className="grid grid-cols-2 gap-6">
                       <div>
-                        <h4 className="font-bold text-black mb-2">Error Details</h4>
+                        <h4 className="font-bold text-gray-900 mb-2">Error Details</h4>
                         <dl className="space-y-2 text-sm">
                           <div>
                             <dt className="text-gray-600">Field:</dt>
-                            <dd className="font-mono font-bold text-black">
+                            <dd className="font-mono font-bold text-gray-900">
                               {rejection.error_segment && rejection.error_field
                                 ? `${rejection.error_segment}-${rejection.error_field}`
                                 : 'Not specified'}
@@ -568,19 +568,19 @@ function RejectionsContent() {
                           {rejection.error_code && (
                             <div>
                               <dt className="text-gray-600">Error Code:</dt>
-                              <dd className="font-mono text-black">{rejection.error_code}</dd>
+                              <dd className="font-mono text-gray-900">{rejection.error_code}</dd>
                             </div>
                           )}
                           <div>
                             <dt className="text-gray-600">Source:</dt>
-                            <dd className="text-black capitalize">{rejection.error_source}</dd>
+                            <dd className="text-gray-900 capitalize">{rejection.error_source}</dd>
                           </div>
                         </dl>
                       </div>
                       <div>
                         {rejection.suggested_fix && (
                           <div className="mb-4">
-                            <h4 className="font-bold text-black mb-2">Suggested Fix</h4>
+                            <h4 className="font-bold text-gray-900 mb-2">Suggested Fix</h4>
                             <p className="text-gray-800 bg-green-50 p-3 rounded-lg border border-green-200">
                               {rejection.suggested_fix}
                             </p>
@@ -588,7 +588,7 @@ function RejectionsContent() {
                         )}
                         {rejection.valid_values && rejection.valid_values.length > 0 && (
                           <div>
-                            <h4 className="font-bold text-black mb-2">Valid Values (click to apply)</h4>
+                            <h4 className="font-bold text-gray-900 mb-2">Valid Values (click to apply)</h4>
                             <div className="flex flex-wrap gap-2">
                               {rejection.valid_values.slice(0, 10).map((val) => (
                                 <button
@@ -684,7 +684,7 @@ function RejectionsLoading() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="bg-white rounded-xl shadow-lg p-8 text-center">
         <RefreshCw className="w-8 h-8 mx-auto text-purple-600 animate-spin mb-2" />
-        <p className="text-gray-800">Loading rejection queue...</p>
+        <p className="text-gray-600">Loading rejection queue...</p>
       </div>
     </div>
   );

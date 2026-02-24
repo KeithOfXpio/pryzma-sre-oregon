@@ -220,7 +220,7 @@ export default function SchedulerPage() {
               <Calendar className="w-7 h-7 text-blue-600" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-black">Batch Scheduler</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Batch Scheduler</h1>
               <p className="text-gray-800">
                 {schedules.length > 0
                   ? `${schedules.filter(s => s.enabled).length} Active Schedules - ${workflowMode === 'preflight' ? 'Pre-flight Workflow' : 'Production Workflow'}`
@@ -231,7 +231,7 @@ export default function SchedulerPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={fetchSchedulerData}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -289,7 +289,7 @@ export default function SchedulerPage() {
       <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 p-4 mb-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-bold text-black text-lg">Workflow Mode</h2>
+            <h2 className="font-bold text-gray-900 text-lg">Workflow Mode</h2>
             <p className="text-sm text-gray-700">
               {workflowMode === 'preflight'
                 ? '11am validation with fix file, 3pm corrected submission'
@@ -328,7 +328,7 @@ export default function SchedulerPage() {
       {/* Daily Schedule Timeline */}
       <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden mb-6">
         <div className="bg-gray-100 p-4 border-b-2 border-gray-200">
-          <h2 className="font-bold text-black text-lg flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2">
             <Clock className="w-5 h-5 text-blue-600" />
             Configured Schedules ({schedules.filter(s => s.enabled).length} active)
           </h2>
@@ -364,7 +364,7 @@ export default function SchedulerPage() {
                       </div>
 
                       {/* Time */}
-                      <div className={`mt-3 text-xl font-bold ${isActive ? 'text-black' : 'text-gray-600'}`}>
+                      <div className={`mt-3 text-xl font-bold ${isActive ? 'text-gray-900' : 'text-gray-600'}`}>
                         {formatTime(schedule.run_time)}
                       </div>
 
@@ -411,13 +411,13 @@ export default function SchedulerPage() {
           <table className="w-full">
             <thead>
               <tr className="bg-gray-50 border-b-2 border-gray-200">
-                <th className="text-left p-4 font-bold text-black">Batch</th>
-                <th className="text-center p-4 font-bold text-black">Type</th>
-                <th className="text-center p-4 font-bold text-black">Time</th>
-                <th className="text-left p-4 font-bold text-black">Description</th>
-                <th className="text-center p-4 font-bold text-black">Last Run</th>
-                <th className="text-center p-4 font-bold text-black">Status</th>
-                <th className="text-center p-4 font-bold text-black">Actions</th>
+                <th className="text-left p-4 font-bold text-gray-900">Batch</th>
+                <th className="text-center p-4 font-bold text-gray-900">Type</th>
+                <th className="text-center p-4 font-bold text-gray-900">Time</th>
+                <th className="text-left p-4 font-bold text-gray-900">Description</th>
+                <th className="text-center p-4 font-bold text-gray-900">Last Run</th>
+                <th className="text-center p-4 font-bold text-gray-900">Status</th>
+                <th className="text-center p-4 font-bold text-gray-900">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -426,7 +426,7 @@ export default function SchedulerPage() {
                   <td className="p-4">
                     <div className="flex items-center gap-3">
                       {getTimeIcon(schedule.run_time)}
-                      <span className="font-bold text-black">
+                      <span className="font-bold text-gray-900">
                         {schedule.schedule_name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
                       </span>
                     </div>
@@ -443,13 +443,13 @@ export default function SchedulerPage() {
                     </span>
                   </td>
                   <td className="p-4 text-center">
-                    <span className="text-2xl font-bold text-black">{formatTime(schedule.run_time)}</span>
+                    <span className="text-2xl font-bold text-gray-900">{formatTime(schedule.run_time)}</span>
                   </td>
                   <td className="p-4 text-gray-800">{schedule.description}</td>
                   <td className="p-4 text-center">
                     {schedule.last_run ? (
                       <div>
-                        <div className="font-bold text-black">
+                        <div className="font-bold text-gray-900">
                           {new Date(schedule.last_run).toLocaleDateString()}
                         </div>
                         <div className="text-xs text-gray-600">
@@ -511,7 +511,7 @@ export default function SchedulerPage() {
       {/* Recent Batch Runs */}
       <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
         <div className="bg-gray-100 p-4 border-b-2 border-gray-200 flex items-center justify-between">
-          <h2 className="font-bold text-black text-lg flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2">
             <History className="w-5 h-5 text-blue-600" />
             Recent Batch Runs
           </h2>
@@ -538,7 +538,7 @@ export default function SchedulerPage() {
                 )}
                 <div className="flex-1">
                   <div className="flex items-center gap-3">
-                    <span className="font-bold text-black">{run.batch_id}</span>
+                    <span className="font-bold text-gray-900">{run.batch_id}</span>
                     <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold">
                       {run.schedule_name?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Manual'}
                     </span>
@@ -552,7 +552,7 @@ export default function SchedulerPage() {
                 </div>
                 <Link
                   href={`/batches?id=${run.batch_id}`}
-                  className="px-3 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200 text-sm"
+                  className="px-3 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200 text-sm"
                 >
                   <FileText className="w-4 h-4 inline mr-1" />
                   Details

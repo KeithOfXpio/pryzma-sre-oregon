@@ -555,7 +555,7 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
             <AlertTriangle className="w-5 h-5 text-yellow-600" />
             Active Alerts
             {alerts.length > 0 && (
-              <span className="bg-red-100 text-red-700 text-xs px-2 py-1 rounded-full">
+              <span className="bg-red-100 text-red-800 text-xs px-2 py-1 rounded-full">
                 {alerts.length} new
               </span>
             )}
@@ -840,17 +840,17 @@ For detailed DBHDS field requirements, consult the DBHDS EDW Interface Design do
                         <div className="flex items-center gap-2 text-sm">
                           <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                             entry.request_type === 'knowledge_query'
-                              ? 'bg-blue-100 text-blue-700'
+                              ? 'bg-blue-100 text-blue-800'
                               : entry.request_type === 'error_analysis'
-                              ? 'bg-yellow-100 text-yellow-700'
-                              : 'bg-purple-100 text-purple-700'
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : 'bg-purple-100 text-purple-800'
                           }`}>
                             {entry.request_type?.replace(/_/g, ' ').toUpperCase() || 'QUERY'}
                           </span>
                           <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                             entry.action_taken === 'none'
                               ? 'bg-gray-100 text-gray-600'
-                              : 'bg-green-100 text-green-700'
+                              : 'bg-green-100 text-green-800'
                           }`}>
                             Action: {entry.action_taken === 'none' ? 'None (Advisory)' : entry.action_taken}
                           </span>

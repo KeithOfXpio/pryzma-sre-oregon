@@ -241,13 +241,13 @@ function SelectField({
 }) {
   return (
     <div>
-      <label className="block text-sm font-bold text-black mb-1">
+      <label className="block text-sm font-bold text-gray-900 mb-1">
         {label} {required && <span className="text-red-600 font-bold">*</span>}
       </label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`w-full px-3 py-2 border-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-black font-medium ${
+        className={`w-full px-3 py-2 border-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 font-medium ${
           required && !value ? 'border-red-400 bg-red-50' : 'border-gray-400'
         }`}
       >
@@ -280,7 +280,7 @@ function InputField({
 }) {
   return (
     <div>
-      <label className="block text-sm font-bold text-black mb-1">
+      <label className="block text-sm font-bold text-gray-900 mb-1">
         {label} {required && <span className="text-red-600 font-bold">*</span>}
       </label>
       <input
@@ -288,7 +288,7 @@ function InputField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`w-full px-3 py-2 border-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-black font-medium ${
+        className={`w-full px-3 py-2 border-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 font-medium ${
           required && !value ? 'border-red-400 bg-red-50' : 'border-gray-400'
         }`}
       />
@@ -666,7 +666,7 @@ export default function AdmissionForm() {
                         : 'border-gray-300 hover:bg-gray-100 hover:border-gray-400'
                     }`}
                   >
-                    <div className="font-bold text-black text-sm">
+                    <div className="font-bold text-gray-900 text-sm">
                       {patient.last_name}, {patient.first_name}
                     </div>
                     <div className="text-sm text-gray-700 font-medium">

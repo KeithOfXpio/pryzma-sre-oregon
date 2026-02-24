@@ -647,7 +647,7 @@ export default function PipelinePage() {
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-2xl font-bold text-black">
+              <h1 className="text-2xl font-bold text-gray-900">
                 Transparent State Reporting Pipeline
               </h1>
               {/* Environment Mode Selector */}
@@ -776,7 +776,7 @@ export default function PipelinePage() {
             <div className="flex items-center gap-3">
               <Database className="w-6 h-6 text-indigo-600" />
               <div>
-                <div className="font-bold text-black">NextGen ETL Status</div>
+                <div className="font-bold text-gray-900">NextGen ETL Status</div>
                 <div className="text-xs text-gray-600 flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   {etlStatus?.lastScan
@@ -972,7 +972,7 @@ export default function PipelinePage() {
         <>
           {/* Summary Stats */}
           <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-            <h2 className="text-xl font-bold text-black mb-4">Pipeline Results: {result.batchId}</h2>
+            <h2 className="text-xl font-bold text-gray-900 mb-4">Pipeline Results: {result.batchId}</h2>
             <div className="grid grid-cols-4 gap-4">
               <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 text-center">
                 <div className="text-3xl font-bold text-blue-700">{result.totalRecords}</div>
@@ -1026,7 +1026,7 @@ export default function PipelinePage() {
               {/* Extract Tab */}
               {selectedTab === 'extract' && (
                 <div>
-                  <h3 className="text-lg font-bold text-black mb-4">
+                  <h3 className="text-lg font-bold text-gray-900 mb-4">
                     Raw Data Extracted from Database ({result.extractedRecords.length} records)
                   </h3>
                   <div className="space-y-4">
@@ -1041,7 +1041,7 @@ export default function PipelinePage() {
                               <ChevronDown className="w-5 h-5" /> :
                               <ChevronRight className="w-5 h-5" />
                             }
-                            <span className="font-bold text-black">
+                            <span className="font-bold text-gray-900">
                               {record.consumer_id} - {record.last_name}, {record.first_name}
                             </span>
                             <span className={`px-2 py-1 rounded text-xs font-bold ${
@@ -1055,34 +1055,34 @@ export default function PipelinePage() {
                         </button>
                         {expandedRecords.has(record.patient_id) && (
                           <div className="p-4 bg-white">
-                            <div className="grid grid-cols-3 gap-4 text-sm text-black">
+                            <div className="grid grid-cols-3 gap-4 text-sm text-gray-900">
                               <div className="space-y-2">
-                                <h4 className="font-bold text-black border-b pb-1">Patient Demographics (PID)</h4>
-                                <div><span className="font-bold text-gray-700">Consumer ID:</span> <span className="text-black">{record.consumer_id || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Name:</span> <span className="text-black">{record.last_name}, {record.first_name} {record.middle_name}</span></div>
-                                <div><span className="font-bold text-gray-700">DOB:</span> <span className="text-black">{record.date_of_birth || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Gender:</span> <span className="text-black">{record.gender_code || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Race:</span> <span className="text-black">{record.race_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Hispanic:</span> <span className="text-black">{record.hispanic_origin_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">SSN:</span> <span className="text-black">{record.ssn || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <h4 className="font-bold text-gray-900 border-b pb-1">Patient Demographics (PID)</h4>
+                                <div><span className="font-bold text-gray-700">Consumer ID:</span> <span className="text-gray-900">{record.consumer_id || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Name:</span> <span className="text-gray-900">{record.last_name}, {record.first_name} {record.middle_name}</span></div>
+                                <div><span className="font-bold text-gray-700">DOB:</span> <span className="text-gray-900">{record.date_of_birth || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Gender:</span> <span className="text-gray-900">{record.gender_code || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Race:</span> <span className="text-gray-900">{record.race_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Hispanic:</span> <span className="text-gray-900">{record.hispanic_origin_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">SSN:</span> <span className="text-gray-900">{record.ssn || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
                               </div>
                               <div className="space-y-2">
-                                <h4 className="font-bold text-black border-b pb-1">Visit Info (PV1)</h4>
-                                <div><span className="font-bold text-gray-700">Visit #:</span> <span className="text-black">{record.visit_number}</span></div>
-                                <div><span className="font-bold text-gray-700">Class:</span> <span className="text-black">{record.patient_class}</span></div>
-                                <div><span className="font-bold text-gray-700">Referral:</span> <span className="text-black">{record.referral_source_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Admit Date:</span> <span className="text-black">{record.admission_date || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Discharge Date:</span> <span className="text-black">{record.discharge_date || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Discharge Status:</span> <span className="text-black">{record.discharge_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <h4 className="font-bold text-gray-900 border-b pb-1">Visit Info (PV1)</h4>
+                                <div><span className="font-bold text-gray-700">Visit #:</span> <span className="text-gray-900">{record.visit_number}</span></div>
+                                <div><span className="font-bold text-gray-700">Class:</span> <span className="text-gray-900">{record.patient_class}</span></div>
+                                <div><span className="font-bold text-gray-700">Referral:</span> <span className="text-gray-900">{record.referral_source_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Admit Date:</span> <span className="text-gray-900">{record.admission_date || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Discharge Date:</span> <span className="text-gray-900">{record.discharge_date || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Discharge Status:</span> <span className="text-gray-900">{record.discharge_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
                               </div>
                               <div className="space-y-2">
-                                <h4 className="font-bold text-black border-b pb-1">ZAA Segment</h4>
-                                <div><span className="font-bold text-gray-700">Residence:</span> <span className="text-black">{record.type_of_residence || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Education:</span> <span className="text-black">{record.education_level || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Employment:</span> <span className="text-black">{record.employment_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Primary Drug:</span> <span className="text-black">{record.drug_type_primary || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">SMI/SED:</span> <span className="text-black">{record.smi_sed_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Transaction:</span> <span className="text-black">{record.system_transaction_type || 'A'}</span></div>
+                                <h4 className="font-bold text-gray-900 border-b pb-1">ZAA Segment</h4>
+                                <div><span className="font-bold text-gray-700">Residence:</span> <span className="text-gray-900">{record.type_of_residence || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Education:</span> <span className="text-gray-900">{record.education_level || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Employment:</span> <span className="text-gray-900">{record.employment_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Primary Drug:</span> <span className="text-gray-900">{record.drug_type_primary || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">SMI/SED:</span> <span className="text-gray-900">{record.smi_sed_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                <div><span className="font-bold text-gray-700">Transaction:</span> <span className="text-gray-900">{record.system_transaction_type || 'A'}</span></div>
                               </div>
                             </div>
                           </div>
@@ -1096,7 +1096,7 @@ export default function PipelinePage() {
               {/* Validate Tab */}
               {selectedTab === 'validate' && (
                 <div>
-                  <h3 className="text-lg font-bold text-black mb-4">
+                  <h3 className="text-lg font-bold text-gray-900 mb-4">
                     Validation Rules Applied to Each Record
                   </h3>
                   <div className="space-y-6">
@@ -1110,7 +1110,7 @@ export default function PipelinePage() {
                               <CheckCircle2 className="w-6 h-6 text-green-600" /> :
                               <XCircle className="w-6 h-6 text-red-600" />
                             }
-                            <span className="font-bold text-black">
+                            <span className="font-bold text-gray-900">
                               {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
                             </span>
                           </div>
@@ -1124,11 +1124,11 @@ export default function PipelinePage() {
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="border-b-2 border-gray-300">
-                                <th className="text-left p-2 font-bold text-black">Rule</th>
-                                <th className="text-left p-2 font-bold text-black">Field</th>
-                                <th className="text-left p-2 font-bold text-black">Expected</th>
-                                <th className="text-left p-2 font-bold text-black">Actual</th>
-                                <th className="text-left p-2 font-bold text-black">Result</th>
+                                <th className="text-left p-2 font-bold text-gray-900">Rule</th>
+                                <th className="text-left p-2 font-bold text-gray-900">Field</th>
+                                <th className="text-left p-2 font-bold text-gray-900">Expected</th>
+                                <th className="text-left p-2 font-bold text-gray-900">Actual</th>
+                                <th className="text-left p-2 font-bold text-gray-900">Result</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -1138,10 +1138,10 @@ export default function PipelinePage() {
                                   !check.passed && check.severity === 'WARNING' ? 'bg-yellow-50' :
                                   ''
                                 }`}>
-                                  <td className="p-2 font-bold text-black">{check.rule_name}</td>
-                                  <td className="p-2 font-mono text-xs text-black">{check.segment}.{check.field}</td>
-                                  <td className="p-2 text-black">{check.expected}</td>
-                                  <td className="p-2 font-mono text-black">
+                                  <td className="p-2 font-bold text-gray-900">{check.rule_name}</td>
+                                  <td className="p-2 font-mono text-xs text-gray-900">{check.segment}.{check.field}</td>
+                                  <td className="p-2 text-gray-900">{check.expected}</td>
+                                  <td className="p-2 font-mono text-gray-900">
                                     {check.actual || <span className="text-red-600 font-bold">NULL</span>}
                                   </td>
                                   <td className="p-2">
@@ -1176,13 +1176,13 @@ export default function PipelinePage() {
               {selectedTab === 'transform' && (
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-bold text-black">
+                    <h3 className="text-lg font-bold text-gray-900">
                       Field-by-Field Transform Mapping (Database → HL7)
                     </h3>
                     <div className="flex items-center gap-4">
                       <span className="flex items-center gap-2 text-sm">
                         <span className="w-4 h-4 bg-amber-400 rounded"></span>
-                        <span className="font-medium text-black">V2.1 NEW</span>
+                        <span className="font-medium text-gray-900">V2.1 NEW</span>
                       </span>
                       <span className="text-sm text-gray-600">Hover Source Value for NextGen location</span>
                     </div>
@@ -1191,7 +1191,7 @@ export default function PipelinePage() {
                     {result.processedRecords.filter(p => p.isValid).map((processed) => (
                       <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="p-4 bg-purple-200">
-                          <span className="font-bold text-black text-lg">
+                          <span className="font-bold text-gray-900 text-lg">
                             {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
                           </span>
                           <span className="ml-4 text-sm text-purple-800">
@@ -1202,24 +1202,24 @@ export default function PipelinePage() {
                           <table className="w-full">
                             <thead>
                               <tr className="border-b-2 border-gray-400 bg-gray-100">
-                                <th className="text-left p-3 font-bold text-black text-sm">Source Field</th>
-                                <th className="text-left p-3 font-bold text-black text-sm">Source Value</th>
-                                <th className="text-center p-3 font-bold text-black text-sm">→</th>
-                                <th className="text-left p-3 font-bold text-black text-sm">HL7 Segment</th>
-                                <th className="text-left p-3 font-bold text-black text-sm">HL7 Field</th>
-                                <th className="text-left p-3 font-bold text-black text-sm">HL7 Value</th>
+                                <th className="text-left p-3 font-bold text-gray-900 text-sm">Source Field</th>
+                                <th className="text-left p-3 font-bold text-gray-900 text-sm">Source Value</th>
+                                <th className="text-center p-3 font-bold text-gray-900 text-sm">→</th>
+                                <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Segment</th>
+                                <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Field</th>
+                                <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Value</th>
                               </tr>
                             </thead>
                             <tbody>
                               {processed.transformMappings.map((mapping: { source_field: string; source_value: string | null; hl7_segment: string; hl7_field: string; hl7_value: string; is_v21?: boolean; nextgen_source?: string }, idx: number) => (
                                 <tr key={idx} className={`border-b border-gray-300 ${mapping.is_v21 ? 'bg-amber-100 hover:bg-amber-200' : 'hover:bg-yellow-50'}`}>
-                                  <td className={`p-3 font-mono text-sm text-black font-bold ${mapping.is_v21 ? 'bg-amber-200' : 'bg-blue-100'}`}>
+                                  <td className={`p-3 font-mono text-sm text-gray-900 font-bold ${mapping.is_v21 ? 'bg-amber-200' : 'bg-blue-100'}`}>
                                     {mapping.source_field}
                                     {mapping.is_v21 && (
                                       <span className="ml-2 px-2 py-0.5 bg-amber-500 text-white text-xs font-bold rounded">V2.1</span>
                                     )}
                                   </td>
-                                  <td className="p-3 font-mono text-sm text-black font-medium relative group">
+                                  <td className="p-3 font-mono text-sm text-gray-900 font-medium relative group">
                                     <span className="cursor-help">
                                       {mapping.source_value || <span className="text-red-600 font-bold">NULL</span>}
                                     </span>
@@ -1231,13 +1231,13 @@ export default function PipelinePage() {
                                     )}
                                   </td>
                                   <td className="p-3 text-center text-purple-700 font-bold text-lg">→</td>
-                                  <td className={`p-3 font-mono text-sm text-black font-bold ${mapping.is_v21 ? 'bg-amber-300' : 'bg-green-200'}`}>
+                                  <td className={`p-3 font-mono text-sm text-gray-900 font-bold ${mapping.is_v21 ? 'bg-amber-300' : 'bg-green-200'}`}>
                                     {mapping.hl7_segment}
                                     {mapping.hl7_segment === 'ZBB' && (
                                       <span className="ml-1 text-xs text-amber-800">(NEW)</span>
                                     )}
                                   </td>
-                                  <td className="p-3 font-mono text-sm text-black font-bold">{mapping.hl7_field}</td>
+                                  <td className="p-3 font-mono text-sm text-gray-900 font-bold">{mapping.hl7_field}</td>
                                   <td className={`p-3 font-mono text-sm font-bold ${mapping.is_v21 ? 'text-amber-800 bg-amber-50' : 'text-blue-800 bg-blue-50'}`}>
                                     {mapping.hl7_value || ''}
                                   </td>
@@ -1270,7 +1270,7 @@ export default function PipelinePage() {
               {/* HL7 Output Tab */}
               {selectedTab === 'hl7' && (
                 <div>
-                  <h3 className="text-lg font-bold text-black mb-4">
+                  <h3 className="text-lg font-bold text-gray-900 mb-4">
                     Generated HL7 v2.8 Messages
                   </h3>
                   {result.hl7FilePath && (
@@ -1321,7 +1321,7 @@ export default function PipelinePage() {
               {selectedTab === 'mirth' && (
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-bold text-black">
+                    <h3 className="text-lg font-bold text-gray-900">
                       Mirth Connect Integration
                     </h3>
                     <div className="flex items-center gap-3">
@@ -1361,7 +1361,7 @@ export default function PipelinePage() {
                             <AlertTriangle className="w-6 h-6 text-yellow-600" />
                           )}
                           <div>
-                            <div className="font-bold text-black">
+                            <div className="font-bold text-gray-900">
                               {mirthData.connected ? 'Connected to Mirth Connect' : 'Demo Mode (Mirth Not Connected)'}
                             </div>
                             <div className="text-sm text-gray-700">
@@ -1398,25 +1398,25 @@ export default function PipelinePage() {
                       {/* Channels Table */}
                       <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
-                          <h4 className="font-bold text-black text-lg">Channel Status</h4>
+                          <h4 className="font-bold text-gray-900 text-lg">Channel Status</h4>
                         </div>
                         <table className="w-full">
                           <thead>
                             <tr className="bg-gray-50 border-b-2 border-gray-300">
-                              <th className="text-left p-3 font-bold text-black">Channel Name</th>
-                              <th className="text-center p-3 font-bold text-black">Status</th>
-                              <th className="text-right p-3 font-bold text-black">Received</th>
-                              <th className="text-right p-3 font-bold text-black">Sent</th>
-                              <th className="text-right p-3 font-bold text-black">Errors</th>
-                              <th className="text-right p-3 font-bold text-black">Queued</th>
-                              <th className="text-center p-3 font-bold text-black">Actions</th>
+                              <th className="text-left p-3 font-bold text-gray-900">Channel Name</th>
+                              <th className="text-center p-3 font-bold text-gray-900">Status</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Received</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Sent</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Errors</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Queued</th>
+                              <th className="text-center p-3 font-bold text-gray-900">Actions</th>
                             </tr>
                           </thead>
                           <tbody>
                             {mirthData.channels.map((channel) => (
                               <tr key={channel.id} className="border-b border-gray-200 hover:bg-gray-50">
                                 <td className="p-3">
-                                  <div className="font-bold text-black">{channel.name}</div>
+                                  <div className="font-bold text-gray-900">{channel.name}</div>
                                   <div className="text-xs text-gray-900">ID: {channel.id}</div>
                                 </td>
                                 <td className="p-3 text-center">
@@ -1431,7 +1431,7 @@ export default function PipelinePage() {
                                     {channel.state}
                                   </span>
                                 </td>
-                                <td className="p-3 text-right font-mono text-black font-bold">{channel.received.toLocaleString()}</td>
+                                <td className="p-3 text-right font-mono text-gray-900 font-bold">{channel.received.toLocaleString()}</td>
                                 <td className="p-3 text-right font-mono text-green-700 font-bold">{channel.sent.toLocaleString()}</td>
                                 <td className="p-3 text-right font-mono text-red-700 font-bold">{channel.error.toLocaleString()}</td>
                                 <td className="p-3 text-right font-mono text-blue-700 font-bold">{channel.queued.toLocaleString()}</td>
@@ -1475,7 +1475,7 @@ export default function PipelinePage() {
                       {/* Recent Activity */}
                       <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
-                          <h4 className="font-bold text-black text-lg">Recent Activity</h4>
+                          <h4 className="font-bold text-gray-900 text-lg">Recent Activity</h4>
                         </div>
                         <div className="divide-y divide-gray-200">
                           {mirthData.recentActivity.map((activity, idx) => (
@@ -1490,7 +1490,7 @@ export default function PipelinePage() {
                                 {activity.status === 'warning' && <AlertTriangle className="w-5 h-5 text-yellow-600" />}
                               </div>
                               <div className="flex-1">
-                                <div className="font-bold text-black">{activity.event}</div>
+                                <div className="font-bold text-gray-900">{activity.event}</div>
                                 <div className="text-sm text-gray-900">{activity.channelName}</div>
                               </div>
                               <div className="text-sm text-gray-800 font-medium">
@@ -1517,29 +1517,29 @@ export default function PipelinePage() {
       {!result && !running && selectedTab !== 'mirth' && (
         <div className="bg-white rounded-xl shadow-lg p-12 text-center">
           <Eye className="w-16 h-16 mx-auto text-gray-600 mb-4" />
-          <h2 className="text-xl font-bold text-black mb-2">Full Transparency Pipeline</h2>
+          <h2 className="text-xl font-bold text-gray-900 mb-2">Full Transparency Pipeline</h2>
           <p className="text-gray-900 mb-6">
             Click &ldquo;Run Pipeline&rdquo; to see every step of the ETL process with full visibility into:
           </p>
           <div className="grid grid-cols-4 gap-4 max-w-3xl mx-auto">
             <div className="p-4 bg-blue-50 rounded-lg">
               <Database className="w-8 h-8 mx-auto text-blue-600 mb-2" />
-              <div className="font-bold text-black">EXTRACT</div>
+              <div className="font-bold text-gray-900">EXTRACT</div>
               <div className="text-sm text-gray-900">Raw data from DB</div>
             </div>
             <div className="p-4 bg-yellow-50 rounded-lg">
               <Shield className="w-8 h-8 mx-auto text-yellow-600 mb-2" />
-              <div className="font-bold text-black">VALIDATE</div>
+              <div className="font-bold text-gray-900">VALIDATE</div>
               <div className="text-sm text-gray-900">Each rule checked</div>
             </div>
             <div className="p-4 bg-purple-50 rounded-lg">
               <Code className="w-8 h-8 mx-auto text-purple-600 mb-2" />
-              <div className="font-bold text-black">TRANSFORM</div>
+              <div className="font-bold text-gray-900">TRANSFORM</div>
               <div className="text-sm text-gray-900">Field mappings</div>
             </div>
             <div className="p-4 bg-green-50 rounded-lg">
               <FileText className="w-8 h-8 mx-auto text-green-600 mb-2" />
-              <div className="font-bold text-black">LOAD</div>
+              <div className="font-bold text-gray-900">LOAD</div>
               <div className="text-sm text-gray-900">HL7 output</div>
             </div>
           </div>
@@ -1557,7 +1557,7 @@ export default function PipelinePage() {
               >
                 ← Back to Pipeline
               </button>
-              <h2 className="text-xl font-bold text-black">Mirth Connect Dashboard</h2>
+              <h2 className="text-xl font-bold text-gray-900">Mirth Connect Dashboard</h2>
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -1596,7 +1596,7 @@ export default function PipelinePage() {
                     <AlertTriangle className="w-6 h-6 text-yellow-600" />
                   )}
                   <div>
-                    <div className="font-bold text-black">
+                    <div className="font-bold text-gray-900">
                       {mirthData.connected ? 'Connected to Mirth Connect' : 'Demo Mode (Configure MIRTH_HOST to connect)'}
                     </div>
                     <div className="text-sm text-gray-700">
@@ -1633,25 +1633,25 @@ export default function PipelinePage() {
               {/* Channels Table */}
               <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
                 <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
-                  <h4 className="font-bold text-black text-lg">Channel Status</h4>
+                  <h4 className="font-bold text-gray-900 text-lg">Channel Status</h4>
                 </div>
                 <table className="w-full">
                   <thead>
                     <tr className="bg-gray-50 border-b-2 border-gray-300">
-                      <th className="text-left p-3 font-bold text-black">Channel Name</th>
-                      <th className="text-center p-3 font-bold text-black">Status</th>
-                      <th className="text-right p-3 font-bold text-black">Received</th>
-                      <th className="text-right p-3 font-bold text-black">Sent</th>
-                      <th className="text-right p-3 font-bold text-black">Errors</th>
-                      <th className="text-right p-3 font-bold text-black">Queued</th>
-                      <th className="text-center p-3 font-bold text-black">Actions</th>
+                      <th className="text-left p-3 font-bold text-gray-900">Channel Name</th>
+                      <th className="text-center p-3 font-bold text-gray-900">Status</th>
+                      <th className="text-right p-3 font-bold text-gray-900">Received</th>
+                      <th className="text-right p-3 font-bold text-gray-900">Sent</th>
+                      <th className="text-right p-3 font-bold text-gray-900">Errors</th>
+                      <th className="text-right p-3 font-bold text-gray-900">Queued</th>
+                      <th className="text-center p-3 font-bold text-gray-900">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {mirthData.channels.map((channel) => (
                       <tr key={channel.id} className="border-b border-gray-200 hover:bg-gray-50">
                         <td className="p-3">
-                          <div className="font-bold text-black">{channel.name}</div>
+                          <div className="font-bold text-gray-900">{channel.name}</div>
                           <div className="text-xs text-gray-900">ID: {channel.id}</div>
                         </td>
                         <td className="p-3 text-center">
@@ -1666,7 +1666,7 @@ export default function PipelinePage() {
                             {channel.state}
                           </span>
                         </td>
-                        <td className="p-3 text-right font-mono text-black font-bold">{channel.received.toLocaleString()}</td>
+                        <td className="p-3 text-right font-mono text-gray-900 font-bold">{channel.received.toLocaleString()}</td>
                         <td className="p-3 text-right font-mono text-green-700 font-bold">{channel.sent.toLocaleString()}</td>
                         <td className="p-3 text-right font-mono text-red-700 font-bold">{channel.error.toLocaleString()}</td>
                         <td className="p-3 text-right font-mono text-blue-700 font-bold">{channel.queued.toLocaleString()}</td>
@@ -1710,7 +1710,7 @@ export default function PipelinePage() {
               {/* Recent Activity */}
               <div className="border-2 border-gray-300 rounded-lg overflow-hidden">
                 <div className="bg-gray-100 p-4 border-b-2 border-gray-300">
-                  <h4 className="font-bold text-black text-lg">Recent Activity</h4>
+                  <h4 className="font-bold text-gray-900 text-lg">Recent Activity</h4>
                 </div>
                 <div className="divide-y divide-gray-200">
                   {mirthData.recentActivity.map((activity, idx) => (
@@ -1725,7 +1725,7 @@ export default function PipelinePage() {
                         {activity.status === 'warning' && <AlertTriangle className="w-5 h-5 text-yellow-600" />}
                       </div>
                       <div className="flex-1">
-                        <div className="font-bold text-black">{activity.event}</div>
+                        <div className="font-bold text-gray-900">{activity.event}</div>
                         <div className="text-sm text-gray-900">{activity.channelName}</div>
                       </div>
                       <div className="text-sm text-gray-800 font-medium">
@@ -1768,7 +1768,7 @@ export default function PipelinePage() {
               {etlScanning && !scanResults ? (
                 <div className="text-center py-8">
                   <RefreshCw className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
-                  <p className="text-lg font-bold text-black mb-2">Scanning NextGen Database...</p>
+                  <p className="text-lg font-bold text-gray-900 mb-2">Scanning NextGen Database...</p>
                   <p className="text-gray-600">Querying tables for changes since last sync</p>
                 </div>
               ) : scanResults ? (
@@ -1781,7 +1781,7 @@ export default function PipelinePage() {
                       ) : (
                         <XCircle className="w-6 h-6 text-red-600" />
                       )}
-                      <span className="font-bold text-lg text-black">{scanResults?.message}</span>
+                      <span className="font-bold text-lg text-gray-900">{scanResults?.message}</span>
                     </div>
                     <div className="flex items-center gap-6 text-sm text-gray-700">
                       <span>Duration: {scanResults?.durationMs}ms</span>
@@ -1812,7 +1812,7 @@ export default function PipelinePage() {
                   {/* Tables Scanned */}
                   {scanResults?.scanDetails?.tables && (
                     <div>
-                      <h3 className="font-bold text-black mb-3 flex items-center gap-2">
+                      <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
                         <Database className="w-5 h-5 text-gray-600" />
                         Tables Scanned
                       </h3>
@@ -1820,10 +1820,10 @@ export default function PipelinePage() {
                         <table className="w-full text-sm">
                           <thead className="bg-gray-100">
                             <tr>
-                              <th className="text-left p-3 font-bold text-black">Table</th>
-                              <th className="text-right p-3 font-bold text-black">Records</th>
-                              <th className="text-right p-3 font-bold text-black">Changes</th>
-                              <th className="text-right p-3 font-bold text-black">Time</th>
+                              <th className="text-left p-3 font-bold text-gray-900">Table</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Records</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Changes</th>
+                              <th className="text-right p-3 font-bold text-gray-900">Time</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-200">
@@ -1852,7 +1852,7 @@ export default function PipelinePage() {
                   {/* Changed Records */}
                   {scanResults?.scanDetails?.changedRecords && (scanResults?.scanDetails?.changedRecords?.length ?? 0) > 0 && (
                     <div>
-                      <h3 className="font-bold text-black mb-3 flex items-center gap-2">
+                      <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
                         <FileText className="w-5 h-5 text-gray-600" />
                         Records Requiring Submission ({scanResults?.scanDetails?.changedRecords?.length})
                       </h3>
@@ -1860,9 +1860,9 @@ export default function PipelinePage() {
                         <table className="w-full text-sm">
                           <thead className="bg-gray-100 sticky top-0">
                             <tr>
-                              <th className="text-left p-3 font-bold text-black">Patient ID</th>
-                              <th className="text-center p-3 font-bold text-black">Type</th>
-                              <th className="text-left p-3 font-bold text-black">Reason</th>
+                              <th className="text-left p-3 font-bold text-gray-900">Patient ID</th>
+                              <th className="text-center p-3 font-bold text-gray-900">Type</th>
+                              <th className="text-left p-3 font-bold text-gray-900">Reason</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-200">
@@ -1959,7 +1959,7 @@ export default function PipelinePage() {
                     type="time"
                     value={schedule?.preflightTime ?? '11:00'}
                     onChange={(e) => updateSchedule({ preflightTime: e.target.value })}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-black font-mono font-bold text-lg"
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-mono font-bold text-lg"
                     disabled={!schedule?.preflightEnabled}
                   />
                 </div>
@@ -1990,7 +1990,7 @@ export default function PipelinePage() {
                     type="time"
                     value={schedule?.productionTime ?? '15:00'}
                     onChange={(e) => updateSchedule({ productionTime: e.target.value })}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-black font-mono font-bold text-lg"
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-mono font-bold text-lg"
                     disabled={!schedule?.productionEnabled}
                   />
                 </div>

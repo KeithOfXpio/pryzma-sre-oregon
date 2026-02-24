@@ -175,7 +175,7 @@ export default function AgencyDetailPage() {
               <span className="text-xl font-bold text-purple-600">{agency.state_code}</span>
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-black">{agency.name}</h1>
+              <h1 className="text-2xl font-bold text-gray-900">{agency.name}</h1>
               <p className="text-gray-800">
                 {agency.full_name || agency.code} • HL7 v{agency.hl7_version}
               </p>
@@ -196,7 +196,7 @@ export default function AgencyDetailPage() {
                 href={agency.website_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-black font-bold rounded-lg hover:bg-gray-200"
+                className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
               >
                 <ExternalLink className="w-4 h-4" />
                 Website
@@ -244,40 +244,40 @@ export default function AgencyDetailPage() {
           {activeTab === 'overview' && (
             <div className="grid grid-cols-2 gap-6">
               <div>
-                <h3 className="font-bold text-black text-lg mb-4">Agency Information</h3>
+                <h3 className="font-bold text-gray-900 text-lg mb-4">Agency Information</h3>
                 <dl className="space-y-3">
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">Code:</dt>
-                    <dd className="font-mono font-bold text-black">{agency.code}</dd>
+                    <dd className="font-mono font-bold text-gray-900">{agency.code}</dd>
                   </div>
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">State:</dt>
-                    <dd className="font-bold text-black">{agency.state_code}</dd>
+                    <dd className="font-bold text-gray-900">{agency.state_code}</dd>
                   </div>
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">Type:</dt>
-                    <dd className="font-bold text-black capitalize">{agency.agency_type}</dd>
+                    <dd className="font-bold text-gray-900 capitalize">{agency.agency_type}</dd>
                   </div>
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">HL7 Version:</dt>
-                    <dd className="font-bold text-black">{agency.hl7_version}</dd>
+                    <dd className="font-bold text-gray-900">{agency.hl7_version}</dd>
                   </div>
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">Message Types:</dt>
-                    <dd className="font-mono text-black">{agency.message_types}</dd>
+                    <dd className="font-mono text-gray-900">{agency.message_types}</dd>
                   </div>
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">Timezone:</dt>
-                    <dd className="text-black">{agency.timezone}</dd>
+                    <dd className="text-gray-900">{agency.timezone}</dd>
                   </div>
                   <div className="flex">
                     <dt className="w-40 text-gray-600 font-medium">Check Frequency:</dt>
-                    <dd className="text-black">Every {agency.check_frequency_hours} hours</dd>
+                    <dd className="text-gray-900">Every {agency.check_frequency_hours} hours</dd>
                   </div>
                 </dl>
               </div>
               <div>
-                <h3 className="font-bold text-black text-lg mb-4">Quick Stats</h3>
+                <h3 className="font-bold text-gray-900 text-lg mb-4">Quick Stats</h3>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="bg-purple-50 border-2 border-purple-200 rounded-lg p-4 text-center">
                     <FileText className="w-8 h-8 mx-auto text-purple-600 mb-2" />
@@ -308,7 +308,7 @@ export default function AgencyDetailPage() {
           {activeTab === 'documents' && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-black text-lg">Specification Documents</h3>
+                <h3 className="font-bold text-gray-900 text-lg">Specification Documents</h3>
                 <Link
                   href={`/spec-manager/documents/upload?agency=${agency.id}`}
                   className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700"
@@ -326,17 +326,17 @@ export default function AgencyDetailPage() {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b-2 border-gray-200">
-                      <th className="text-left p-3 font-bold text-black">Title</th>
-                      <th className="text-left p-3 font-bold text-black">Type</th>
-                      <th className="text-left p-3 font-bold text-black">Version</th>
-                      <th className="text-left p-3 font-bold text-black">Status</th>
-                      <th className="text-left p-3 font-bold text-black">Uploaded</th>
+                      <th className="text-left p-3 font-bold text-gray-900">Title</th>
+                      <th className="text-left p-3 font-bold text-gray-900">Type</th>
+                      <th className="text-left p-3 font-bold text-gray-900">Version</th>
+                      <th className="text-left p-3 font-bold text-gray-900">Status</th>
+                      <th className="text-left p-3 font-bold text-gray-900">Uploaded</th>
                     </tr>
                   </thead>
                   <tbody>
                     {agency.documents.map((doc) => (
                       <tr key={doc.id} className="border-b border-gray-200 hover:bg-gray-50">
-                        <td className="p-3 font-bold text-black">{doc.title}</td>
+                        <td className="p-3 font-bold text-gray-900">{doc.title}</td>
                         <td className="p-3 text-gray-800">{doc.document_type}</td>
                         <td className="p-3 font-mono text-gray-800">{doc.version || '-'}</td>
                         <td className="p-3">
@@ -361,7 +361,7 @@ export default function AgencyDetailPage() {
           {activeTab === 'code-tables' && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-black text-lg">Code Tables</h3>
+                <h3 className="font-bold text-gray-900 text-lg">Code Tables</h3>
                 <button className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700">
                   <Plus className="w-4 h-4" />
                   Add Code Table
@@ -379,7 +379,7 @@ export default function AgencyDetailPage() {
                     <div key={table.id} className="border-2 border-gray-200 rounded-lg p-4 hover:border-purple-300">
                       <div className="flex items-center gap-2 mb-2">
                         <Code className="w-5 h-5 text-purple-600" />
-                        <span className="font-bold text-black">{table.table_name}</span>
+                        <span className="font-bold text-gray-900">{table.table_name}</span>
                       </div>
                       {table.hl7_segment && (
                         <div className="text-sm text-gray-600">
@@ -396,7 +396,7 @@ export default function AgencyDetailPage() {
           {/* Changes Tab */}
           {activeTab === 'changes' && (
             <div>
-              <h3 className="font-bold text-black text-lg mb-4">Pending Changes</h3>
+              <h3 className="font-bold text-gray-900 text-lg mb-4">Pending Changes</h3>
               {agency.changes.length === 0 ? (
                 <div className="text-center py-8 bg-green-50 rounded-lg">
                   <CheckCircle2 className="w-12 h-12 mx-auto text-green-500 mb-3" />
@@ -409,7 +409,7 @@ export default function AgencyDetailPage() {
                     <div key={change.id} className="border-2 border-gray-200 rounded-lg p-4 hover:border-purple-300">
                       <div className="flex items-center justify-between">
                         <div>
-                          <div className="font-bold text-black">{change.description}</div>
+                          <div className="font-bold text-gray-900">{change.description}</div>
                           <div className="text-sm text-gray-600 mt-1">
                             {change.change_type} • {new Date(change.created_at).toLocaleDateString()}
                           </div>
@@ -427,7 +427,7 @@ export default function AgencyDetailPage() {
           {activeTab === 'contacts' && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-black text-lg">Agency Contacts</h3>
+                <h3 className="font-bold text-gray-900 text-lg">Agency Contacts</h3>
                 <button className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700">
                   <Plus className="w-4 h-4" />
                   Add Contact
@@ -447,7 +447,7 @@ export default function AgencyDetailPage() {
                           <Users className="w-5 h-5 text-purple-600" />
                         </div>
                         <div>
-                          <div className="font-bold text-black">{contact.name}</div>
+                          <div className="font-bold text-gray-900">{contact.name}</div>
                           {contact.title && <div className="text-sm text-gray-600">{contact.title}</div>}
                         </div>
                         <span className="ml-auto px-2 py-1 bg-gray-100 text-gray-600 rounded text-xs font-bold">
@@ -477,7 +477,7 @@ export default function AgencyDetailPage() {
           {activeTab === 'monitors' && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-black text-lg">URL Monitors</h3>
+                <h3 className="font-bold text-gray-900 text-lg">URL Monitors</h3>
                 <button className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700">
                   <Plus className="w-4 h-4" />
                   Add Monitor
@@ -495,7 +495,7 @@ export default function AgencyDetailPage() {
                     <div key={monitor.id} className="border-2 border-gray-200 rounded-lg p-4">
                       <div className="flex items-center justify-between">
                         <div>
-                          <div className="font-mono text-black text-sm">{monitor.url}</div>
+                          <div className="font-mono text-gray-900 text-sm">{monitor.url}</div>
                           <div className="text-sm text-gray-600 mt-1">
                             {monitor.monitor_type} • Last checked: {monitor.last_check ? new Date(monitor.last_check).toLocaleString() : 'Never'}
                           </div>
