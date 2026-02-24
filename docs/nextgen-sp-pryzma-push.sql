@@ -46,9 +46,10 @@ Created:    2026-02-23
 
 Notes:      - Targets SQL Server 2016–2019; uses OLE Automation for HTTP calls.
               A commented SQL Server 2022 alternative is included in each SP.
-            - The results query SP (Section 4) depends on GET
-              /api/v1/extraction-results, which is a planned Pryzma endpoint
-              not yet built as of 2026-02-23.
+            - The results query SP (Section 4) calls GET
+              /api/v1/submission-status (deployed 2026-02-24).  It uses a
+              delta timestamp (last_results_query_at) rather than extraction_id
+              so a single HTTP GET retrieves all changed records per run.
 ================================================================================
 */
 
@@ -88,10 +89,11 @@ NETWORK NOTE: The SQL Server instance must be able to reach:
 IF OBJECT_ID('dbo.pryzma_sync_status', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.pryzma_sync_status (
-        agency_code         VARCHAR(10)     NOT NULL,
-        last_sync_at        DATETIME        NULL,       -- NULL = never synced; triggers full historical load
-        last_extraction_id  VARCHAR(100)    NULL,       -- last extraction_id returned by Pryzma
-        updated_at          DATETIME        NOT NULL DEFAULT GETDATE(),
+        agency_code              VARCHAR(10)     NOT NULL,
+        last_sync_at             DATETIME        NULL,   -- NULL = never synced; triggers full historical load
+        last_extraction_id       VARCHAR(100)    NULL,   -- last extraction_id returned by Pryzma push endpoint
+        last_results_query_at    DATETIME        NULL,   -- NULL = results query never run; triggers full status retrieval
+        updated_at               DATETIME        NOT NULL DEFAULT GETDATE(),
         CONSTRAINT PK_pryzma_sync_status PRIMARY KEY (agency_code)
     );
 
@@ -107,7 +109,21 @@ BEGIN
     PRINT 'Created dbo.pryzma_sync_status and seeded Fairfax CSB row (agency_code = ''23A'').';
 END
 ELSE
-    PRINT 'dbo.pryzma_sync_status already exists — skipping create.';
+BEGIN
+    -- Upgrade path: add last_results_query_at to installations created before
+    -- Section 4 (usp_pryzma_results_query) was deployed.
+    IF NOT EXISTS (
+        SELECT 1 FROM sys.columns
+        WHERE  object_id = OBJECT_ID('dbo.pryzma_sync_status')
+          AND  name      = 'last_results_query_at'
+    )
+    BEGIN
+        ALTER TABLE dbo.pryzma_sync_status ADD last_results_query_at DATETIME NULL;
+        PRINT 'Added last_results_query_at column to existing dbo.pryzma_sync_status.';
+    END
+    ELSE
+        PRINT 'dbo.pryzma_sync_status already exists — skipping create.';
+END
 GO
 
 -- ------------------------------------------------------------------------------
@@ -240,12 +256,10 @@ BEGIN
     -- OLE Automation handle and return code
     DECLARE @OleObject          INT;
     DECLARE @OleHResult         INT;
-    DECLARE @AuthHeader         VARCHAR(300);
     DECLARE @HttpStatusCode     INT;
 
-    -- ── Build endpoint and auth header ─────────────────────────────────────
+    -- ── Build endpoint ──────────────────────────────────────────────────────
     SET @Endpoint       = @pryzma_url + '/api/v1/extract';
-    SET @AuthHeader     = 'Bearer ' + @api_key;
     -- Build a unique run ID from the timestamp; used by Pryzma to correlate batches
     SET @ExtractionRunId = 'SP-RUN-' + REPLACE(REPLACE(REPLACE(CONVERT(VARCHAR(19), @RunStartTime, 120), '-', ''), ' ', '-'), ':', '');
 
@@ -368,6 +382,39 @@ BEGIN
             ExtractView.zaa_assessment_referral_dest_value,
             ExtractView.zaa_assessment_tuberculosis_date,
             ExtractView.zaa_assessment_tuberculosis_value,
+
+            -- ZBB – DBHDS pre-admission behavioral health screening (fields 1-16)
+            -- ─────────────────────────────────────────────────────────────────────
+            -- PLACEHOLDER: NextGen application build not yet complete as of 2026-02-24.
+            -- The ZBB segment covers Temporary Detention Order (TDO) and Emergency
+            -- Custody Order (ECO) pre-screening data submitted to DBHDS separately
+            -- from the standard ZAA admission/discharge record.
+            --
+            -- Once the NextGen build is delivered, a NextGen DBA must:
+            --   1. Identify the NextGen table(s) and column(s) that store each field.
+            --   2. Add the correct join(s) to vw_pryzma_dbhds_extract.
+            --   3. Replace each NULL placeholder with the resolved column expression.
+            --
+            -- Fields marked (R) are Required by the DBHDS V2.1 spec; the Pryzma
+            -- preflight validator will FATAL-reject ZBB records that are missing them.
+            -- Fields marked (O) are Optional and may remain NULL if not collected.
+            -- ─────────────────────────────────────────────────────────────────────
+            NULL    AS zbb_screening_date,              -- ZBB.1  (R) DATE          – Date the pre-admission screening was conducted
+            NULL    AS zbb_screening_location,          -- ZBB.2  (R) lkpReferral   – Location where screening occurred (CSB, ER, jail, etc.)
+            NULL    AS zbb_referral_source,             -- ZBB.3  (R) lkpReferral   – Source that referred the individual for pre-admission screening
+            NULL    AS zbb_evaluating_csb,              -- ZBB.4  (R) lkpAgency     – CSB that conducted the pre-admission evaluation
+            NULL    AS zbb_csb_of_residence,            -- ZBB.5  (O) lkpAgency     – CSB in the patient's geographic jurisdiction of residence
+            NULL    AS zbb_csb_contacted,               -- ZBB.6  (O) lkpYESNO     – Was the CSB of residence contacted during the screening?
+            NULL    AS zbb_reach_contacted,             -- ZBB.7  (R) lkpYESNO     – Was the REACH 24/7 crisis team contacted?
+            NULL    AS zbb_eco,                         -- ZBB.8  (R) lkpECO       – Emergency Custody Order (ECO) status at time of screening
+            NULL    AS zbb_disposition,                 -- ZBB.9  (R) lkpDisposition – Disposition outcome; pipe-delimited when multi-select (e.g. '01A|03A')
+            NULL    AS zbb_currently_in_treatment,      -- ZBB.10 (O) lkpYESNO     – Is the patient currently engaged in a behavioral health treatment program?
+            NULL    AS zbb_history_of_treatment,        -- ZBB.11 (O) lkpYESNO     – Does the patient have prior behavioral health treatment history?
+            NULL    AS zbb_prescreener_diagnosis,       -- ZBB.12 (O) ICD-10 text   – Preliminary diagnosis formed by the screener at time of evaluation
+            NULL    AS zbb_prescreener_diagnosis_type,  -- ZBB.13 (O) P/H           – P=Provisional / H=Historical (qualifier for ZBB.12)
+            NULL    AS zbb_symptoms,                    -- ZBB.14 (O) lkpSymptoms   – Presenting symptoms; pipe-delimited when multi-select
+            NULL    AS zbb_capacity,                    -- ZBB.15 (O) lkpYESNO     – Does the patient have decision-making capacity at time of screening?
+            NULL    AS zbb_preadmission_transaction_type,-- ZBB.16 (R) A/C/D        – A=Add (new record) / C=Change (update) / D=Delete
 
             -- Diagnosis – primary only; Pryzma accepts a diagnoses[] array per record
             ExtractView.primary_diagnosis_code,
@@ -496,6 +543,28 @@ BEGIN
                     BatchRecord.zaa_assessment_referral_dest_value,
                     BatchRecord.zaa_assessment_tuberculosis_date,
                     BatchRecord.zaa_assessment_tuberculosis_value,
+
+                    -- ZBB – DBHDS pre-admission behavioral health screening (fields 1-16)
+                    -- PLACEHOLDER: replace NULLs with view column references once NextGen
+                    -- application build is delivered (see SELECT INTO block above for full
+                    -- field-by-field documentation of each ZBB column).
+                    BatchRecord.zbb_screening_date,
+                    BatchRecord.zbb_screening_location,
+                    BatchRecord.zbb_referral_source,
+                    BatchRecord.zbb_evaluating_csb,
+                    BatchRecord.zbb_csb_of_residence,
+                    BatchRecord.zbb_csb_contacted,
+                    BatchRecord.zbb_reach_contacted,
+                    BatchRecord.zbb_eco,
+                    BatchRecord.zbb_disposition,
+                    BatchRecord.zbb_currently_in_treatment,
+                    BatchRecord.zbb_history_of_treatment,
+                    BatchRecord.zbb_prescreener_diagnosis,
+                    BatchRecord.zbb_prescreener_diagnosis_type,
+                    BatchRecord.zbb_symptoms,
+                    BatchRecord.zbb_capacity,
+                    BatchRecord.zbb_preadmission_transaction_type,
+
                     -- Diagnoses serialised as a single-element array (primary only)
                     (
                         SELECT
@@ -564,9 +633,12 @@ BEGIN
             END
 
             -- Set request headers
-            EXEC @OleHResult = sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'Authorization',  @AuthHeader;
-            EXEC @OleHResult = sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'Content-Type',   'application/json';
-            EXEC @OleHResult = sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'Accept',         'application/json';
+            -- NOTE: Pryzma /api/v1/extract authenticates via X-API-Key header (not Authorization Bearer).
+            -- The Authorization header is ignored by the Pryzma auth middleware; sending it will
+            -- result in a 401 "X-API-Key header is required" response regardless of the key value.
+            EXEC @OleHResult = sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'X-API-Key',     @api_key;
+            EXEC @OleHResult = sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'Content-Type',  'application/json';
+            EXEC @OleHResult = sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'Accept',        'application/json';
 
             -- Send request body
             EXEC @OleHResult = sp_OAMethod @OleObject, 'Send', NULL, @BatchJson;
@@ -720,32 +792,55 @@ GO
 -- ==============================================================================
 /*
 ================================================================================
-Purpose:    Queries the Pryzma SRE for DBHDS state ACK/NAK results on records
-            previously pushed and submitted to DBHDS.  Runs at 4:00 PM after
-            the 3:00 PM HL7 submission window.
+Purpose:    Queries the Pryzma SRE for per-record submission status and writes
+            the results back to pryzma_extraction_log.  Runs at 4:00 PM after
+            the 3:00 PM HL7 submission window to DBHDS.
 
-            For each extraction_id in pryzma_extraction_log where the record was
-            accepted by Pryzma but has not yet received a state response
-            (state_status IS NULL), calls GET /api/v1/extraction-results and
-            writes the AA / AE / AR outcome back to pryzma_extraction_log.
+            Calls GET /api/v1/submission-status with a delta timestamp filter
+            (?since=last_results_query_at) so each run fetches only records
+            whose status changed since the previous run.  A single HTTP GET
+            replaces the extraction_id cursor loop used in the original design.
+
+            On success, advances last_results_query_at so the next run fetches
+            only new changes.  On failure the timestamp is NOT advanced and the
+            next run retries the same window automatically.
 
 Parameters: @agency_code  VARCHAR(10)  – Agency reporting code; see pryzma_sync_status.
                                           Default '23A' = Fairfax-Falls Church CSB.
             @api_key      VARCHAR(200) – Pryzma bearer token; passed from SQL Agent job step.
             @pryzma_url   VARCHAR(500) – Pryzma base URL (no trailing slash).
 
-Tables:     dbo.pryzma_extraction_log  – read/write (state_status updated here)
+Tables:     dbo.pryzma_extraction_log  – read/write (state_status, preflight_errors updated)
+            dbo.pryzma_sync_status     – read/write (last_results_query_at advanced on success)
             dbo.pryzma_sp_run_log      – write (run audit)
+
+API:        GET /api/v1/submission-status?since=<ISO timestamp>
+            Auth:    x-api-key request header (same key as /api/v1/extract)
+            Returns: { "record_count": N, "records": [
+                          { "consumer_id", "visit_number", "message_type",
+                            "status",          -- 'accepted' | 'rejected' | 'pending' | 'never_sent'
+                            "error_summary",   -- human-readable; NULL when accepted
+                            "open_error_count",
+                            "updated_since",
+                            "message_control_id" } ] }
+
+            status values and their meaning in pryzma_extraction_log.state_status:
+              accepted   – passed Pryzma preflight AND the HL7 was submitted to DBHDS
+              rejected   – failed Pryzma preflight OR was NAK'd by DBHDS
+              pending    – submitted to DBHDS, state ACK not yet received
+              never_sent – record in Pryzma DB but not yet included in a submission batch
 
 Author:     Xpio Health LLC
 Created:    2026-02-23
+Updated:    2026-02-24 – Rewired to call GET /api/v1/submission-status (deployed);
+                          replaced extraction_id cursor loop with single delta-timestamp GET.
 
-Notes:      - DEPENDENCY: GET /api/v1/extraction-results is a planned Pryzma
-              endpoint not yet built as of 2026-02-23.  This SP is scaffolded
-              against the agreed API contract and will be inoperable until that
-              endpoint exists.  See NextGen-SP-Integration-Plan.md §3 Phase 6.
-            - Uses OLE Automation for HTTP GET; same prerequisites as Section 3.
-            - SQL Server 2022 alternative included as a commented block.
+Notes:      - Uses OLE Automation (WinHttp.WinHttpRequest.5.1) for the HTTP GET.
+              Requires 'Ole Automation Procedures' enabled (see Section 1).
+              The api_key is passed as the x-api-key request header rather than
+              a URL query parameter to keep it out of server access logs.
+            - SQL Server 2022 / Azure SQL alternative using
+              sp_invoke_external_rest_endpoint is included as a commented block.
 ================================================================================
 */
 IF OBJECT_ID('dbo.usp_pryzma_results_query', 'P') IS NOT NULL
@@ -754,141 +849,245 @@ GO
 
 CREATE PROCEDURE dbo.usp_pryzma_results_query
     @agency_code    VARCHAR(10)     = '23A',    -- Fairfax-Falls Church CSB agency reporting code; see customers table
-    @api_key        VARCHAR(200),               -- Pryzma bearer token; passed from SQL Agent job step
+    @api_key        VARCHAR(200),               -- Pryzma bearer token; passed from SQL Agent job step (never hard-coded)
     @pryzma_url     VARCHAR(500)    = 'https://pryzma-sre-demo-production.up.railway.app'  -- Pryzma SRE demo/sandbox on Railway; replace with production URL for go-live
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @Endpoint           VARCHAR(600);
-    DECLARE @AuthHeader         VARCHAR(300)    = 'Bearer ' + @api_key;
-    DECLARE @ExtractionId       VARCHAR(100);
+    -- ── Local variables ─────────────────────────────────────────────────────
+    DECLARE @RunStartTime       DATETIME        = GETDATE();
+    DECLARE @LastQuery          DATETIME;
+    DECLARE @SinceParam         VARCHAR(30);
+    DECLARE @Endpoint           VARCHAR(700);
     DECLARE @ResponseJson       NVARCHAR(MAX);
     DECLARE @OleObject          INT;
     DECLARE @OleHResult         INT;
     DECLARE @HttpStatusCode     INT;
     DECLARE @ErrorMessage       NVARCHAR(MAX);
     DECLARE @RecordsUpdated     INT             = 0;
+    DECLARE @AcceptedCount      INT             = 0;
+    DECLARE @RejectedCount      INT             = 0;
+    DECLARE @PendingCount       INT             = 0;
     DECLARE @RunStatus          VARCHAR(20)     = 'success';
 
     BEGIN TRY
 
-        -- ── Find extraction_ids awaiting state ACK ──────────────────────────
-        -- Selects distinct extraction IDs where Pryzma accepted the records
-        -- (passed preflight + submitted to DBHDS) but no state response yet.
-        -- 'accepted' in overall_status means Pryzma accepted them at intake;
-        -- state_status IS NULL means DBHDS has not yet returned AA/AE/AR.
-        DECLARE ExtractionIdCursor CURSOR LOCAL FAST_FORWARD FOR
-            SELECT DISTINCT ExtractionLog.extraction_id
-            FROM   dbo.pryzma_extraction_log AS ExtractionLog
-            WHERE  ExtractionLog.overall_status = 'accepted'
-              AND  ExtractionLog.state_status   IS NULL;
+        -- ── 1. Determine delta window ────────────────────────────────────────
+        -- Retrieve the timestamp from the last successful results query run.
+        -- NULL means this is the first run; retrieve all records (full load).
+        SELECT @LastQuery = SyncStatus.last_results_query_at
+        FROM   dbo.pryzma_sync_status AS SyncStatus
+        WHERE  SyncStatus.agency_code = @agency_code;
 
-        OPEN ExtractionIdCursor;
-        FETCH NEXT FROM ExtractionIdCursor INTO @ExtractionId;
-
-        WHILE @@FETCH_STATUS = 0
+        IF @LastQuery IS NULL
         BEGIN
-            SET @Endpoint     = @pryzma_url + '/api/v1/extraction-results?extraction_id=' + @ExtractionId;
-            SET @ResponseJson = NULL;
-
-            -- ── HTTP GET via OLE Automation ─────────────────────────────────
-            -- SQL Server 2022 / Azure SQL alternative:
-            -- EXEC sp_invoke_external_rest_endpoint
-            --     @url      = @Endpoint,
-            --     @method   = 'GET',
-            --     @headers  = N'{"Authorization":"' + @AuthHeader + '"}',
-            --     @response = @ResponseJson OUTPUT;
-
-            EXEC @OleHResult = sp_OACreate 'WinHttp.WinHttpRequest.5.1', @OleObject OUT;
-            IF @OleHResult <> 0
-            BEGIN
-                SET @ErrorMessage = 'sp_OACreate failed (hr=' + CAST(@OleHResult AS VARCHAR) + ').';
-                RAISERROR(@ErrorMessage, 16, 1);
-            END
-
-            EXEC sp_OAMethod    @OleObject, 'Open',             NULL, 'GET', @Endpoint, FALSE;
-            EXEC sp_OAMethod    @OleObject, 'SetRequestHeader', NULL, 'Authorization', @AuthHeader;
-            EXEC sp_OAMethod    @OleObject, 'SetRequestHeader', NULL, 'Accept',        'application/json';
-            EXEC sp_OAMethod    @OleObject, 'Send';
-
-            EXEC sp_OAGetProperty @OleObject, 'Status',       @HttpStatusCode OUT;
-            EXEC sp_OAGetProperty @OleObject, 'ResponseText', @ResponseJson   OUT;
-            EXEC sp_OADestroy     @OleObject;
-            SET @OleObject = NULL;
-
-            IF @HttpStatusCode = 200    -- 200 OK: Pryzma returned results for this extraction_id
-            BEGIN
-                -- Update state_status for each record in this extraction batch
-                -- using OPENJSON to parse the response records[] array
-                UPDATE ExtractionLogTarget
-                SET    ExtractionLogTarget.state_status    = AckRecord.state_status,
-                       ExtractionLogTarget.last_updated_at = GETDATE()
-                FROM   dbo.pryzma_extraction_log AS ExtractionLogTarget
-                INNER JOIN (
-                    SELECT
-                        AckRecord.consumer_id   AS consumer_id,
-                        AckRecord.visit_number  AS visit_number,
-                        AckRecord.state_status  AS state_status
-                    FROM OPENJSON(@ResponseJson, '$.records')
-                    WITH (
-                        consumer_id     VARCHAR(50)  '$.consumer_id',
-                        visit_number    VARCHAR(50)  '$.visit_number',
-                        state_status    VARCHAR(10)  '$.state_status'
-                    ) AS AckRecord
-                    WHERE AckRecord.state_status IS NOT NULL
-                ) AS AckResponse
-                    ON  ExtractionLogTarget.consumer_id   = AckResponse.consumer_id
-                    AND ExtractionLogTarget.visit_number  = AckResponse.visit_number
-                    AND ExtractionLogTarget.extraction_id = @ExtractionId;
-
-                SET @RecordsUpdated = @RecordsUpdated + @@ROWCOUNT;
-            END
-            ELSE
-            BEGIN
-                -- Non-200 for this extraction_id: log a warning but continue to the next.
-                -- A missing endpoint (404) is expected until GET /api/v1/extraction-results
-                -- is deployed in Pryzma; this prevents a single failure from aborting all IDs.
-                PRINT 'WARNING: Pryzma returned HTTP ' + CAST(@HttpStatusCode AS VARCHAR) +
-                      ' for extraction_id ' + @ExtractionId + '. Skipping.';
-                SET @RunStatus = 'partial';
-            END
-
-            FETCH NEXT FROM ExtractionIdCursor INTO @ExtractionId;
+            SET @LastQuery = '2000-01-01 00:00:00';
+            -- Sentinel date: pre-dates all valid records in any Fairfax CSB deployment.
+            -- Pryzma will return all records on this first run.
+            PRINT 'No previous results query found — retrieving all records (full load).';
         END
 
-        CLOSE     ExtractionIdCursor;
-        DEALLOCATE ExtractionIdCursor;
+        -- Format as ISO 8601 for the ?since= query parameter.
+        -- CONVERT style 126 produces 'YYYY-MM-DDTHH:MI:SS'.  Colons are valid
+        -- in URL query string values (RFC 3986) and are NOT percent-encoded here.
+        SET @SinceParam = CONVERT(VARCHAR(30), @LastQuery, 126);
 
+        -- Build endpoint URL.  The api_key is NOT included here; it is passed as
+        -- the x-api-key request header to keep it out of server access logs.
+        SET @Endpoint = @pryzma_url + '/api/v1/submission-status?since=' + @SinceParam;
+
+        PRINT 'Querying Pryzma submission status since ' + @SinceParam + ' ...';
+
+        -- ── 2. HTTP GET via OLE Automation ───────────────────────────────────
+        -- Creates a WinHttp COM object, sends the GET request synchronously,
+        -- and reads the full JSON response body.
+        --
+        -- SQL Server 2022 / Azure SQL alternative (cleaner, no OLE Automation):
+        -- Uncomment the block below and remove the OLE Automation block
+        -- after upgrading the SQL Server instance to 2022+.
+        --
+        -- EXEC sp_invoke_external_rest_endpoint
+        --     @url      = @Endpoint,
+        --     @method   = 'GET',
+        --     @headers  = N'{"x-api-key":"' + @api_key + '","Accept":"application/json"}',
+        --     @response = @ResponseJson OUTPUT;
+
+        EXEC @OleHResult = sp_OACreate 'WinHttp.WinHttpRequest.5.1', @OleObject OUT;
+        IF @OleHResult <> 0
+        BEGIN
+            SET @ErrorMessage = 'sp_OACreate failed (hr=' + CAST(@OleHResult AS VARCHAR) + '). Ensure OLE Automation Procedures is enabled (see Section 1).';
+            RAISERROR(@ErrorMessage, 16, 1);
+        END
+
+        EXEC @OleHResult = sp_OAMethod @OleObject, 'Open', NULL, 'GET', @Endpoint, FALSE;
+        IF @OleHResult <> 0
+        BEGIN
+            EXEC sp_OADestroy @OleObject;
+            SET @ErrorMessage = 'WinHttpRequest.Open failed (hr=' + CAST(@OleHResult AS VARCHAR) + ').';
+            RAISERROR(@ErrorMessage, 16, 1);
+        END
+
+        -- Pass api_key as a request header; keeps the key out of server access logs
+        EXEC sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'x-api-key', @api_key;
+        EXEC sp_OAMethod @OleObject, 'SetRequestHeader', NULL, 'Accept',    'application/json';
+
+        EXEC @OleHResult = sp_OAMethod @OleObject, 'Send';
+        IF @OleHResult <> 0
+        BEGIN
+            EXEC sp_OADestroy @OleObject;
+            SET @ErrorMessage = 'WinHttpRequest.Send failed (hr=' + CAST(@OleHResult AS VARCHAR) + '). Check network connectivity to ' + @Endpoint + '.';
+            RAISERROR(@ErrorMessage, 16, 1);
+        END
+
+        EXEC sp_OAGetProperty @OleObject, 'Status',       @HttpStatusCode OUT;
+        EXEC sp_OAGetProperty @OleObject, 'ResponseText', @ResponseJson   OUT;
+
+        -- Release COM object immediately after reading response
+        EXEC sp_OADestroy @OleObject;
+        SET @OleObject = NULL;
+
+        -- ── 3. Check HTTP status ─────────────────────────────────────────────
+        -- 200 OK is the only success status for a GET.
+        -- 401 = invalid or expired api_key (rotate key and redeploy job step).
+        -- 500 = Pryzma internal error; do not advance timestamp so the next run retries.
+        IF @HttpStatusCode <> 200
+        BEGIN
+            SET @RunStatus    = 'error';
+            SET @ErrorMessage = 'Pryzma /api/v1/submission-status returned HTTP ' +
+                                CAST(@HttpStatusCode AS VARCHAR) + '.' +
+                                ' Response: ' + LEFT(ISNULL(@ResponseJson, '(empty)'), 500);
+                                -- Truncate to 500 chars to prevent oversized error log entries
+            RAISERROR(@ErrorMessage, 16, 1);
+        END
+
+        -- ── 4. Parse response and update pryzma_extraction_log ───────────────
+        -- The endpoint returns JSON in this shape:
+        --   {
+        --     "agency_code":   "23A",
+        --     "record_count":  N,
+        --     "as_of":         "2026-02-24T16:00:00.000Z",
+        --     "since":         "2026-02-24T12:00:00",
+        --     "records": [
+        --       { "consumer_id", "visit_number", "message_type",
+        --         "status",            -- 'accepted' | 'rejected' | 'pending' | 'never_sent'
+        --         "error_summary",     -- pipe-delimited field.error pairs; NULL if accepted
+        --         "open_error_count",  -- count of unresolved rejection_queue entries
+        --         "updated_since",     -- ISO timestamp of last status change
+        --         "message_control_id" -- HL7 MSH-10 control ID; NULL if not yet batched
+        --       }, ...
+        --     ]
+        --   }
+        --
+        -- We UPDATE the most-recent pryzma_extraction_log row for each
+        -- consumer_id + visit_number returned.  WHEN NOT MATCHED rows are skipped:
+        -- records should already exist from the push SP; if they do not, they will
+        -- be inserted on the next push run.
+        --
+        -- Note: state_status stores the Pryzma status string here ('accepted',
+        -- 'rejected', etc.) rather than raw DBHDS ACK codes (AA / AE / AR).
+        -- If downstream tooling requires the raw ACK code, extend this logic to
+        -- parse error_summary for the ACK segment detail.
+
+        ;WITH LatestLog AS (
+            -- Resolve the most-recent log row per consumer/visit so we UPDATE
+            -- exactly one row even if multiple extraction runs exist for the same record.
+            SELECT
+                el.id,
+                el.consumer_id,
+                el.visit_number,
+                ROW_NUMBER() OVER (
+                    PARTITION BY el.consumer_id, el.visit_number
+                    ORDER BY     el.last_updated_at DESC
+                ) AS rn
+            FROM dbo.pryzma_extraction_log AS el
+        )
+        UPDATE ExtractionLogTarget
+        SET    ExtractionLogTarget.message_type     = PryzmaResponse.message_type,
+               ExtractionLogTarget.state_status     = PryzmaResponse.pryzma_status,
+               ExtractionLogTarget.preflight_errors = PryzmaResponse.error_summary,
+               ExtractionLogTarget.last_updated_at  = GETDATE()
+        FROM   dbo.pryzma_extraction_log AS ExtractionLogTarget
+        INNER JOIN LatestLog AS ll
+            ON  ll.id = ExtractionLogTarget.id
+            AND ll.rn = 1
+        INNER JOIN (
+            SELECT
+                StatusRecord.consumer_id,
+                StatusRecord.visit_number,
+                StatusRecord.message_type,
+                StatusRecord.status         AS pryzma_status,
+                StatusRecord.error_summary
+            FROM OPENJSON(@ResponseJson, '$.records')
+            WITH (
+                consumer_id     VARCHAR(50)     '$.consumer_id',
+                visit_number    VARCHAR(50)     '$.visit_number',
+                message_type    VARCHAR(4)      '$.message_type',
+                status          VARCHAR(20)     '$.status',
+                error_summary   NVARCHAR(MAX)   '$.error_summary'
+            ) AS StatusRecord
+        ) AS PryzmaResponse
+            ON  ExtractionLogTarget.consumer_id  = PryzmaResponse.consumer_id
+            AND ExtractionLogTarget.visit_number = PryzmaResponse.visit_number;
+
+        SET @RecordsUpdated = @@ROWCOUNT;
+
+        -- ── 5. Count by status for the run log ──────────────────────────────
+        -- Parsed here rather than from OPENJSON a second time to avoid a re-parse.
+        SELECT
+            @AcceptedCount = SUM(CASE WHEN status = 'accepted'   THEN 1 ELSE 0 END),
+            @RejectedCount = SUM(CASE WHEN status = 'rejected'   THEN 1 ELSE 0 END),
+            @PendingCount  = SUM(CASE WHEN status IN ('pending', 'never_sent') THEN 1 ELSE 0 END)
+        FROM OPENJSON(@ResponseJson, '$.records')
+        WITH (status VARCHAR(20) '$.status');
+
+        -- Partial if any records are still pending submission or not yet batched
+        IF @PendingCount > 0
+            SET @RunStatus = 'partial';
+
+        -- ── 6. Advance delta timestamp on success ────────────────────────────
+        -- Set last_results_query_at to @RunStartTime (not GETDATE()) so records
+        -- modified during this run are included in the next incremental window.
+        -- Only reached when all steps succeed; errors leave the timestamp
+        -- unchanged so the next run automatically retries the same window.
+        UPDATE dbo.pryzma_sync_status
+        SET    last_results_query_at = @RunStartTime,
+               updated_at            = GETDATE()
+        WHERE  agency_code = @agency_code;
+
+        -- ── 7. Log run summary ───────────────────────────────────────────────
         INSERT INTO dbo.pryzma_sp_run_log
             (agency_code, run_type, records_sent, accepted, rejected, status)
         VALUES
-            (@agency_code, 'results_query', @RecordsUpdated, NULL, NULL, @RunStatus);
+            (@agency_code, 'results_query', @RecordsUpdated, @AcceptedCount, @RejectedCount, @RunStatus);
 
-        PRINT 'Results query complete. State statuses updated for ' + CAST(@RecordsUpdated AS VARCHAR) + ' record(s).';
+        PRINT 'Results query complete.'
+            + '  Records updated='  + CAST(@RecordsUpdated AS VARCHAR)
+            + '  accepted='         + CAST(@AcceptedCount  AS VARCHAR)
+            + '  rejected='         + CAST(@RejectedCount  AS VARCHAR)
+            + '  pending/unsent='   + CAST(@PendingCount   AS VARCHAR)
+            + '  status='           + @RunStatus;
 
     END TRY
     BEGIN CATCH
 
+        -- Ensure the COM object is released if an error occurred mid-request
         IF @OleObject IS NOT NULL
             EXEC sp_OADestroy @OleObject;
 
-        IF CURSOR_STATUS('local', 'ExtractionIdCursor') > -1
-        BEGIN
-            CLOSE     ExtractionIdCursor;
-            DEALLOCATE ExtractionIdCursor;
-        END
-
         SET @ErrorMessage =
             'ERROR ' + CAST(ERROR_NUMBER() AS VARCHAR) +
-            ' in usp_pryzma_results_query line ' + CAST(ERROR_LINE() AS VARCHAR) + ': ' +
+            ' in '   + ISNULL(ERROR_PROCEDURE(), 'usp_pryzma_results_query') +
+            ' line ' + CAST(ERROR_LINE() AS VARCHAR) + ': ' +
             ERROR_MESSAGE();
 
+        -- Log the failure; last_results_query_at is NOT updated so the next run retries
         INSERT INTO dbo.pryzma_sp_run_log
             (agency_code, run_type, status, error_message)
         VALUES
             (@agency_code, 'results_query', 'error', @ErrorMessage);
 
+        -- Re-raise so SQL Agent marks the job step FAILED and sends alert
         RAISERROR(@ErrorMessage, 16, 1);
 
     END CATCH
@@ -1005,8 +1204,9 @@ GO
 
 -- ------------------------------------------------------------------------------
 -- Job 3: Pryzma_Results_Query  (4:00 PM daily)
--- Runs after the 3:00 PM DBHDS submission window; retrieves state ACK/NAK results
--- DEPENDENCY: Requires GET /api/v1/extraction-results to be deployed in Pryzma
+-- Runs after the 3:00 PM DBHDS submission window; retrieves per-record submission
+-- status from GET /api/v1/submission-status (deployed 2026-02-24) and writes
+-- state ACK/NAK outcomes back to the NextGen tracking table.
 -- ------------------------------------------------------------------------------
 IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = 'Pryzma_Results_Query')
 BEGIN
@@ -1057,24 +1257,33 @@ GO
 /*
 DEPLOYMENT CHECKLIST:
   [ ] OLE Automation Procedures enabled (Section 1)
-  [ ] Tables created (Section 2)
-  [ ] pryzma_sync_status seeded with correct initial last_sync_at
+  [ ] Tables created / upgraded (Section 2)
+        – pryzma_sync_status.last_results_query_at column present
+  [ ] pryzma_sync_status seeded with correct initial last_sync_at for agency_code '23A'
   [ ] usp_pryzma_dbhds_extract_push created (Section 3)
   [ ] usp_pryzma_results_query created (Section 4)
   [ ] SQL Agent jobs created (Section 5)
-  [ ] Replace 'NextGenDBName' in all three job steps with actual database name
+  [ ] Replace 'NextGenDBName' in all three job steps with actual NextGen database name
   [ ] Replace 'REPLACE_WITH_PRYZMA_API_KEY' in all three job steps
   [ ] Confirm SQL Server can reach pryzma-sre-demo-production.up.railway.app:443
-  [ ] Run manual test: EXEC dbo.usp_pryzma_dbhds_extract_push
-          @agency_code='23A', @api_key='<key>',
-          @pryzma_url='https://pryzma-sre-demo-production.up.railway.app',
-          @force_full_sync=1
-  [ ] Verify pryzma_extraction_log populated after test run
-  [ ] Verify pryzma_sp_run_log shows 'success' or 'partial' (not 'error')
+  [ ] Run manual push test:
+        EXEC dbo.usp_pryzma_dbhds_extract_push
+            @agency_code='23A', @api_key='<key>',
+            @pryzma_url='https://pryzma-sre-demo-production.up.railway.app',
+            @force_full_sync=1
+  [ ] Verify pryzma_extraction_log populated after push test
+  [ ] Verify pryzma_sp_run_log shows 'success' or 'partial' (not 'error') after push
+  [ ] Run manual results query test:
+        EXEC dbo.usp_pryzma_results_query
+            @agency_code='23A', @api_key='<key>',
+            @pryzma_url='https://pryzma-sre-demo-production.up.railway.app'
+  [ ] Verify pryzma_extraction_log.state_status populated after results query test
+  [ ] Verify pryzma_sync_status.last_results_query_at advanced after results query
   [ ] Confirm DBHDS program exclusion filter in vw_pryzma_dbhds_extract with
       Fairfax CSB (affects ZAA.24 first-available-appointment subquery)
 
-PENDING (not blocking push SP):
-  [ ] GET /api/v1/extraction-results endpoint must be built in Pryzma before
-      Pryzma_Results_Query job will function
+PENDING (not blocking push or results query SP):
+  [ ] ZBB placeholder columns in vw_pryzma_dbhds_extract must be replaced with
+      actual NextGen table.column references once the NextGen application build
+      is delivered (Section 3 — ZBB fields 1-16 currently emit NULL)
 */
