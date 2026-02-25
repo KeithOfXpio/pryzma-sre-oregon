@@ -2,18 +2,10 @@
 
 import { useRole } from '@/lib/role-context';
 
-const FORMAT_LABELS: Record<string, string> = {
-  hl7_v28: 'HL7 v2.8',
-  akaims_csv: 'AKAIMS Clinical File',
-};
-
 export default function FooterBar() {
   const { currentCustomer, currentAgency } = useRole();
 
   const agencyName = currentCustomer?.agency_name || 'DBHDS';
-  const formatLabel = currentCustomer
-    ? FORMAT_LABELS[currentCustomer.submission_format] || currentCustomer.submission_format
-    : 'HL7 v2.8';
   const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code;
   const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
 
@@ -25,7 +17,7 @@ export default function FooterBar() {
             Pryzma State Reporting Engine &mdash; {agencyName} Submission
           </div>
           <div className="flex items-center space-x-4 mt-2 sm:mt-0">
-            <span>{formatLabel}</span>
+            <span>HL7 v2.8</span>
             <span>|</span>
             <span>Agency: {agencyCode}</span>
             <span>|</span>

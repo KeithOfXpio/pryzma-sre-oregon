@@ -26,6 +26,8 @@ export interface PatientInsertData {
   county_fips?: string | null;
   phone?: string | null;
   email?: string | null;
+  ng_create_timestamp?: string | null;
+  ng_modify_timestamp?: string | null;
 }
 
 export interface PatientUpdateData extends PatientInsertData {
@@ -41,6 +43,9 @@ export interface VisitInsertData {
   discharge_date?: string | null;
   discharge_status?: string | null;
   message_type: string;
+  ng_create_timestamp?: string | null;
+  ng_modify_timestamp?: string | null;
+  extraction_id?: string | null;
 }
 
 export interface BatchInsertData {
@@ -410,28 +415,34 @@ export const patientQueries = {
         consumer_id, first_name, last_name, middle_name,
         date_of_birth, gender_code, race_code, hispanic_origin_code,
         military_status, ssn, street_address, city, state,
-        zip_code, county_fips, phone, email
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        zip_code, county_fips, phone, email,
+        ng_create_timestamp, ng_modify_timestamp
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
       RETURNING id`,
       [data.consumer_id, data.first_name, data.last_name, data.middle_name,
        data.date_of_birth, data.gender_code, data.race_code, data.hispanic_origin_code,
        data.military_status, data.ssn, data.street_address, data.city, data.state,
-       data.zip_code, data.county_fips, data.phone, data.email]
+       data.zip_code, data.county_fips, data.phone, data.email,
+       data.ng_create_timestamp ?? null, data.ng_modify_timestamp ?? null]
     );
     return result.rows[0];
   },
   async update(data: PatientUpdateData) {
+    // ng_create_timestamp is NEVER overwritten on update — it is immutable.
+    // Only ng_modify_timestamp is refreshed on subsequent pushes.
     return execute(
       `UPDATE patients SET
         consumer_id = $1, first_name = $2, last_name = $3, middle_name = $4,
         date_of_birth = $5, gender_code = $6, race_code = $7, hispanic_origin_code = $8,
         military_status = $9, ssn = $10, street_address = $11, city = $12, state = $13,
-        zip_code = $14, county_fips = $15, phone = $16, email = $17, updated_at = NOW()
-      WHERE id = $18`,
+        zip_code = $14, county_fips = $15, phone = $16, email = $17,
+        ng_modify_timestamp = $18, updated_at = NOW()
+      WHERE id = $19`,
       [data.consumer_id, data.first_name, data.last_name, data.middle_name,
        data.date_of_birth, data.gender_code, data.race_code, data.hispanic_origin_code,
        data.military_status, data.ssn, data.street_address, data.city, data.state,
-       data.zip_code, data.county_fips, data.phone, data.email, data.id]
+       data.zip_code, data.county_fips, data.phone, data.email,
+       data.ng_modify_timestamp ?? null, data.id]
     );
   },
   async delete(id: number) {
@@ -462,10 +473,12 @@ export const visitQueries = {
     const result = await execute(
       `INSERT INTO patient_visits (
         patient_id, visit_number, patient_class, referral_source_code,
-        admission_date, discharge_date, discharge_status, message_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        admission_date, discharge_date, discharge_status, message_type,
+        ng_create_timestamp, ng_modify_timestamp, extraction_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
       [data.patient_id, data.visit_number, data.patient_class, data.referral_source_code,
-       data.admission_date, data.discharge_date, data.discharge_status, data.message_type]
+       data.admission_date, data.discharge_date, data.discharge_status, data.message_type,
+       data.ng_create_timestamp ?? null, data.ng_modify_timestamp ?? null, data.extraction_id ?? null]
     );
     return result.rows[0];
   },

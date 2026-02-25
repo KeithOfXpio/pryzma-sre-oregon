@@ -59,33 +59,6 @@ const configs: SubmissionConfigDef[] = [
     },
   },
 
-  // Alaska AKAIMS — Clinical File Upload (manual or API)
-  {
-    agency_code: 'AKAIMS',
-    format_type: 'akaims_clinical_file',
-    transport_type: 'manual_upload',
-    endpoint_url: 'https://akaims.alaska.gov/upload',
-    endpoint_port: null,
-    auth_type: 'basic',
-    auth_config_json: {
-      username_env: 'AKAIMS_UPLOAD_USER',
-      password_env: 'AKAIMS_UPLOAD_PASS',
-      notes: 'Basic auth for clinical file upload portal; manual upload also supported',
-    },
-    file_naming_pattern: 'AKAIMS_{provider_id}_{date}_{record_type}.csv',
-    batch_schedule_json: {
-      submission_frequency: 'monthly',
-      submission_day: 15,
-      timezone: 'America/Anchorage',
-      notes: 'Clinical files due by 15th of each month for prior month data',
-    },
-    retry_config_json: {
-      max_attempts: 3,
-      delay_ms: 1000,
-      backoff_multiplier: 2,
-      max_delay_ms: 30000,
-    },
-  },
 ];
 
 async function seedSubmissionConfigs() {

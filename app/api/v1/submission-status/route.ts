@@ -3,13 +3,15 @@
 // Keith's NextGen SP calls this endpoint to get status updates.
 //
 // Query params:
-//   since     - ISO timestamp, only return records updated after this time
-//   status    - Filter: 'accepted', 'rejected', 'pending', 'never_sent'
-//   format    - 'json' (default) or 'csv'
-//   api_key   - Required. Same EHR API key used for /api/v1/extract
+//   since          - ISO timestamp, only return records updated after this time
+//   status         - Filter: 'accepted', 'rejected', 'pending', 'never_sent'
+//   extraction_id  - Scope to a specific SP push run (indexed, O(batch) not O(all))
+//   format         - 'json' (default) or 'csv'
+//   api_key        - Required. Same EHR API key used for /api/v1/extract
 //
 // Examples:
 //   GET /api/v1/submission-status?api_key=xxx&since=2026-02-22T00:00:00Z
+//   GET /api/v1/submission-status?api_key=xxx&extraction_id=23A-20260224-080012
 //   GET /api/v1/submission-status?api_key=xxx&status=rejected&format=csv
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -53,6 +55,13 @@ export async function GET(request: NextRequest) {
       params.push(status);
     }
 
+    const extractionId = searchParams.get('extraction_id');
+    if (extractionId) {
+      paramIndex++;
+      conditions.push(`extraction_id = $${paramIndex}`);
+      params.push(extractionId);
+    }
+
     const whereClause = conditions.length > 0
       ? 'WHERE ' + conditions.join(' AND ')
       : '';
@@ -71,7 +80,10 @@ export async function GET(request: NextRequest) {
         open_error_count,
         visit_updated_at,
         updated_since,
-        message_control_id
+        message_control_id,
+        ng_create_timestamp,
+        ng_modify_timestamp,
+        extraction_id
       FROM submission_status
       ${whereClause}
       ORDER BY updated_since DESC
@@ -83,7 +95,7 @@ export async function GET(request: NextRequest) {
     // CSV format for easy SP consumption
     const format = searchParams.get('format');
     if (format === 'csv') {
-      const header = 'consumer_id,visit_number,message_type,admission_date,discharge_date,status,last_sent_at,ack_received_at,error_summary,open_error_count,updated_since,message_control_id';
+      const header = 'consumer_id,visit_number,message_type,admission_date,discharge_date,status,last_sent_at,ack_received_at,error_summary,open_error_count,updated_since,message_control_id,ng_create_timestamp,ng_modify_timestamp,extraction_id';
       const csvRows = rows.map((r: Record<string, unknown>) =>
         [
           r.consumer_id,
@@ -98,6 +110,9 @@ export async function GET(request: NextRequest) {
           r.open_error_count,
           r.updated_since || '',
           r.message_control_id || '',
+          r.ng_create_timestamp || '',
+          r.ng_modify_timestamp || '',
+          r.extraction_id || '',
         ].join(',')
       );
 
@@ -116,6 +131,7 @@ export async function GET(request: NextRequest) {
       record_count: rows.length,
       as_of: new Date().toISOString(),
       since: since || null,
+      extraction_id: extractionId || null,
       records: rows,
     });
   } catch (error) {

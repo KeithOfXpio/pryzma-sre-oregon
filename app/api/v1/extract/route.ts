@@ -70,6 +70,10 @@ interface ExtractRecord {
   determined_msg_type: string; // A01, A03, A08
   consumer_id: string;
   visit_number: string;
+  // NextGen metadata (pass-through for change detection)
+  create_timestamp?: string;
+  modify_timestamp?: string;
+  extraction_id?: string;
   // PID
   first_name: string;
   last_name: string;
@@ -174,6 +178,7 @@ interface ExtractRequest {
   api_key?: string;
   agency_code: string;
   extraction_run_id?: string;
+  extraction_id?: string;
   records: ExtractRecord[];
 }
 
@@ -398,8 +403,13 @@ export async function POST(request: Request) {
       let existing = await patientQueries.getByConsumerId(rec.consumer_id);
       let patientId: number;
 
+      // Resolve per-record extraction_id: record-level overrides request-level
+      const recordExtractionId = rec.extraction_id || body.extraction_id || null;
+
       if (existing) {
         patientId = existing.id;
+        // ng_create_timestamp is NEVER overwritten — immutable after first push.
+        // Only ng_modify_timestamp is refreshed on subsequent pushes.
         await patientQueries.update({
           id: patientId,
           consumer_id: rec.consumer_id,
@@ -419,6 +429,7 @@ export async function POST(request: Request) {
           county_fips: rec.county_fips || existing.county_fips,
           phone: rec.phone || existing.phone,
           email: rec.email || existing.email,
+          ng_modify_timestamp: rec.modify_timestamp || null,
         });
       } else {
         const inserted = await patientQueries.insert({
@@ -439,6 +450,8 @@ export async function POST(request: Request) {
           county_fips: rec.county_fips || null,
           phone: rec.phone || null,
           email: rec.email || null,
+          ng_create_timestamp: rec.create_timestamp || null,
+          ng_modify_timestamp: rec.modify_timestamp || null,
         });
         patientId = inserted.id;
       }
@@ -452,12 +465,15 @@ export async function POST(request: Request) {
 
       if (existingVisit) {
         visitId = existingVisit.id;
+        // ng_create_timestamp is NEVER overwritten on update — immutable.
+        // ng_modify_timestamp and extraction_id are refreshed on each push.
         await execute(
           `UPDATE patient_visits SET
             patient_class = $1, referral_source_code = $2,
             admission_date = $3, discharge_date = $4, discharge_status = $5,
-            message_type = $6, updated_at = NOW()
-          WHERE id = $7`,
+            message_type = $6, ng_modify_timestamp = $7, extraction_id = $8,
+            updated_at = NOW()
+          WHERE id = $9`,
           [
             rec.patient_class || existingVisit.patient_class,
             rec.referral_source_code || existingVisit.referral_source_code,
@@ -465,6 +481,8 @@ export async function POST(request: Request) {
             toDateOrNull(rec.discharge_date),
             rec.discharge_status || existingVisit.discharge_status,
             rec.determined_msg_type,
+            rec.modify_timestamp || null,
+            recordExtractionId,
             visitId,
           ]
         );
@@ -478,6 +496,9 @@ export async function POST(request: Request) {
           discharge_date: toDateOrNull(rec.discharge_date),
           discharge_status: rec.discharge_status || null,
           message_type: rec.determined_msg_type,
+          ng_create_timestamp: rec.create_timestamp || null,
+          ng_modify_timestamp: rec.modify_timestamp || null,
+          extraction_id: recordExtractionId,
         });
         visitId = inserted.id;
       }

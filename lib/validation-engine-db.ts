@@ -485,7 +485,7 @@ function executeCrossFieldRule(
     }
   }
 
-  // Pattern: multiple sub-rules (used for SMI/SED age checks in AKAIMS)
+  // Pattern: multiple sub-rules (used for SMI/SED age checks)
   if (condition.rules && Array.isArray(condition.rules)) {
     for (const subRule of condition.rules) {
       if (evaluateCondition(subRule.when, record)) {
@@ -569,7 +569,6 @@ const CUSTOM_VALIDATORS: Record<string, CustomValidatorFn> = {
   first_appt_after_assessment: validateFirstApptAfterAssessment,
   assessment_dates: validateAssessmentDates,
   assessment_actions: validateAssessmentActions,
-  akaims_substance_cascade: validateAkaimsSubstanceCascade,
 };
 
 function executeCustomRule(
@@ -873,28 +872,6 @@ function validateAssessmentActions(
           ruleNumber: rule.rule_number ?? undefined,
         });
       }
-    }
-  }
-}
-
-function validateAkaimsSubstanceCascade(
-  rule: DbRule,
-  record: RecordToValidate,
-  _errors: ValidationError[],
-  warnings: ValidationError[]
-): void {
-  // AKAIMS-specific: secondary substance requires primary; tertiary requires secondary
-  const noSubstanceCodes = ['1', '-9']; // AKAIMS uses numeric codes
-
-  if (record.substance_secondary && !noSubstanceCodes.includes(record.substance_secondary)) {
-    if (!record.substance_primary || noSubstanceCodes.includes(record.substance_primary)) {
-      warnings.push(makeError(rule, record.substance_secondary, 'Secondary substance reported but primary substance is None/Unknown'));
-    }
-  }
-
-  if (record.substance_tertiary && !noSubstanceCodes.includes(record.substance_tertiary)) {
-    if (!record.substance_secondary || noSubstanceCodes.includes(record.substance_secondary)) {
-      warnings.push(makeError(rule, record.substance_tertiary, 'Tertiary substance reported but secondary substance is None/Unknown'));
     }
   }
 }

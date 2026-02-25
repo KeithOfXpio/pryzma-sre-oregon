@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 // ── Types ──
 
@@ -34,7 +34,7 @@ export interface RoleContextType {
   setViewMode: (mode: 'admin' | 'user') => void;
   isAdmin: boolean;
 
-  // New multi-customer fields
+  // Customer fields — single Fairfax customer
   currentCustomer: Customer | null;
   availableCustomers: Customer[];
   setCurrentCustomer: (customer: Customer) => void;
@@ -43,16 +43,16 @@ export interface RoleContextType {
   loading: boolean;
 }
 
-// ── Defaults ──
+// ── Fairfax Defaults ──
 
-const defaultAgency: Agency = {
+const FAIRFAX_AGENCY: Agency = {
   code: '23A',
   name: 'Fairfax-Falls Church CSB',
 };
 
 const RoleContext = createContext<RoleContextType>({
   viewMode: 'admin',
-  currentAgency: defaultAgency,
+  currentAgency: FAIRFAX_AGENCY,
   setViewMode: () => {},
   isAdmin: true,
   currentCustomer: null,
@@ -63,22 +63,18 @@ const RoleContext = createContext<RoleContextType>({
   loading: true,
 });
 
-// ── LocalStorage key for admin customer selection ──
-const CUSTOMER_STORAGE_KEY = 'pryzma_selected_customer_id';
-
 // ── Provider ──
 
 export function RoleProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewMode] = useState<'admin' | 'user'>('admin');
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [currentCustomer, setCurrentCustomerState] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Fetch available customers on mount
+  // Fetch the Fairfax customer on mount (for dynamic id/agency_id)
   useEffect(() => {
     let cancelled = false;
 
-    async function loadCustomers() {
+    async function loadCustomer() {
       try {
         const res = await fetch('/api/customers');
         if (!res.ok) throw new Error('Failed to fetch customers');
@@ -86,35 +82,26 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         const list: Customer[] = data.customers || [];
 
         if (cancelled) return;
-        setCustomers(list);
 
+        // Use the first customer (Fairfax) — this is a single-customer instance
         if (list.length > 0) {
-          // Restore admin's previous selection from localStorage
-          const savedId = localStorage.getItem(CUSTOMER_STORAGE_KEY);
-          const saved = savedId ? list.find(c => c.id === parseInt(savedId, 10)) : null;
-          setCurrentCustomerState(saved || list[0]);
+          setCustomer(list[0]);
         }
       } catch (err) {
-        console.error('Failed to load customers:', err);
-        // Fallback: no customers loaded, currentCustomer stays null
+        console.error('Failed to load customer:', err);
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
 
-    loadCustomers();
+    loadCustomer();
     return () => { cancelled = true; };
   }, []);
 
-  const setCurrentCustomer = useCallback((customer: Customer) => {
-    setCurrentCustomerState(customer);
-    localStorage.setItem(CUSTOMER_STORAGE_KEY, String(customer.id));
-  }, []);
-
-  // Derive backward-compat `currentAgency` from the selected customer
-  const currentAgency: Agency = currentCustomer
-    ? { code: currentCustomer.agency_reporting_code, name: currentCustomer.name }
-    : defaultAgency;
+  // Derive backward-compat `currentAgency` from the loaded customer
+  const currentAgency: Agency = customer
+    ? { code: customer.agency_reporting_code, name: customer.name }
+    : FAIRFAX_AGENCY;
 
   return (
     <RoleContext.Provider
@@ -123,11 +110,11 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         currentAgency,
         setViewMode,
         isAdmin: viewMode === 'admin',
-        currentCustomer,
-        availableCustomers: customers,
-        setCurrentCustomer,
-        customerId: currentCustomer?.id ?? null,
-        agencyId: currentCustomer?.agency_id ?? null,
+        currentCustomer: customer,
+        availableCustomers: customer ? [customer] : [],
+        setCurrentCustomer: setCustomer,
+        customerId: customer?.id ?? null,
+        agencyId: customer?.agency_id ?? null,
         loading,
       }}
     >

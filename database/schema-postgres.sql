@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS patients (
     county_fips TEXT,
     phone TEXT,
     email TEXT,
+    ng_create_timestamp TIMESTAMPTZ,
+    ng_modify_timestamp TIMESTAMPTZ,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -38,6 +40,9 @@ CREATE TABLE IF NOT EXISTS patient_visits (
     message_type TEXT DEFAULT 'A01',
     last_submitted_at TIMESTAMP, -- When last sent to DBHDS
     last_submitted_type TEXT,    -- 'A01', 'A03', or 'A08'
+    ng_create_timestamp TIMESTAMPTZ,
+    ng_modify_timestamp TIMESTAMPTZ,
+    extraction_id TEXT,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -645,6 +650,9 @@ CREATE INDEX IF NOT EXISTS idx_ai_audit_request_type ON ai_audit_log(request_typ
 CREATE INDEX IF NOT EXISTS idx_ai_audit_created_at ON ai_audit_log(created_at);
 CREATE INDEX IF NOT EXISTS idx_spec_documents_agency ON spec_documents(agency_id);
 CREATE INDEX IF NOT EXISTS idx_spec_changes_agency ON spec_changes(agency_id);
+CREATE INDEX IF NOT EXISTS idx_patients_ng_modify_timestamp ON patients(ng_modify_timestamp) WHERE ng_modify_timestamp IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_patient_visits_ng_modify_timestamp ON patient_visits(ng_modify_timestamp) WHERE ng_modify_timestamp IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_patient_visits_extraction_id ON patient_visits(extraction_id) WHERE extraction_id IS NOT NULL;
 
 -- ============================================
 -- Pre-flight Validation Tables
