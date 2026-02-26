@@ -131,26 +131,44 @@ GO
 -- Per-record results returned by Pryzma after each push.  Accumulates across
 -- runs; the push SP upserts (MERGE) on (consumer_id, visit_number, extraction_id).
 -- state_status is NULL until the results-query SP fills it in from DBHDS ACK.
+-- ng_create_timestamp / ng_modify_timestamp are populated by the results-query SP
+-- from the values Pryzma stored during the push; used for per-record change
+-- detection on subsequent push runs once the NextGen source view exposes them.
 -- ------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.pryzma_extraction_log', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.pryzma_extraction_log (
-        id                  INT             NOT NULL IDENTITY(1,1),
-        extraction_id       VARCHAR(100)    NOT NULL,   -- e.g. EXT-23A-20260218080000
-        consumer_id         VARCHAR(50)     NOT NULL,
-        visit_number        VARCHAR(50)     NOT NULL,
-        message_type        VARCHAR(4)      NULL,       -- A01 | A03 | A08
-        overall_status      VARCHAR(50)     NULL,       -- 'accepted' | 'rejected'
-        preflight_errors    NVARCHAR(MAX)   NULL,       -- JSON blob of Pryzma preflight error details
-        state_status        VARCHAR(10)     NULL,       -- AA | AE | AR (populated from DBHDS ACK)
-        last_updated_at     DATETIME        NOT NULL DEFAULT GETDATE(),
+        id                    INT             NOT NULL IDENTITY(1,1),
+        extraction_id         VARCHAR(100)    NOT NULL,   -- e.g. 23A-20260224-080012-B1 ({agency_code}-{YYYYMMDD}-{HHmmss}-B{N})
+        consumer_id           VARCHAR(50)     NOT NULL,
+        visit_number          VARCHAR(50)     NOT NULL,
+        message_type          VARCHAR(4)      NULL,       -- A01 | A03 | A08
+        overall_status        VARCHAR(50)     NULL,       -- 'accepted' | 'rejected'
+        preflight_errors      NVARCHAR(MAX)   NULL,       -- JSON blob of Pryzma preflight error details
+        state_status          VARCHAR(10)     NULL,       -- AA | AE | AR (populated from DBHDS ACK)
+        ng_create_timestamp   DATETIME2       NULL,       -- verbatim NextGen record create timestamp; immutable after first push
+        ng_modify_timestamp   DATETIME2       NULL,       -- verbatim NextGen record modify timestamp; refreshed on each push
+        last_updated_at       DATETIME        NOT NULL DEFAULT GETDATE(),
         CONSTRAINT PK_pryzma_extraction_log PRIMARY KEY (id),
         CONSTRAINT UQ_pryzma_extraction_log UNIQUE (consumer_id, visit_number, extraction_id)
     );
     PRINT 'Created dbo.pryzma_extraction_log.';
 END
 ELSE
-    PRINT 'dbo.pryzma_extraction_log already exists — skipping create.';
+BEGIN
+    -- Upgrade: add ng timestamp columns if deploying against an existing table
+    IF NOT EXISTS (SELECT 1 FROM sys.columns
+                   WHERE object_id = OBJECT_ID('dbo.pryzma_extraction_log')
+                     AND name = 'ng_create_timestamp')
+    BEGIN
+        ALTER TABLE dbo.pryzma_extraction_log
+            ADD ng_create_timestamp  DATETIME2  NULL,
+                ng_modify_timestamp  DATETIME2  NULL;
+        PRINT 'Added ng_create_timestamp and ng_modify_timestamp to dbo.pryzma_extraction_log.';
+    END
+    ELSE
+        PRINT 'dbo.pryzma_extraction_log already has ng_create_timestamp — skipping upgrade.';
+END
 GO
 
 -- ------------------------------------------------------------------------------
@@ -260,8 +278,10 @@ BEGIN
 
     -- ── Build endpoint ──────────────────────────────────────────────────────
     SET @Endpoint       = @pryzma_url + '/api/v1/extract';
-    -- Build a unique run ID from the timestamp; used by Pryzma to correlate batches
-    SET @ExtractionRunId = 'SP-RUN-' + REPLACE(REPLACE(REPLACE(CONVERT(VARCHAR(19), @RunStartTime, 120), '-', ''), ' ', '-'), ':', '');
+    -- Build a unique run ID: {agency_code}-{YYYYMMDD}-{HHmmss}  e.g. 23A-20260224-080012
+    -- Pryzma stores this as extraction_id on each visit record, enabling the results-query
+    -- SP to scope its GET to exactly this batch via ?extraction_id= when needed.
+    SET @ExtractionRunId = @agency_code + '-' + REPLACE(REPLACE(REPLACE(CONVERT(VARCHAR(19), @RunStartTime, 120), '-', ''), ' ', '-'), ':', '');
 
     BEGIN TRY
 
@@ -457,7 +477,7 @@ BEGIN
 
             -- ── 4a. Build JSON payload ──────────────────────────────────────
             -- Wrap the batch in the envelope Pryzma's extract endpoint expects:
-            --   { "agency_code": "23A", "extraction_run_id": "...", "records": [...] }
+            --   { "agency_code": "23A", "extraction_id": "...", "records": [...] }
             -- NULL fields are serialised as JSON null — Pryzma's validation engine
             -- evaluates them against DBHDS business rules (31 rules, 24 code tables).
             -- diagnoses and insurances are nested single-element arrays here;
@@ -595,7 +615,7 @@ BEGIN
 
             SET @BatchJson =
                 '{"agency_code":"' + @agency_code + '",' +
-                '"extraction_run_id":"' + @ExtractionRunId + '-B' + CAST(@BatchNumber AS VARCHAR) + '",' +
+                '"extraction_id":"' + @ExtractionRunId + '-B' + CAST(@BatchNumber AS VARCHAR) + '",' +
                 '"records":' + ISNULL(@RecordsJson, '[]') + '}';
 
             -- ── 4b. HTTP POST via OLE Automation ────────────────────────────
@@ -818,11 +838,16 @@ API:        GET /api/v1/submission-status?since=<ISO timestamp>
             Auth:    x-api-key request header (same key as /api/v1/extract)
             Returns: { "record_count": N, "records": [
                           { "consumer_id", "visit_number", "message_type",
-                            "status",          -- 'accepted' | 'rejected' | 'pending' | 'never_sent'
-                            "error_summary",   -- human-readable; NULL when accepted
+                            "status",               -- 'accepted' | 'rejected' | 'pending' | 'never_sent'
+                            "error_summary",        -- human-readable; NULL when accepted
                             "open_error_count",
                             "updated_since",
-                            "message_control_id" } ] }
+                            "message_control_id",
+                            "ng_create_timestamp",  -- verbatim NextGen create timestamp stored during push; NULL until first push with timestamps
+                            "ng_modify_timestamp",  -- verbatim NextGen modify timestamp stored during push; NULL if record never edited in NextGen
+                            "extraction_id"         -- run ID of the push batch that last stored this record
+                          } ] }
+            Optional param: ?extraction_id=<run-id>  -- scope to a single push batch (O(batch) vs O(all))
 
             status values and their meaning in pryzma_extraction_log.state_status:
               accepted   – passed Pryzma preflight AND the HL7 was submitted to DBHDS
@@ -964,17 +989,21 @@ BEGIN
         -- ── 4. Parse response and update pryzma_extraction_log ───────────────
         -- The endpoint returns JSON in this shape:
         --   {
-        --     "agency_code":   "23A",
-        --     "record_count":  N,
-        --     "as_of":         "2026-02-24T16:00:00.000Z",
-        --     "since":         "2026-02-24T12:00:00",
+        --     "agency_code":    "23A",
+        --     "record_count":   N,
+        --     "as_of":          "2026-02-24T16:00:00.000Z",
+        --     "since":          "2026-02-24T12:00:00",
+        --     "extraction_id":  null,   -- echoed back if ?extraction_id= param was used
         --     "records": [
         --       { "consumer_id", "visit_number", "message_type",
-        --         "status",            -- 'accepted' | 'rejected' | 'pending' | 'never_sent'
-        --         "error_summary",     -- pipe-delimited field.error pairs; NULL if accepted
-        --         "open_error_count",  -- count of unresolved rejection_queue entries
-        --         "updated_since",     -- ISO timestamp of last status change
-        --         "message_control_id" -- HL7 MSH-10 control ID; NULL if not yet batched
+        --         "status",               -- 'accepted' | 'rejected' | 'pending' | 'never_sent'
+        --         "error_summary",        -- pipe-delimited field.error pairs; NULL if accepted
+        --         "open_error_count",     -- count of unresolved rejection_queue entries
+        --         "updated_since",        -- ISO timestamp of last status change
+        --         "message_control_id",   -- HL7 MSH-10 control ID; NULL if not yet batched
+        --         "ng_create_timestamp",  -- verbatim NextGen create timestamp (ISO 8601); NULL until push includes it
+        --         "ng_modify_timestamp",  -- verbatim NextGen modify timestamp (ISO 8601); NULL if never edited
+        --         "extraction_id"         -- push run ID that last stored this record (e.g. 23A-20260224-080012-B1)
         --       }, ...
         --     ]
         --   }
@@ -1003,10 +1032,19 @@ BEGIN
             FROM dbo.pryzma_extraction_log AS el
         )
         UPDATE ExtractionLogTarget
-        SET    ExtractionLogTarget.message_type     = PryzmaResponse.message_type,
-               ExtractionLogTarget.state_status     = PryzmaResponse.pryzma_status,
-               ExtractionLogTarget.preflight_errors = PryzmaResponse.error_summary,
-               ExtractionLogTarget.last_updated_at  = GETDATE()
+        SET    ExtractionLogTarget.message_type          = PryzmaResponse.message_type,
+               ExtractionLogTarget.state_status          = PryzmaResponse.pryzma_status,
+               ExtractionLogTarget.preflight_errors      = PryzmaResponse.error_summary,
+               -- ng_create_timestamp is immutable: only set it if not already populated.
+               -- Once Pryzma has stored a non-NULL value from the push payload, it never changes.
+               ExtractionLogTarget.ng_create_timestamp   = COALESCE(
+                                                               ExtractionLogTarget.ng_create_timestamp,
+                                                               TRY_CONVERT(DATETIME2, PryzmaResponse.ng_create_timestamp, 127)
+                                                           ),
+               -- ng_modify_timestamp is refreshed on every results query: reflects the
+               -- most recent modify_timestamp that was stored in Pryzma during the last push.
+               ExtractionLogTarget.ng_modify_timestamp   = TRY_CONVERT(DATETIME2, PryzmaResponse.ng_modify_timestamp, 127),
+               ExtractionLogTarget.last_updated_at       = GETDATE()
         FROM   dbo.pryzma_extraction_log AS ExtractionLogTarget
         INNER JOIN LatestLog AS ll
             ON  ll.id = ExtractionLogTarget.id
@@ -1016,15 +1054,19 @@ BEGIN
                 StatusRecord.consumer_id,
                 StatusRecord.visit_number,
                 StatusRecord.message_type,
-                StatusRecord.status         AS pryzma_status,
-                StatusRecord.error_summary
+                StatusRecord.status                 AS pryzma_status,
+                StatusRecord.error_summary,
+                StatusRecord.ng_create_timestamp,
+                StatusRecord.ng_modify_timestamp
             FROM OPENJSON(@ResponseJson, '$.records')
             WITH (
-                consumer_id     VARCHAR(50)     '$.consumer_id',
-                visit_number    VARCHAR(50)     '$.visit_number',
-                message_type    VARCHAR(4)      '$.message_type',
-                status          VARCHAR(20)     '$.status',
-                error_summary   NVARCHAR(MAX)   '$.error_summary'
+                consumer_id             VARCHAR(50)     '$.consumer_id',
+                visit_number            VARCHAR(50)     '$.visit_number',
+                message_type            VARCHAR(4)      '$.message_type',
+                status                  VARCHAR(20)     '$.status',
+                error_summary           NVARCHAR(MAX)   '$.error_summary',
+                ng_create_timestamp     VARCHAR(50)     '$.ng_create_timestamp',
+                ng_modify_timestamp     VARCHAR(50)     '$.ng_modify_timestamp'
             ) AS StatusRecord
         ) AS PryzmaResponse
             ON  ExtractionLogTarget.consumer_id  = PryzmaResponse.consumer_id
@@ -1259,6 +1301,8 @@ DEPLOYMENT CHECKLIST:
   [ ] OLE Automation Procedures enabled (Section 1)
   [ ] Tables created / upgraded (Section 2)
         – pryzma_sync_status.last_results_query_at column present
+        – pryzma_extraction_log.ng_create_timestamp and ng_modify_timestamp present
+            (auto-added by ELSE upgrade block if deploying against existing table)
   [ ] pryzma_sync_status seeded with correct initial last_sync_at for agency_code '23A'
   [ ] usp_pryzma_dbhds_extract_push created (Section 3)
   [ ] usp_pryzma_results_query created (Section 4)
@@ -1272,6 +1316,7 @@ DEPLOYMENT CHECKLIST:
             @pryzma_url='https://pryzma-sre-demo-production.up.railway.app',
             @force_full_sync=1
   [ ] Verify pryzma_extraction_log populated after push test
+        – extraction_id format should be '23A-YYYYMMDD-HHmmss-B1' (not 'SP-RUN-...')
   [ ] Verify pryzma_sp_run_log shows 'success' or 'partial' (not 'error') after push
   [ ] Run manual results query test:
         EXEC dbo.usp_pryzma_results_query
@@ -1279,6 +1324,9 @@ DEPLOYMENT CHECKLIST:
             @pryzma_url='https://pryzma-sre-demo-production.up.railway.app'
   [ ] Verify pryzma_extraction_log.state_status populated after results query test
   [ ] Verify pryzma_sync_status.last_results_query_at advanced after results query
+  [ ] Verify pryzma_extraction_log.ng_create_timestamp / ng_modify_timestamp after
+      results query (will be NULL until vw_pryzma_dbhds_extract exposes source
+      timestamps — that is expected and non-blocking)
   [ ] Confirm DBHDS program exclusion filter in vw_pryzma_dbhds_extract with
       Fairfax CSB (affects ZAA.24 first-available-appointment subquery)
 
@@ -1286,4 +1334,8 @@ PENDING (not blocking push or results query SP):
   [ ] ZBB placeholder columns in vw_pryzma_dbhds_extract must be replaced with
       actual NextGen table.column references once the NextGen application build
       is delivered (Section 3 — ZBB fields 1-16 currently emit NULL)
+  [ ] vw_pryzma_dbhds_extract must expose create_timestamp and modify_timestamp
+      from the underlying NextGen source tables so the push SP can send them to
+      Pryzma and per-record change detection can be wired in (3-case WHERE logic
+      in Section 3 step 2, currently using coarse last_sync_at watermark)
 */
