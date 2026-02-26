@@ -585,10 +585,22 @@ BEGIN
                     BatchRecord.zbb_capacity,
                     BatchRecord.zbb_preadmission_transaction_type,
 
-                    -- Diagnoses serialised as a single-element array (primary only)
+                    -- ── DBHDS Primary Diagnosis Rule (ref: DBHDS-EDW spec §DG1) ──────────────────
+                    -- DBHDS defines the PRIMARY diagnosis as the FIRST diagnosis in the array
+                    -- (set_id = 1). Secondary and tertiary diagnoses are NOT disregarded — they
+                    -- appear in subsequent DG1 segments (set_id = 2, 3 …) in the generated HL7
+                    -- message — but ONLY set_id = 1 is considered the "primary" diagnosis by
+                    -- DBHDS. No special flag designates primacy; position (set_id order) alone
+                    -- determines which diagnosis is primary.
+                    --
+                    -- Current implementation: single-element array using only the primary
+                    -- diagnosis exposed by vw_pryzma_dbhds_extract.  When multi-diagnosis
+                    -- support is added via vw_pryzma_dbhds_diagnoses, expand this subquery to a
+                    -- multi-row array and ensure the primary diagnosis ALWAYS occupies set_id = 1
+                    -- before any secondary (set_id = 2) or tertiary (set_id = 3) rows.
                     (
                         SELECT
-                            1                                           AS set_id,
+                            1                                           AS set_id,   -- primary = FIRST (set_id 1)
                             BatchRecord.primary_diagnosis_code          AS code,
                             BatchRecord.primary_diagnosis_description   AS DiagnosisDescription,
                             BatchRecord.primary_diagnosis_start_date    AS start_date
