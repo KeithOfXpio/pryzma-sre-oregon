@@ -3,7 +3,64 @@
 **Date:** 2026-02-24
 **Branch:** `claude/elastic-herschel` → PR #1
 **For:** Thad
-**Status:** PENDING IMPLEMENTATION
+**Status:** SRE IMPLEMENTATION COMPLETE — BLOCKED ON NEXTGEN (see Current Status below)
+
+---
+
+## Current Status (as of 2026-02-26)
+
+### What Thad has completed
+
+All SRE-side changes from Sections 1–3 are implemented and merged to `master`:
+
+- ✅ Migration 009 (`009_nextgen_timestamps_and_extraction_id.sql`) — schema columns + indexes
+- ✅ Migration 010 (`010_submission_status_view_v2.sql`) — updated `submission_status` view
+- ✅ `POST /api/v1/extract` — accepts and stores `create_timestamp`, `modify_timestamp`, `extraction_id`
+- ✅ `GET /api/v1/submission-status` — returns new fields; supports `?extraction_id=` query param
+
+### One outstanding SRE action (Thad)
+
+Migrations 009 and 010 were not added to the `/api/admin/run-migration` route allowlist.
+The Railway database is therefore missing the new columns, and both `/api/v1/extract` and
+`/api/v1/submission-status` currently return errors when called.
+
+**Action:** Add the two migration names to the allowlist array in
+`app/api/admin/run-migration/route.ts`, deploy to Railway, then trigger each migration:
+
+```
+POST /api/admin/run-migration  { "migration": "009_nextgen_timestamps_and_extraction_id" }
+POST /api/admin/run-migration  { "migration": "010_submission_status_view_v2" }
+```
+
+### Current blockers (awaiting NextGen)
+
+Keith and Thad are both blocked on two external dependencies from NextGen. No further
+development work on either side can be completed until these are resolved.
+
+**Blocker 1 — Database access / SP-to-SRE connection**
+NextGen must grant access to the SQL Server environment so the stored procedure
+(`usp_pryzma_dbhds_extract_push`) can establish a live HTTP connection to the Pryzma SRE.
+Until that access is granted, end-to-end testing of the push/pull flow is not possible
+regardless of the SRE's readiness.
+
+**Blocker 2 — NextGen source table development**
+The SP's `vw_pryzma_dbhds_extract` view currently uses placeholder `NULL` columns for:
+
+| Placeholder | What's needed | Why it's blocked |
+|---|---|---|
+| `create_timestamp` / `modify_timestamp` | Actual `table.column` from NextGen app | NextGen hasn't built/exposed the source tables yet |
+| ZBB fields 1–16 (crisis screening data) | Actual `table.column` references | Same — awaiting NextGen development |
+
+Once NextGen provides these table/column references, Keith can wire them into the view and
+implement the 3-case change detection WHERE clause in the SP (Section 4.3).
+
+### Path forward when blockers are resolved
+
+1. Thad applies migrations 009/010 to Railway *(see outstanding action above)*
+2. NextGen grants DB access and provides source table/column names
+3. Keith wires `create_timestamp`, `modify_timestamp`, and ZBB 1–16 columns into `vw_pryzma_dbhds_extract`
+4. Keith implements 3-case change detection logic in the push SP (Section 4.3)
+5. End-to-end test: run the SP → verify records land in Pryzma → verify status query returns correct data
 
 ---
 
@@ -385,24 +442,28 @@ costs nothing to implement now and prevents a performance cliff later.
 
 ## Section 6 — Migration Checklist for Thad
 
-- [ ] Create `database/migrations/009_nextgen_timestamps_and_extraction_id.sql`
-  - [ ] `ALTER TABLE patients ADD COLUMN ng_create_timestamp / ng_modify_timestamp`
-  - [ ] `ALTER TABLE patient_visits ADD COLUMN ng_create_timestamp / ng_modify_timestamp / extraction_id`
-  - [ ] Three `CREATE INDEX` statements (see Section 1)
-- [ ] Update `app/api/v1/extract/route.ts`
-  - [ ] Accept `create_timestamp`, `modify_timestamp`, `extraction_id` from incoming record
-  - [ ] Store on patient upsert (never overwrite `ng_create_timestamp`)
-  - [ ] Store on visit upsert
-- [ ] Update `app/api/v1/submission-status/route.ts`
-  - [ ] Return `ng_create_timestamp`, `ng_modify_timestamp`, `extraction_id` per record
-  - [ ] Support `?extraction_id=` query parameter
-- [ ] Update `submission_status` view (migration 010 or inline query update)
-  - [ ] Add `ng_create_timestamp`, `ng_modify_timestamp`, `extraction_id` to SELECT
-  - [ ] Add `?extraction_id=` to WHERE logic
-- [ ] Run `npm run build` — confirm clean
-- [ ] Deploy to Railway
-- [ ] Run `POST /api/admin/seed` to confirm migrations applied cleanly
-- [ ] Notify Keith so the SP can be updated for the timestamp and extraction_id fields
+**Legend:** ✅ Complete · ⚠️ Outstanding · ⏸ Blocked (awaiting NextGen)
+
+- ✅ Create `database/migrations/009_nextgen_timestamps_and_extraction_id.sql`
+  - ✅ `ALTER TABLE patients ADD COLUMN ng_create_timestamp / ng_modify_timestamp`
+  - ✅ `ALTER TABLE patient_visits ADD COLUMN ng_create_timestamp / ng_modify_timestamp / extraction_id`
+  - ✅ Three `CREATE INDEX` statements (see Section 1)
+- ✅ Update `app/api/v1/extract/route.ts`
+  - ✅ Accept `create_timestamp`, `modify_timestamp`, `extraction_id` from incoming record
+  - ✅ Store on patient upsert (never overwrite `ng_create_timestamp`)
+  - ✅ Store on visit upsert
+- ✅ Update `app/api/v1/submission-status/route.ts`
+  - ✅ Return `ng_create_timestamp`, `ng_modify_timestamp`, `extraction_id` per record
+  - ✅ Support `?extraction_id=` query parameter
+- ✅ Update `submission_status` view (migration 010)
+  - ✅ Add `ng_create_timestamp`, `ng_modify_timestamp`, `extraction_id` to SELECT
+- ✅ Run `npm run build` — confirmed clean
+- ✅ Deploy to Railway
+- ⚠️ **Add migrations 009 and 010 to `/api/admin/run-migration` allowlist and trigger them**
+  - Railway DB is currently missing the new columns — both extract and submission-status endpoints fail until this is done
+- ⏸ Wire `create_timestamp` / `modify_timestamp` into `vw_pryzma_dbhds_extract` (blocked: NextGen source tables)
+- ⏸ Wire ZBB fields 1–16 into `vw_pryzma_dbhds_extract` (blocked: NextGen source tables)
+- ⏸ Implement 3-case change detection WHERE clause in push SP (blocked: requires above columns + DB access)
 
 ---
 
