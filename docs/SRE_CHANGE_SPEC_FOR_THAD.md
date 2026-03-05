@@ -1,36 +1,50 @@
 # Pryzma SRE — Change Specification for NextGen SP Integration
 **Author:** Keith (via Claude)
-**Date:** 2026-02-24
-**Branch:** `claude/elastic-herschel` → PR #1
+**Date:** 2026-02-24 (updated 2026-03-05)
+**Branch:** `claude/elastic-herschel` → PR #1 | `claude/pedantic-fermi`
 **For:** Thad
 **Status:** SRE IMPLEMENTATION COMPLETE — BLOCKED ON NEXTGEN (see Current Status below)
 
 ---
 
-## Current Status (as of 2026-02-26)
+## Current Status (as of 2026-03-05)
 
 ### What Thad has completed
 
-All SRE-side changes from Sections 1–3 are implemented and merged to `master`:
+All SRE-side changes from Sections 1–3 are implemented and merged to `master`. Section 7 (code table expansion) is in `claude/pedantic-fermi` and ready to merge:
 
 - ✅ Migration 009 (`009_nextgen_timestamps_and_extraction_id.sql`) — schema columns + indexes
 - ✅ Migration 010 (`010_submission_status_view_v2.sql`) — updated `submission_status` view
 - ✅ `POST /api/v1/extract` — accepts and stores `create_timestamp`, `modify_timestamp`, `extraction_id`
 - ✅ `GET /api/v1/submission-status` — returns new fields; supports `?extraction_id=` query param
+- ✅ `POST /api/admin/seed` — expanded with 6 new DBHDS code tables + 12 corrected tables from CCS3 V1.10 (Section 7)
 
-### One outstanding SRE action (Thad)
+### Outstanding SRE actions (Thad)
 
 Migrations 009 and 010 were not added to the `/api/admin/run-migration` route allowlist.
 The Railway database is therefore missing the new columns, and both `/api/v1/extract` and
 `/api/v1/submission-status` currently return errors when called.
 
-**Action:** Add the two migration names to the allowlist array in
+**Action A — Apply pending migrations to Railway DB:**
+Add the two migration names to the allowlist array in
 `app/api/admin/run-migration/route.ts`, deploy to Railway, then trigger each migration:
 
 ```
 POST /api/admin/run-migration  { "migration": "009_nextgen_timestamps_and_extraction_id" }
 POST /api/admin/run-migration  { "migration": "010_submission_status_view_v2" }
 ```
+
+**Action B — Merge `claude/pedantic-fermi` and reseed Railway:**
+The `claude/pedantic-fermi` branch contains the code table expansion (Section 7).
+After merging to `master`, trigger the seed endpoint once to apply all corrections to the Railway database:
+
+```
+POST /api/admin/seed
+```
+
+This is safe to run at any time — all operations are idempotent upserts. It will add the
+6 new tables, correct descriptions in the 12 existing tables, and add 6 new validation rules.
+No data is deleted.
 
 ### Current blockers (awaiting NextGen)
 
@@ -461,9 +475,99 @@ costs nothing to implement now and prevents a performance cliff later.
 - ✅ Deploy to Railway
 - ⚠️ **Add migrations 009 and 010 to `/api/admin/run-migration` allowlist and trigger them**
   - Railway DB is currently missing the new columns — both extract and submission-status endpoints fail until this is done
+- ⚠️ **Merge `claude/pedantic-fermi` and run `POST /api/admin/seed`**
+  - Applies 6 new code tables, corrects 12 existing tables, adds 6 validation rules to Railway DB
 - ⏸ Wire `create_timestamp` / `modify_timestamp` into `vw_pryzma_dbhds_extract` (blocked: NextGen source tables)
 - ⏸ Wire ZBB fields 1–16 into `vw_pryzma_dbhds_extract` (blocked: NextGen source tables)
 - ⏸ Implement 3-case change detection WHERE clause in push SP (blocked: requires above columns + DB access)
+
+---
+
+---
+
+## Section 7 — DBHDS Code Table Expansion (CCS3 V1.10)
+
+**Branch:** `claude/pedantic-fermi`
+**File changed:** `app/api/admin/seed/route.ts`
+**Reference doc:** `docs/DBHDS_LOOKUP_TABLES_CCS3_V1.10.md` (this repo)
+
+### Background
+
+The DBHDS business rules reference approximately 30 lookup tables (`lkp*`) that define valid
+coded values for HL7 fields. The Pryzma seed endpoint previously had 21 of these tables, with
+several containing incorrect codes based on an older spec version. This section documents the
+corrections and additions based on `CCS3 Sunset Business Requirements V1.10`.
+
+### 7.1 Six new code tables added
+
+These tables were missing entirely from the seed and have been added:
+
+| Table name | HL7 Location | Codes | Purpose |
+|---|---|---|---|
+| `fips` | PID-11.9 | 138 | Virginia county/city FIPS codes for patient address |
+| `service_modality` | PR1-6.1 | 3 | Face-to-face vs. telehealth (lkpServiceMod) |
+| `service_location` | PR1-23.1 | 17 | Where service was delivered (lkpServiceLocation) |
+| `client_tran_type` | ZAA-22 | 14 | Program type for active clients (lkpClientTranType) |
+| `discharge_client_tran_type` | ZAA-23 | 19 | Program type at discharge (lkpDischargeClientTranType) |
+| `referral_destination` | ZAA-49/50 | 23 | Where client was referred to (lkpReferralDestination) |
+
+### 7.2 Twelve existing tables corrected
+
+| Table name | What was wrong | What CCS3 V1.10 says |
+|---|---|---|
+| `military_status` | Generic 00A/01A/02A/03A format | Sub-coded: 01A=Retired, 01B=Discharged, 02A=Active Duty, 02B=Reserve, 02C=National Guard, 02D=Dependent |
+| `type_of_residence` | 10 generic codes | 20 codes with sub-coded institutional categories (02A–02J) |
+| `school_attendance` | 01A=Full time, 02A=Part time, 03A=Not enrolled | 01A=Yes, 02A=No, 96A/97A/98A |
+| `education` | Wrong format (00D/01D/…) | Correct format: 00A/00B/00C/01A–19A (25 codes) |
+| `method_of_use` | Separate IV (04A) and IM (05A) codes | Combined: 04A=Injection (IV or IM); 20A=Other |
+| `gender_identity` | 01A=Male, 02A=Female (reversed!) | 01A=Female, 02A=Male; field corrected to ZAA-28; added 06A/07A/08A |
+| `smi_sed` | 03A=Both SMI and SED | 03A=At Risk of SED; added 04A=None |
+| `insurance_type` | Simplified 5-code list | 18 codes with Medicaid sub-codes (04A/04B/04C/04E) and supplemental types (20A–20F) |
+| `social_connectedness` | Qualitative labels (Highly/Moderately/…) | Frequency codes; field corrected from ZAA-25 to ZAA-19 |
+| `discharge_status` | Missing two codes | Added 03B=Administratively discontinued; 99A=Admission entered in error |
+| `prior_episodes` | Only 4 codes | Added 05A=5 or More Previous Episodes |
+| `age_first_use` | 13 range codes (incorrect) | Numeric 00–98 for actual age; only 3 special codes (96A/97A/98A) in the table |
+
+### 7.3 Upsert logic fix
+
+Previously the seed endpoint only **inserted** new code values — it never updated existing ones.
+This meant wrong descriptions from old spec versions would persist on reseed. The upsert logic
+now also **updates** descriptions and metadata when a code table or value already exists.
+This is why a reseed is required after merging (Action B above).
+
+### 7.4 Six new validation rules added
+
+One WARNING-severity code table validation rule was added for each new table:
+
+| Rule code | Field | Segment | Table validated |
+|---|---|---|---|
+| CT-PID-11-9 | `county_fips` | PID-11.9 | `fips` |
+| CT-PR1-06-1 | `service_modality` | PR1-6.1 | `service_modality` |
+| CT-PR1-23-1 | `service_location` | PR1-23.1 | `service_location` |
+| CT-ZAA-22 | `client_tran_type` | ZAA-22 | `client_tran_type` |
+| CT-ZAA-23 | `discharge_client_tran_type` | ZAA-23 | `discharge_client_tran_type` |
+| CT-ZAA-49 | `referral_destination` | ZAA-49 | `referral_destination` |
+
+All are WARNING severity — records with invalid values are accepted but flagged in the
+rejection queue. None of the 6 new fields are currently populated by the NextGen SP, so
+these rules will not fire in production until the SP is extended to include those fields.
+
+### 7.5 Fields not yet in the NextGen SP
+
+These new code tables have no corresponding columns in `vw_pryzma_dbhds_extract` yet.
+Coordinate with NextGen on when to add them to the SP payload:
+
+| New field | ZAA/PR1 position | Notes |
+|---|---|---|
+| `service_modality` | PR1-6.1 | Required for each service encounter; 3 valid codes |
+| `service_location` | PR1-23.1 | Where service delivered; 17 valid codes |
+| `client_tran_type` | ZAA-22 | Program type (MOT, DAP, ACT, etc.); 14 valid codes |
+| `discharge_client_tran_type` | ZAA-23 | Same as above + discharge codes D/E/U/L/S; A03 only |
+| `referral_destination` | ZAA-49/50 | Where client referred to on discharge; 23 valid codes |
+
+The `fips` table (PID-11.9) maps to the patient's county — this likely already flows through
+as the NextGen county field. Verify the SP is passing county in the correct 3-digit format
+(e.g., Fairfax County = `059`, Falls Church City = `610`).
 
 ---
 
@@ -542,4 +646,10 @@ x-api-key: <api-key>
 No changes required to:
 - `lib/validation-engine-db.ts` (timestamps are metadata, not validated)
 - `lib/submission/hl7-builder.ts` (timestamps don't appear in HL7 messages)
-- `app/api/admin/seed/route.ts` (no seed data for these columns needed)
+
+### Section 7 (Code table expansion — `claude/pedantic-fermi`)
+
+| File | Change Type |
+|---|---|
+| `app/api/admin/seed/route.ts` | **MODIFY** — 6 new code tables, 12 corrected, upsert fix, 6 new validation rules |
+| `docs/DBHDS_LOOKUP_TABLES_CCS3_V1.10.md` | **NEW** — full code table reference sourced from CCS3 V1.10 |
