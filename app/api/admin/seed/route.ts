@@ -1011,80 +1011,238 @@ export async function POST() {
 
       if (dbhdsAgencyId) {
         // All DBHDS code tables with their values
+        // Source of truth: CCS3 Sunset Business Requirements V1.10 + DBHDS Interface Design V1.8
         const codeTables: Array<{ name: string; segment: string; field: string; description: string; values: Array<{ code: string; description: string }> }> = [
-          { name: 'gender', segment: 'PID', field: '8', description: 'Administrative Sex', values: [
-            { code: '01A', description: 'Male' }, { code: '02A', description: 'Female' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          // ── PID segment ──────────────────────────────────────────────────────────────
+          { name: 'gender', segment: 'PID', field: '8', description: 'Administrative Sex (lkpGender)', values: [
+            { code: '01A', description: 'Male' }, { code: '02A', description: 'Female' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
-          { name: 'race', segment: 'PID', field: '10', description: 'Race', values: [
-            { code: '01A', description: 'Alaska Native' }, { code: '02A', description: 'American Indian' }, { code: '03A', description: 'Asian' }, { code: '04A', description: 'Black/African American' },
-            { code: '05A', description: 'Native Hawaiian/Pacific Islander' }, { code: '06A', description: 'White' }, { code: '07A', description: 'Two or more races' },
-            { code: '10A', description: 'Asian Indian' }, { code: '11A', description: 'Chinese' }, { code: '12A', description: 'Filipino' }, { code: '13A', description: 'Japanese' },
-            { code: '14A', description: 'Korean' }, { code: '15A', description: 'Vietnamese' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          { name: 'race', segment: 'PID', field: '10', description: 'Race (lkpRace)', values: [
+            { code: '01A', description: 'Alaska Native' }, { code: '02A', description: 'American Indian' },
+            { code: '03A', description: 'Asian' }, { code: '04A', description: 'Black/African American' },
+            { code: '05A', description: 'Native Hawaiian/Pacific Islander' }, { code: '06A', description: 'White' },
+            { code: '07A', description: 'Two or more races' },
+            { code: '10A', description: 'Asian Indian' }, { code: '11A', description: 'Chinese' },
+            { code: '12A', description: 'Filipino' }, { code: '13A', description: 'Japanese' },
+            { code: '14A', description: 'Korean' }, { code: '15A', description: 'Vietnamese' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
-          { name: 'hispanic_origin', segment: 'PID', field: '22', description: 'Hispanic Origin', values: [
-            { code: '01A', description: 'Mexican' }, { code: '02A', description: 'Puerto Rican' }, { code: '03A', description: 'Cuban' },
-            { code: '04A', description: 'Other Hispanic' }, { code: '05A', description: 'Not of Hispanic Origin' },
+          { name: 'hispanic_origin', segment: 'PID', field: '22', description: 'Hispanic Origin (lkpHispanic)', values: [
+            { code: '01A', description: 'Mexican' }, { code: '02A', description: 'Puerto Rican' },
+            { code: '03A', description: 'Cuban' }, { code: '04A', description: 'Other Hispanic' },
+            { code: '05A', description: 'Not of Hispanic Origin' },
             { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
-          { name: 'military_status', segment: 'PID', field: '27', description: 'Military Status', values: [
-            { code: '00A', description: 'Never served' }, { code: '01A', description: 'Active duty' }, { code: '02A', description: 'Reserves' },
-            { code: '03A', description: 'Discharged/Separated - General' }, { code: '04A', description: 'Discharged/Separated - Honorable' },
-            { code: '05A', description: 'Discharged/Separated - Other than Honorable' }, { code: '06A', description: 'Retired' },
-            { code: '07A', description: 'National Guard' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          { name: 'military_status', segment: 'PID', field: '27', description: 'Military Status (lkpMilitaryStatus)', values: [
+            { code: '01A', description: 'Armed Forces or National Guard Retired' },
+            { code: '01B', description: 'Armed Forces or National Guard Discharged' },
+            { code: '02A', description: 'Armed Forces on Active Duty' },
+            { code: '02B', description: 'Armed Forces Reserve' },
+            { code: '02C', description: 'National Guard' },
+            { code: '02D', description: 'Armed Forces or National Guard Dependent Family Member' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
+          { name: 'fips', segment: 'PID', field: '11.9', description: 'Virginia County/City FIPS Codes (lkpFIPS)', values: [
+            // Counties
+            { code: '001', description: 'Accomack County' }, { code: '003', description: 'Albemarle County' },
+            { code: '005', description: 'Alleghany County' }, { code: '007', description: 'Amelia County' },
+            { code: '009', description: 'Amherst County' }, { code: '011', description: 'Appomattox County' },
+            { code: '013', description: 'Arlington County' }, { code: '015', description: 'Augusta County' },
+            { code: '017', description: 'Bath County' }, { code: '019', description: 'Bedford County' },
+            { code: '021', description: 'Bland County' }, { code: '023', description: 'Botetourt County' },
+            { code: '025', description: 'Brunswick County' }, { code: '027', description: 'Buchanan County' },
+            { code: '029', description: 'Buckingham County' }, { code: '031', description: 'Campbell County' },
+            { code: '033', description: 'Caroline County' }, { code: '035', description: 'Carroll County' },
+            { code: '036', description: 'Charles City County' }, { code: '037', description: 'Charlotte County' },
+            { code: '041', description: 'Chesterfield County' }, { code: '043', description: 'Clarke County' },
+            { code: '045', description: 'Craig County' }, { code: '047', description: 'Culpeper County' },
+            { code: '049', description: 'Cumberland County' }, { code: '051', description: 'Dickenson County' },
+            { code: '053', description: 'Dinwiddie County' }, { code: '057', description: 'Essex County' },
+            { code: '059', description: 'Fairfax County' }, { code: '061', description: 'Fauquier County' },
+            { code: '063', description: 'Floyd County' }, { code: '065', description: 'Fluvanna County' },
+            { code: '067', description: 'Franklin County' }, { code: '069', description: 'Frederick County' },
+            { code: '071', description: 'Giles County' }, { code: '073', description: 'Gloucester County' },
+            { code: '075', description: 'Goochland County' }, { code: '077', description: 'Grayson County' },
+            { code: '079', description: 'Greene County' }, { code: '081', description: 'Greensville County' },
+            { code: '083', description: 'Halifax County' }, { code: '085', description: 'Hanover County' },
+            { code: '087', description: 'Henrico County' }, { code: '089', description: 'Henry County' },
+            { code: '091', description: 'Highland County' }, { code: '093', description: 'Isle of Wight County' },
+            { code: '095', description: 'James City County' }, { code: '097', description: 'King and Queen County' },
+            { code: '099', description: 'King George County' }, { code: '101', description: 'King William County' },
+            { code: '103', description: 'Lancaster County' }, { code: '105', description: 'Lee County' },
+            { code: '107', description: 'Loudoun County' }, { code: '109', description: 'Louisa County' },
+            { code: '111', description: 'Lunenburg County' }, { code: '113', description: 'Madison County' },
+            { code: '115', description: 'Mathews County' }, { code: '117', description: 'Mecklenburg County' },
+            { code: '119', description: 'Middlesex County' }, { code: '121', description: 'Montgomery County' },
+            { code: '125', description: 'Nelson County' }, { code: '127', description: 'New Kent County' },
+            { code: '131', description: 'Northampton County' }, { code: '133', description: 'Northumberland County' },
+            { code: '135', description: 'Nottoway County' }, { code: '137', description: 'Orange County' },
+            { code: '139', description: 'Page County' }, { code: '141', description: 'Patrick County' },
+            { code: '143', description: 'Pittsylvania County' }, { code: '145', description: 'Powhatan County' },
+            { code: '147', description: 'Prince Edward County' }, { code: '149', description: 'Prince George County' },
+            { code: '153', description: 'Prince William County' }, { code: '155', description: 'Pulaski County' },
+            { code: '157', description: 'Rappahannock County' }, { code: '159', description: 'Richmond County' },
+            { code: '161', description: 'Roanoke County' }, { code: '163', description: 'Rockbridge County' },
+            { code: '165', description: 'Rockingham County' }, { code: '167', description: 'Russell County' },
+            { code: '169', description: 'Scott County' }, { code: '171', description: 'Shenandoah County' },
+            { code: '173', description: 'Smyth County' }, { code: '175', description: 'Southampton County' },
+            { code: '177', description: 'Spotsylvania County' }, { code: '179', description: 'Stafford County' },
+            { code: '181', description: 'Surry County' }, { code: '183', description: 'Sussex County' },
+            { code: '185', description: 'Tazewell County' }, { code: '187', description: 'Warren County' },
+            { code: '191', description: 'Washington County' }, { code: '193', description: 'Westmoreland County' },
+            { code: '195', description: 'Wise County' }, { code: '197', description: 'Wythe County' },
+            { code: '199', description: 'York County' },
+            // Independent Cities
+            { code: '510', description: 'Alexandria City' }, { code: '515', description: 'Bedford City' },
+            { code: '520', description: 'Bristol City' }, { code: '530', description: 'Buena Vista City' },
+            { code: '540', description: 'Charlottesville City' }, { code: '550', description: 'Chesapeake City' },
+            { code: '560', description: 'Clifton Forge City' }, { code: '570', description: 'Colonial Heights City' },
+            { code: '580', description: 'Covington City' }, { code: '590', description: 'Danville City' },
+            { code: '595', description: 'Emporia City' }, { code: '600', description: 'Fairfax City' },
+            { code: '610', description: 'Falls Church City' }, { code: '620', description: 'Franklin City' },
+            { code: '630', description: 'Fredericksburg City' }, { code: '640', description: 'Galax City' },
+            { code: '650', description: 'Hampton City' }, { code: '660', description: 'Harrisonburg City' },
+            { code: '670', description: 'Hopewell City' }, { code: '678', description: 'Lexington City' },
+            { code: '680', description: 'Lynchburg City' }, { code: '683', description: 'Manassas City' },
+            { code: '685', description: 'Manassas Park City' }, { code: '690', description: 'Martinsville City' },
+            { code: '700', description: 'Newport News City' }, { code: '710', description: 'Norfolk City' },
+            { code: '720', description: 'Norton City' }, { code: '730', description: 'Petersburg City' },
+            { code: '735', description: 'Poquoson City' }, { code: '740', description: 'Portsmouth City' },
+            { code: '750', description: 'Radford City' }, { code: '760', description: 'Richmond City' },
+            { code: '770', description: 'Roanoke City' }, { code: '775', description: 'Salem City' },
+            { code: '780', description: 'South Boston City' }, { code: '790', description: 'Staunton City' },
+            { code: '800', description: 'Suffolk City' }, { code: '810', description: 'Virginia Beach City' },
+            { code: '820', description: 'Waynesboro City' }, { code: '830', description: 'Williamsburg City' },
+            { code: '840', description: 'Winchester City' },
+            // Special
+            { code: '997', description: 'Out of State' }, { code: '998', description: 'Homeless' },
+          ]},
+          // ── PV1 segment ──────────────────────────────────────────────────────────────
           { name: 'patient_class', segment: 'PV1', field: '2', description: 'Patient Class', values: [
-            { code: 'E', description: 'Emergency' }, { code: 'O', description: 'Outpatient' }, { code: 'I', description: 'Inpatient' },
-            { code: 'P', description: 'Pre-Admit' }, { code: 'N', description: 'Not applicable' },
+            { code: 'E', description: 'Emergency' }, { code: 'O', description: 'Outpatient' },
+            { code: 'I', description: 'Inpatient' }, { code: 'P', description: 'Pre-Admit' },
+            { code: 'N', description: 'Not applicable' },
           ]},
-          { name: 'referral_source', segment: 'PV1', field: '16', description: 'Referral Source', values: [
-            { code: '01A', description: 'Individual/Self' }, { code: '02A', description: 'Alcohol/Drug abuse provider' }, { code: '03A', description: 'Other health care provider' },
-            { code: '04A', description: 'School (educational)' }, { code: '05A', description: 'Employer/EAP' }, { code: '06A', description: 'Other community referral' },
-            { code: '07A', description: 'Court/Criminal justice' }, { code: '08A', description: 'TANF/SRS' }, { code: '09A', description: 'IEC Transfer' },
-            { code: '10A', description: 'Transfer from another CSB' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          { name: 'referral_source', segment: 'PV1', field: '16', description: 'Referral Source (lkpReferral)', values: [
+            { code: '01A', description: 'Individual/Self' }, { code: '02A', description: 'Alcohol/Drug abuse provider' },
+            { code: '03A', description: 'Other health care provider' }, { code: '04A', description: 'School (educational)' },
+            { code: '05A', description: 'Employer/EAP' }, { code: '06A', description: 'Other community referral' },
+            { code: '07A', description: 'Court/Criminal justice' }, { code: '08A', description: 'TANF/SRS' },
+            { code: '09A', description: 'IEC Transfer' }, { code: '10A', description: 'Transfer from another CSB' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
-          { name: 'discharge_status', segment: 'PV1', field: '36', description: 'Discharge Status', values: [
-            { code: '01A', description: 'Treatment completed' }, { code: '02A', description: 'Dropped out' }, { code: '03A', description: 'Terminated by provider' },
-            { code: '04A', description: 'Transferred' }, { code: '05A', description: 'Incarcerated' }, { code: '06A', description: 'Death' },
-            { code: '07A', description: 'Discharged for non-compliance' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
-            { code: '96A', description: 'Not applicable' },
-          ]},
-          { name: 'type_of_residence', segment: 'ZAA', field: '1', description: 'Type of Residence', values: [
-            { code: '01A', description: 'Private residence - independent' }, { code: '02A', description: 'Private residence - dependent' },
-            { code: '03A', description: 'Residential care' }, { code: '04A', description: 'Crisis residence' },
-            { code: '05A', description: 'Institutional (hospital)' }, { code: '06A', description: 'Jail/correctional' },
-            { code: '07A', description: 'Homeless' }, { code: '08A', description: 'Residential treatment' },
-            { code: '09A', description: 'Foster care' }, { code: '10A', description: 'Supervised housing' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
-          ]},
-          { name: 'school_attendance', segment: 'ZAA', field: '2', description: 'School Attendance', values: [
-            { code: '01A', description: 'Full time' }, { code: '02A', description: 'Part time' }, { code: '03A', description: 'Not enrolled' },
+          { name: 'discharge_status', segment: 'PV1', field: '36', description: 'Discharge Status (lkpDischargeStatus)', values: [
+            { code: '01A', description: 'Discharged - Treatment Completed' },
+            { code: '02A', description: 'Discharged - Treatment not Completed: Consumer terminated against advice of staff' },
+            { code: '03A', description: 'Discharged - Treatment not Completed: Consumer terminated due to non-compliance' },
+            { code: '03B', description: 'Discharged - Treatment Not Completed: Administratively discontinued, CSB lost contact' },
+            { code: '04A', description: 'Transferred to another treatment program or facility' },
+            { code: '05A', description: 'Incarcerated' }, { code: '06A', description: 'Death' },
             { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
+            { code: '98A', description: 'Not collected' }, { code: '99A', description: 'Admission entered in error' },
           ]},
-          { name: 'education', segment: 'ZAA', field: '3', description: 'Education Level', values: [
-            { code: '00D', description: 'No formal education' }, { code: '01D', description: 'Grade 1' }, { code: '02D', description: 'Grade 2' },
-            { code: '03D', description: 'Grade 3' }, { code: '04D', description: 'Grade 4' }, { code: '05D', description: 'Grade 5' },
-            { code: '06D', description: 'Grade 6' }, { code: '07D', description: 'Grade 7' }, { code: '08D', description: 'Grade 8' },
-            { code: '09D', description: 'Grade 9' }, { code: '10D', description: 'Grade 10' }, { code: '11D', description: 'Grade 11' },
-            { code: '12D', description: 'Grade 12/High school diploma/GED' },
-            { code: '13D', description: 'Some college' }, { code: '14D', description: 'Associates degree' },
-            { code: '15D', description: 'Bachelors degree' }, { code: '16D', description: 'Graduate/Professional degree' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          // ── DG1 segment ──────────────────────────────────────────────────────────────
+          { name: 'diagnosis_type', segment: 'DG1', field: '6', description: 'Diagnosis Type', values: [
+            { code: 'A', description: 'Admitting/Working diagnosis' }, { code: 'F', description: 'Final diagnosis' },
+            { code: 'W', description: 'Working diagnosis' }, { code: 'D', description: 'Discharge diagnosis' },
           ]},
-          { name: 'employment', segment: 'ZAA', field: '4', description: 'Employment Status', values: [
-            { code: '01A', description: 'Full time (35+ hrs/week)' }, { code: '02A', description: 'Part time (< 35 hrs/week)' },
-            { code: '03A', description: 'Unemployed - looking' }, { code: '04A', description: 'Unemployed - not looking' },
-            { code: '05A', description: 'Not in labor force - retired' }, { code: '06A', description: 'Not in labor force - disabled' },
-            { code: '07A', description: 'Not in labor force - student' }, { code: '08A', description: 'Not in labor force - homemaker' },
-            { code: '09A', description: 'Not in labor force - inmate' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          // ── PR1 segment ──────────────────────────────────────────────────────────────
+          { name: 'service_modality', segment: 'PR1', field: '6.1', description: 'Service Modality (lkpServiceMod)', values: [
+            { code: 'F2', description: 'Face to face' },
+            { code: 'NF', description: 'Non-face to face' },
+            { code: 'GT', description: 'Telehealth' },
           ]},
-          { name: 'prior_episodes', segment: 'ZAA', field: '5', description: 'Prior Episodes', values: [
-            { code: '00A', description: 'No prior episodes' }, { code: '01A', description: '1 prior episode' },
-            { code: '02A', description: '2 prior episodes' }, { code: '03A', description: '3 prior episodes' },
-            { code: '04A', description: '4+ prior episodes' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          { name: 'service_location', segment: 'PR1', field: '23.1', description: 'Service Location (lkpServiceLocation)', values: [
+            { code: '01A', description: 'Consumer Residence' },
+            { code: '02A', description: 'CSB Program Site' },
+            { code: '03A', description: 'Court' },
+            { code: '04A', description: 'Local or Regional Jail' },
+            { code: '05A', description: 'Local or Regional Juvenile Detention Center' },
+            { code: '06A', description: 'Law Enforcement Facility' },
+            { code: '07A', description: 'Non-State Medical Hospital' },
+            { code: '08A', description: 'Non-State Psychiatric Hospital or Psychiatric Unit in a Non-State Medical Hospital' },
+            { code: '09A', description: 'State Hospital or Training Center' },
+            { code: '10A', description: 'Educational Facility' },
+            { code: '11A', description: 'Assisted Living Facility' },
+            { code: '12A', description: 'Nursing Home' },
+            { code: '13A', description: 'Shelter' },
+            { code: '14A', description: 'Other Community Setting' },
+            { code: '15A', description: 'CSB or CSB-Contracted Residential Facility' },
+            { code: '16A', description: 'Congregate Residential Facilities' },
+            { code: '17A', description: 'Peer Run Centers' },
           ]},
-          { name: 'drug_type', segment: 'ZAA', field: '6/10/14', description: 'Drug Type', values: [
+          // ── IN1 segment ──────────────────────────────────────────────────────────────
+          { name: 'insurance_type', segment: 'IN1', field: '15', description: 'Insurance Plan Type (lkpInsuranceType)', values: [
+            { code: '01A', description: 'Private Insurance' },
+            { code: '02A', description: 'Blue Cross/Blue Shield (BCBS)' },
+            { code: '03A', description: 'Medicare' },
+            { code: '04A', description: 'Medicaid' }, { code: '04B', description: 'FAMIS' },
+            { code: '04C', description: 'Medicaid Managed Care' }, { code: '04E', description: 'Has Medicaid Number' },
+            { code: '06A', description: 'Health Maintenance Organization (HMO)' },
+            { code: '20A', description: 'Tricare' }, { code: '20B', description: 'Medicaid + Supplemental' },
+            { code: '20C', description: 'Veterans Administration' }, { code: '20D', description: 'Private Pay' },
+            { code: '20E', description: 'Uninsured' }, { code: '20F', description: 'Other' },
+            { code: '21A', description: 'None' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' }, { code: '99A', description: 'Entered in error' },
+          ]},
+          // ── MSH segment ──────────────────────────────────────────────────────────────
+          { name: 'message_type', segment: 'MSH', field: '9', description: 'Message Type', values: [
+            { code: 'A01', description: 'Admit/Visit Notification' }, { code: 'A03', description: 'Discharge/End Visit' },
+            { code: 'A05', description: 'Pre-Admit' }, { code: 'A08', description: 'Update Patient Information' },
+          ]},
+          // ── ZAA segment ──────────────────────────────────────────────────────────────
+          { name: 'type_of_residence', segment: 'ZAA', field: '1', description: 'Type of Residence (lkpTypeOfResidence)', values: [
+            { code: '01A', description: 'Shelter/homeless shelter' }, { code: '01B', description: 'Homeless' },
+            { code: '02A', description: 'Boarding Home' }, { code: '02B', description: 'Foster Home/Family sponsor' },
+            { code: '02C', description: 'Licensed Home for Adults (CSB or non-CSB)' },
+            { code: '02D', description: 'Community Residential' },
+            { code: '02E', description: 'Residential Treatment/Alcohol and Drug Rehabilitation' },
+            { code: '02F', description: 'Nursing Home/Physical Rehabilitation' },
+            { code: '02G', description: 'Inpatient Care' },
+            { code: '02H', description: 'Local Jail or Correctional Facility' },
+            { code: '02I', description: 'State Correctional Facility' },
+            { code: '02J', description: 'Other Institutional Setting' },
+            { code: '03A', description: 'Private Residence/Household' },
+            { code: '42A', description: 'Crisis Resolution/Stabilization Unit' },
+            { code: '42B', description: 'Crisis/Respite Bed (MH only)' },
+            { code: '42C', description: 'Emergency Shelter' },
+            { code: '72A', description: 'Lives with Relatives (Heavily Dependent for Personal Care and Control)' },
+            { code: '97A', description: 'Unknown' }, { code: '97B', description: 'Other residential status' }, { code: '98A', description: 'Not Collected' },
+          ]},
+          { name: 'school_attendance', segment: 'ZAA', field: '2', description: 'School Attendance (lkpSchoolAttendance)', values: [
+            { code: '01A', description: 'Yes' }, { code: '02A', description: 'No' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          ]},
+          { name: 'education', segment: 'ZAA', field: '3', description: 'Education Level (lkpEducation)', values: [
+            { code: '00A', description: 'Never Attended School' }, { code: '00B', description: 'Nursery, Pre-school, Head Start' },
+            { code: '00C', description: 'Kindergarten' },
+            { code: '01A', description: 'Grade 1' }, { code: '02A', description: 'Grade 2' }, { code: '03A', description: 'Grade 3' },
+            { code: '04A', description: 'Grade 4' }, { code: '05A', description: 'Grade 5' }, { code: '06A', description: 'Grade 6' },
+            { code: '07A', description: 'Grade 7' }, { code: '08A', description: 'Grade 8' }, { code: '09A', description: 'Grade 9' },
+            { code: '10A', description: 'Grade 10' }, { code: '11A', description: 'Grade 11' }, { code: '12A', description: 'Grade 12' },
+            { code: '12C', description: 'Special Ed (No equivalent grade)' }, { code: '12D', description: 'Vocational Only' },
+            { code: '13A', description: 'College Undergrad Freshman' }, { code: '14A', description: 'College Undergrad Sophomore' },
+            { code: '15A', description: 'College Undergrad Junior' }, { code: '16A', description: 'College Undergrad Senior' },
+            { code: '17A', description: 'Some Post-Graduate Study - Degree not completed' },
+            { code: '18A', description: "Master's Degree" }, { code: '19A', description: 'Doctorate/Professional Degree' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+          ]},
+          { name: 'employment', segment: 'ZAA', field: '4', description: 'Employment Status (lkpEmployment)', values: [
+            { code: '01A', description: 'Employed Full Time (35+ hr/wk)' }, { code: '02A', description: 'Employed Part Time (<35 hr/wk)' },
+            { code: '03A', description: 'Unemployed: looking for work' }, { code: '04A', description: 'Unemployed: not looking for work' },
+            { code: '05A', description: 'Not in labor force: homemaker' }, { code: '06A', description: 'Not in labor force: student' },
+            { code: '07A', description: 'Not in labor force: retired' }, { code: '08A', description: 'Not in labor force: disabled' },
+            { code: '09A', description: 'Not in labor force: inmate' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+          ]},
+          { name: 'prior_episodes', segment: 'ZAA', field: '5', description: 'Number of Prior Episodes (lkpPriorEpisodes)', values: [
+            { code: '00A', description: '0 Previous Episodes' }, { code: '01A', description: '1 Previous Episode' },
+            { code: '02A', description: '2 Previous Episodes' }, { code: '03A', description: '3 Previous Episodes' },
+            { code: '04A', description: '4 Previous Episodes' }, { code: '05A', description: '5 or More Previous Episodes' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+          ]},
+          { name: 'drug_type', segment: 'ZAA', field: '6/10/14', description: 'Drug Type (lkpTypeOfDrug)', values: [
             { code: '01A', description: 'None' }, { code: '02A', description: 'Alcohol' }, { code: '03A', description: 'Cocaine/Crack' },
             { code: '04A', description: 'Marijuana/Hashish' }, { code: '05A', description: 'Heroin' },
             { code: '06A', description: 'Non-prescription methadone' }, { code: '07A', description: 'Other opiates/synthetics' },
@@ -1094,66 +1252,116 @@ export async function POST() {
             { code: '14A', description: 'Other tranquilizers' }, { code: '15A', description: 'Barbiturates' },
             { code: '16A', description: 'Other sedatives/hypnotics' }, { code: '17A', description: 'Inhalants' },
             { code: '18A', description: 'Over-the-counter medications' }, { code: '19A', description: 'Other' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
-            { code: '99A', description: 'None reported' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '99A', description: 'None reported' },
           ]},
-          { name: 'method_of_use', segment: 'ZAA', field: '7/11/15', description: 'Method of Use', values: [
+          { name: 'method_of_use', segment: 'ZAA', field: '7/11/15', description: 'Method of Use (lkpMethodOfUse)', values: [
             { code: '01A', description: 'Oral' }, { code: '02A', description: 'Smoking' }, { code: '03A', description: 'Inhalation' },
-            { code: '04A', description: 'Injection (IV)' }, { code: '05A', description: 'Injection (IM)' },
-            { code: '06A', description: 'Other' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+            { code: '04A', description: 'Injection (IV or IM)' }, { code: '20A', description: 'Other' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
           ]},
-          { name: 'frequency_of_use', segment: 'ZAA', field: '8/12/16', description: 'Frequency of Use', values: [
-            { code: '01A', description: 'No use in past month' }, { code: '02A', description: '1-3 times in past month' },
+          { name: 'frequency_of_use', segment: 'ZAA', field: '8/12/16', description: 'Frequency of Use (lkpFrequencyOfUse)', values: [
+            { code: '01A', description: 'No use in the past month' }, { code: '02A', description: '1-3 times in the past month' },
             { code: '03A', description: '1-2 times per week' }, { code: '04A', description: '3-6 times per week' },
             { code: '05A', description: 'Daily' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
           ]},
-          { name: 'age_first_use', segment: 'ZAA', field: '9/13/17', description: 'Age at First Use', values: [
-            { code: '01A', description: 'Under 11' }, { code: '02A', description: '11-14' }, { code: '03A', description: '15-17' },
-            { code: '04A', description: '18-20' }, { code: '05A', description: '21-24' }, { code: '06A', description: '25-29' },
-            { code: '07A', description: '30-34' }, { code: '08A', description: '35-39' }, { code: '09A', description: '40-44' },
-            { code: '10A', description: '45-49' }, { code: '11A', description: '50-54' }, { code: '12A', description: '55-64' },
-            { code: '13A', description: '65+' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
+          { name: 'age_first_use', segment: 'ZAA', field: '9/13/17', description: 'Age at First Use (special codes only; value 00-98 otherwise)', values: [
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown (Asked but not answered)' },
+            { code: '98A', description: 'Not Collected (not asked)' },
           ]},
-          { name: 'gender_identity', segment: 'ZAA', field: '19', description: 'Gender Identity', values: [
-            { code: '01A', description: 'Male' }, { code: '02A', description: 'Female' },
-            { code: '03A', description: 'Transgender male/Trans man/FTM' }, { code: '04A', description: 'Transgender female/Trans woman/MTF' },
-            { code: '05A', description: 'Genderqueer/Gender nonconforming' }, { code: '06A', description: 'Additional gender category' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Declined to answer' },
+          { name: 'social_connectedness', segment: 'ZAA', field: '19', description: 'Social Connectedness in the Past 30 Days (lkpSocialConnectedness)', values: [
+            { code: '01A', description: 'No participation in the past month' },
+            { code: '01B', description: 'Not Applicable' },
+            { code: '02A', description: 'Participation one to three times in the past month' },
+            { code: '03A', description: 'Participation one to two times per week' },
+            { code: '04A', description: 'Participation three to six times per week' },
+            { code: '05A', description: 'Participation daily' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
           ]},
-          { name: 'smi_sed', segment: 'ZAA', field: '20', description: 'SMI/SED Status', values: [
-            { code: '01A', description: 'SMI (Serious Mental Illness)' }, { code: '02A', description: 'SED (Serious Emotional Disturbance)' },
-            { code: '03A', description: 'Both SMI and SED' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          { name: 'smi_sed', segment: 'ZAA', field: '20', description: 'SMI/SED At Risk (lkpSMISED)', values: [
+            { code: '01A', description: 'Serious Mental Illness (SMI)' },
+            { code: '02A', description: 'Serious Emotional Disturbance (SED)' },
+            { code: '03A', description: 'At Risk of SED' },
+            { code: '04A', description: 'None' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
           ]},
-          { name: 'insurance_type', segment: 'IN1', field: '15', description: 'Insurance Type', values: [
-            { code: '01A', description: 'Private insurance' }, { code: '02A', description: 'Medicaid' }, { code: '03A', description: 'Medicare' },
-            { code: '04A', description: 'TRICARE/CHAMPVA' }, { code: '05A', description: 'No insurance' },
-            { code: '06A', description: 'Worker\'s compensation' }, { code: '07A', description: 'Self-pay' },
-            { code: '08A', description: 'Other government' }, { code: '09A', description: 'FAMIS/FAMIS Plus' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
-          ]},
-          { name: 'diagnosis_type', segment: 'DG1', field: '6', description: 'Diagnosis Type', values: [
-            { code: 'A', description: 'Admitting diagnosis' }, { code: 'F', description: 'Final diagnosis' },
-            { code: 'W', description: 'Working diagnosis' }, { code: 'D', description: 'Discharge diagnosis' },
-          ]},
-          { name: 'message_type', segment: 'MSH', field: '9', description: 'Message Type', values: [
-            { code: 'A01', description: 'Admit/Visit Notification' }, { code: 'A03', description: 'Discharge/End Visit' },
-            { code: 'A05', description: 'Pre-Admit' }, { code: 'A08', description: 'Update Patient Information' },
-          ]},
-          { name: 'transaction_type', segment: 'ZAA', field: '23', description: 'Transaction Type', values: [
+          { name: 'transaction_type', segment: 'ZAA', field: '21', description: 'System Transaction Type', values: [
             { code: 'A', description: 'Add (new record)' }, { code: 'C', description: 'Change (update existing)' }, { code: 'D', description: 'Delete (void record)' },
           ]},
-          { name: 'social_connectedness', segment: 'ZAA', field: '25', description: 'Social Connectedness', values: [
-            { code: '01A', description: 'Highly connected' }, { code: '02A', description: 'Moderately connected' },
-            { code: '03A', description: 'Somewhat connected' }, { code: '04A', description: 'Isolated' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+          { name: 'client_tran_type', segment: 'ZAA', field: '22', description: 'Client Transaction Type (lkpClientTranType)', values: [
+            { code: 'MOT', description: 'Mental Health Mandatory Outpatient Treatment (MOT) Orders' },
+            { code: 'DAP', description: 'Discharge Assistance Program (DAP)' },
+            { code: 'MHI', description: 'Mental Health Child and Adolescent Services Initiative' },
+            { code: 'JDC', description: 'Mental Health Services for Children and Adolescents in Juvenile Detention Centers' },
+            { code: 'ACT', description: 'Program of Assertive Community Treatment (PACT)' },
+            { code: 'ATH', description: 'Projects for Assistance in Transition from Homelessness (PATH)' },
+            { code: 'WAV', description: 'Developmental Disability (DD) Home and Community-Based Waiver Services (HCBS) - Medicaid funded' },
+            { code: 'ECM', description: 'Developmental Disability Enhanced Case Management Services (DD-ECM)' },
+            { code: 'MAT', description: 'Substance Use Disorder Medication Assisted Treatment' },
+            { code: 'RSS', description: 'Substance Use Disorder Recovery Support Services' },
+            { code: 'LNK', description: 'Project LINK' },
+            { code: 'PSH', description: 'Permanent Supportive Housing' },
+            { code: 'SVA', description: 'Step-VA' },
+            { code: '96A', description: 'Not Applicable' },
           ]},
-          { name: 'yes_no', segment: 'ZAA', field: 'various', description: 'Yes/No Codes', values: [
+          { name: 'discharge_client_tran_type', segment: 'ZAA', field: '23', description: 'Discharge Update Client Transaction Type (lkpDischargeClientTranType)', values: [
+            { code: 'MOT', description: 'Mental Health Mandatory Outpatient Treatment (MOT) Orders' },
+            { code: 'DAP', description: 'Discharge Assistance Program (DAP)' },
+            { code: 'MHI', description: 'Mental Health Child and Adolescent Services Initiative' },
+            { code: 'JDC', description: 'Mental Health Services for Children and Adolescents in Juvenile Detention Centers' },
+            { code: 'ACT', description: 'Program of Assertive Community Treatment (PACT)' },
+            { code: 'ATH', description: 'Projects for Assistance in Transition from Homelessness (PATH)' },
+            { code: 'WAV', description: 'Developmental Disability (DD) Home and Community-Based Waiver Services (HCBS) - Medicaid funded' },
+            { code: 'ECM', description: 'Developmental Disability Enhanced Case Management Services (DD-ECM)' },
+            { code: 'MAT', description: 'Substance Use Disorder Medication Assisted Treatment' },
+            { code: 'RSS', description: 'Substance Use Disorder Recovery Support Services' },
+            { code: 'LNK', description: 'Project LINK' },
+            { code: 'PSH', description: 'Permanent Supportive Housing' },
+            { code: 'SVA', description: 'Step-VA' },
+            { code: 'D', description: 'Discharge (SA Client)' },
+            { code: 'E', description: 'Discharge (MH Client)' },
+            { code: 'U', description: 'Data Update (MH Client)' },
+            { code: 'L', description: 'Discharge (ID/DD Client)' },
+            { code: 'S', description: 'Discharge (Crisis Client)' },
+            { code: '96A', description: 'Not Applicable' },
+          ]},
+          { name: 'yes_no', segment: 'ZAA', field: '25/26/27', description: 'Yes/No Codes (lkpYESNO)', values: [
             { code: '01A', description: 'Yes' }, { code: '02A', description: 'No' },
-            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+          ]},
+          { name: 'gender_identity', segment: 'ZAA', field: '28', description: 'Gender Identity (lkpGenderIdentity)', values: [
+            { code: '01A', description: 'Female' }, { code: '02A', description: 'Male' },
+            { code: '03A', description: 'Female-to-Male (FTM)/Transgender Male/Trans Man' },
+            { code: '04A', description: 'Male-to-Female (MTF)/Transgender Female/Trans Woman' },
+            { code: '06A', description: 'Additional Gender Category/Other' },
+            { code: '07A', description: 'Decline to answer' },
+            { code: '08A', description: 'Gender non-conforming' },
+            { code: '97A', description: 'Unknown (Asked but not answered)' }, { code: '98A', description: 'Not collected (not asked)' },
+          ]},
+          { name: 'referral_destination', segment: 'ZAA', field: '49/50', description: 'Referral Destination (lkpReferralDestination)', values: [
+            { code: '01A', description: 'School System or Educational Authority' },
+            { code: '02A', description: 'Part C Provider' },
+            { code: '03A', description: 'Psychiatric Residential Treatment (PRTF)' },
+            { code: '04A', description: 'Family Assessment and Planning Team/CSA Office' },
+            { code: '05A', description: 'Other Behavioral Health Provider, including Health Dept.' },
+            { code: '06A', description: 'School System or Educational Authority (adult)' },
+            { code: '07A', description: 'Private MH/SUD Outpatient Practitioner' },
+            { code: '08A', description: 'State Operated Hospital' },
+            { code: '09A', description: 'Developmental Disabilities (DD) Services Care Provider' },
+            { code: '10A', description: 'Intermediate Care Facilities for Intellectual Disabilities (ICF/IID)' },
+            { code: '11A', description: 'Private Hospital' },
+            { code: '12A', description: 'Other Virginia CSB/BHA' },
+            { code: '13A', description: 'Department for Aging and Rehabilitative Services (DARS)' },
+            { code: '14A', description: 'Department of Social Services' },
+            { code: '15A', description: 'State Probation and Parole/Court System/Criminal Justice System' },
+            { code: '16A', description: 'Specialty Provider/Clinician External not associated with the CSB' },
+            { code: '17A', description: 'Residential Substance Abuse Treatment Facility' },
+            { code: '18A', description: 'Nursing Facility' },
+            { code: '19A', description: 'Federal Veterans Health Administration (VHA)' },
+            { code: '20A', description: 'Virginia Department of Veteran Services (DVS)' },
+            { code: '21A', description: 'Military Treatment Facility (MTF)' },
+            { code: '22A', description: 'Public Health Department' },
+            { code: '23A', description: 'Primary Care Physician' },
           ]},
         ];
 
@@ -1168,6 +1376,12 @@ export async function POST() {
 
             if (existingTable.length > 0) {
               tableId = existingTable[0].id;
+              // Update metadata in case segment/field/description changed
+              await execute(
+                `UPDATE agency_code_tables SET hl7_segment=$1, hl7_field=$2, description=$3, updated_at=NOW()
+                 WHERE id=$4`,
+                [table.segment, table.field, table.description, tableId]
+              );
             } else {
               const insertResult = await execute(
                 `INSERT INTO agency_code_tables (agency_id, table_name, hl7_segment, hl7_field, description, version, status)
@@ -1178,7 +1392,7 @@ export async function POST() {
               codeTablesSeeded++;
             }
 
-            // Upsert values
+            // Upsert values — INSERT new codes, UPDATE descriptions of existing codes
             for (let i = 0; i < table.values.length; i++) {
               const val = table.values[i];
               try {
@@ -1193,6 +1407,13 @@ export async function POST() {
                     [tableId, val.code, val.description, val.description, i + 1]
                   );
                   codeValuesSeeded++;
+                } else {
+                  // Update description in case it changed (CCS3 spec corrections)
+                  await execute(
+                    `UPDATE agency_code_values SET description=$1, display_text=$2, sort_order=$3, active=TRUE
+                     WHERE code_table_id=$4 AND code=$5`,
+                    [val.description, val.description, i + 1, tableId, val.code]
+                  );
                 }
               } catch (valErr) {
                 results.errors.push(`Code value ${table.name}/${val.code}: ${valErr}`);
@@ -1302,6 +1523,20 @@ export async function POST() {
           { rule_code: 'CROSS-DISCH-DATE-STATUS', rule_type: 'cross_field', severity: 'FATAL', field_name: 'discharge_date', segment: 'PV1', field_number: '45',
             applies_to: ['A03'], description: 'Discharge requires both date and status', error_template: 'Discharge date and status must both be present for A03',
             condition_json: '{"requires_field":"discharge_status","on_message_type":"A03"}' },
+
+          // Code table rules for new CCS3 V1.10 tables
+          { rule_code: 'CT-PID-11-9', rule_type: 'code_table', severity: 'WARNING', field_name: 'county_fips', segment: 'PID', field_number: '11.9',
+            applies_to: ['A01','A03'], description: 'County FIPS code must be valid Virginia code', error_template: 'County/City FIPS code (PID-11.9) value "{value}" is not a valid Virginia jurisdiction code', code_table_name: 'fips' },
+          { rule_code: 'CT-PR1-06-1', rule_type: 'code_table', severity: 'WARNING', field_name: 'service_modality', segment: 'PR1', field_number: '6.1',
+            applies_to: ['A01','A03','A08'], description: 'Service modality must be valid code (PR1.6.1)', error_template: 'Service modality (PR1-6.1) value "{value}" is not a valid DBHDS code', code_table_name: 'service_modality' },
+          { rule_code: 'CT-PR1-23-1', rule_type: 'code_table', severity: 'WARNING', field_name: 'service_location', segment: 'PR1', field_number: '23.1',
+            applies_to: ['A01','A03','A08'], description: 'Service location must be valid code (PR1.23.1)', error_template: 'Service location (PR1-23.1) value "{value}" is not a valid DBHDS code', code_table_name: 'service_location' },
+          { rule_code: 'CT-ZAA-22', rule_type: 'code_table', severity: 'WARNING', field_name: 'client_tran_type', segment: 'ZAA', field_number: '22',
+            applies_to: ['A01','A03','A08'], description: 'Client transaction type must be valid code (ZAA.22)', error_template: 'Client transaction type (ZAA-22) value "{value}" is not a valid DBHDS code', code_table_name: 'client_tran_type' },
+          { rule_code: 'CT-ZAA-23', rule_type: 'code_table', severity: 'WARNING', field_name: 'discharge_client_tran_type', segment: 'ZAA', field_number: '23',
+            applies_to: ['A03'], description: 'Discharge client transaction type must be valid code (ZAA.23)', error_template: 'Discharge client transaction type (ZAA-23) value "{value}" is not a valid DBHDS code', code_table_name: 'discharge_client_tran_type' },
+          { rule_code: 'CT-ZAA-49', rule_type: 'code_table', severity: 'WARNING', field_name: 'referral_destination', segment: 'ZAA', field_number: '49',
+            applies_to: ['A01','A03'], description: 'Referral destination must be valid code (ZAA.49/50)', error_template: 'Referral destination (ZAA-49/50) value "{value}" is not a valid DBHDS code', code_table_name: 'referral_destination' },
         ];
 
         for (const rule of validationRules) {
