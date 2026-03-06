@@ -328,31 +328,90 @@ BEGIN
             ExtractView.last_name,
             ExtractView.middle_name,
             ExtractView.date_of_birth,
-            ExtractView.gender_code,
-            ExtractView.race_code,
-            ExtractView.hispanic_origin_code,
-            ExtractView.military_status,
+            ExtractView.gender_code,            -- lkpGender (PID-8)
+                                                --   01A=Male | 02A=Female | 97A=Unknown | 98A=Not collected
+            ExtractView.race_code,              -- lkpRace (PID-10)
+                                                --   01A=Alaska Native | 02A=American Indian | 03A=Asian | 04A=Black/African American
+                                                --   05A=Native Hawaiian/Pacific Islander | 06A=White | 07A=Two or more races
+                                                --   10A=Asian Indian | 11A=Chinese | 12A=Filipino | 13A=Japanese | 14A=Korean | 15A=Vietnamese
+                                                --   97A=Unknown | 98A=Not collected
+            ExtractView.hispanic_origin_code,   -- lkpHispanic (PID-22)
+                                                --   01A=Mexican | 02A=Puerto Rican | 03A=Cuban | 04A=Other Hispanic
+                                                --   05A=Not of Hispanic Origin | 96A=Not applicable | 97A=Unknown | 98A=Not collected
+            ExtractView.military_status,        -- lkpMilitaryStatus (PID-27)
+                                                --   01A=Armed Forces/NG Retired | 01B=Armed Forces/NG Discharged
+                                                --   02A=Active Duty | 02B=Reserve | 02C=National Guard | 02D=Dependent Family Member
+                                                --   96A=Not Applicable | 97A=Unknown | 98A=Not collected
             ExtractView.ssn,
             ExtractView.street_address,
             ExtractView.city,
             ExtractView.state,
-            ExtractView.zip_code,
+            ExtractView.zip_code,               -- county_fips (PID-11.9) also required if county is sent:
+                                                --   lkpFIPS: 3-digit VA county codes (001-199) + city codes (510-840)
+                                                --   059=Fairfax County | 610=Falls Church City | 997=Out of State | 998=Homeless
+                                                --   Full list: docs/DBHDS_LOOKUP_TABLES_CCS3_V1.10.md
             ExtractView.phone,
             ExtractView.email,
 
             -- PV1 – visit
-            ExtractView.patient_class,
-            ExtractView.referral_source_code,
+            ExtractView.patient_class,          -- PV1-2: E=Emergency | O=Outpatient | I=Inpatient | P=Pre-Admit | N=Not applicable
+            ExtractView.referral_source_code,   -- lkpReferral (PV1-16)
+                                                --   01A=Individual/Self | 02A=Alcohol/Drug abuse provider | 03A=Other health care provider
+                                                --   04A=School | 05A=Employer/EAP | 06A=Other community | 07A=Court/Criminal justice
+                                                --   08A=TANF/SRS | 09A=IEC Transfer | 10A=Transfer from another CSB
+                                                --   97A=Unknown | 98A=Not collected
             ExtractView.admission_date,
             ExtractView.discharge_date,
-            ExtractView.discharge_status,
+            ExtractView.discharge_status,       -- lkpDischargeStatus (PV1-36) — required for A03 only
+                                                --   01A=Treatment Completed
+                                                --   02A=AMA (against medical advice)
+                                                --   03A=Non-compliance
+                                                --   03B=Administratively discontinued, CSB lost contact
+                                                --   04A=Transferred to another program/facility
+                                                --   05A=Incarcerated | 06A=Death
+                                                --   96A=Not applicable | 97A=Unknown | 98A=Not collected | 99A=Admission entered in error
 
             -- ZAA – behavioral health (fields 1-28)
-            ExtractView.zaa_type_of_residence,
-            ExtractView.zaa_school_attendance,
-            ExtractView.zaa_education_level,
-            ExtractView.zaa_employment_status,
-            ExtractView.zaa_prior_episodes,
+            ExtractView.zaa_type_of_residence,  -- lkpTypeOfResidence (ZAA-1)
+                                                --   01A=Shelter/homeless shelter | 01B=Homeless | 03A=Private Residence/Household
+                                                --   02A=Boarding Home | 02B=Foster Home | 02C=Licensed Home for Adults
+                                                --   02D=Community Residential | 02E=Residential Treatment | 02F=Nursing Home
+                                                --   02G=Inpatient Care | 02H=Local Jail | 02I=State Correctional | 02J=Other Institutional
+                                                --   42A=Crisis Resolution/Stabilization | 42B=Crisis/Respite Bed | 42C=Emergency Shelter
+                                                --   72A=Lives with Relatives | 97A=Unknown | 97B=Other residential | 98A=Not Collected
+            ExtractView.zaa_school_attendance,  -- lkpSchoolAttendance (ZAA-2): 01A=Yes | 02A=No | 96A=Not Applicable | 97A=Unknown | 98A=Not collected
+            ExtractView.zaa_education_level,    -- lkpEducation (ZAA-3)
+                                                --   00A=Never Attended | 00B=Pre-school/Head Start | 00C=Kindergarten
+                                                --   01A-12A=Grades 1-12 | 12C=Special Ed | 12D=Vocational Only
+                                                --   13A=College Yr1 | 14A=Yr2 | 15A=Yr3 | 16A=Yr4
+                                                --   17A=Post-grad (no degree) | 18A=Master's | 19A=Doctorate
+                                                --   97A=Unknown | 98A=Not Collected
+            ExtractView.zaa_employment_status,  -- lkpEmployment (ZAA-4)
+                                                --   01A=Full Time (35+h) | 02A=Part Time (<35h)
+                                                --   03A=Unemployed: seeking | 04A=Unemployed: not seeking
+                                                --   05A=Homemaker | 06A=Student | 07A=Retired | 08A=Disabled | 09A=Inmate
+                                                --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
+            ExtractView.zaa_prior_episodes,     -- lkpPriorEpisodes (ZAA-5)
+                                                --   00A=0 | 01A=1 | 02A=2 | 03A=3 | 04A=4 | 05A=5+
+                                                --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
+
+            -- Drug type / method / frequency / age of first use (primary, secondary, tertiary)
+            -- ── lkpTypeOfDrug (ZAA-6/10/14) ────────────────────────────────────────────────
+            --   01A=None | 02A=Alcohol | 03A=Cocaine/Crack | 04A=Marijuana | 05A=Heroin
+            --   06A=Non-Rx Methadone | 07A=Other opiates | 08A=PCP | 09A=Hallucinogens
+            --   10A=Meth/Speed | 11A=Other amphetamines | 12A=Other stimulants
+            --   13A=Benzodiazepines | 14A=Other tranquilizers | 15A=Barbiturates
+            --   16A=Other sedatives | 17A=Inhalants | 18A=OTC medications | 19A=Other
+            --   96A=Not applicable | 97A=Unknown | 99A=None reported
+            -- ── lkpMethodOfUse (ZAA-7/11/15) ───────────────────────────────────────────────
+            --   01A=Oral | 02A=Smoking | 03A=Inhalation | 04A=Injection (IV or IM) | 20A=Other
+            --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
+            -- ── lkpFrequencyOfUse (ZAA-8/12/16) ────────────────────────────────────────────
+            --   01A=No use past month | 02A=1-3x/month | 03A=1-2x/week | 04A=3-6x/week | 05A=Daily
+            --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
+            -- ── Age at First Use (ZAA-9/13/17) ──────────────────────────────────────────────
+            --   Numeric value 00-98 (actual age in years) — NOT a lookup code
+            --   Special codes only: 96A=Not Applicable | 97A=Unknown (asked) | 98A=Not Collected (not asked)
             ExtractView.zaa_drug_type_primary,
             ExtractView.zaa_method_primary,
             ExtractView.zaa_frequency_primary,
@@ -365,17 +424,41 @@ BEGIN
             ExtractView.zaa_method_tertiary,
             ExtractView.zaa_frequency_tertiary,
             ExtractView.zaa_age_first_use_tertiary,
-            ExtractView.zaa_arrests_prior_30,
-            ExtractView.zaa_social_connectedness,
-            ExtractView.zaa_smi_sed_status,
-            ExtractView.zaa_system_transaction_type,
-            ExtractView.zaa_client_transaction_type,
-            ExtractView.zaa_discharge_client_tran_type,
-            ExtractView.zaa_first_available_appt,
-            ExtractView.zaa_female_dependent_children,
-            ExtractView.zaa_independent_living,
-            ExtractView.zaa_pregnant_status,
-            ExtractView.zaa_gender_identity,
+
+            ExtractView.zaa_arrests_prior_30,   -- numeric count (no lkp table)
+            ExtractView.zaa_social_connectedness, -- lkpSocialConnectedness (ZAA-19)
+                                                --   01A=No participation past month | 01B=Not Applicable
+                                                --   02A=1-3x/month | 03A=1-2x/week | 04A=3-6x/week | 05A=Daily
+                                                --   97A=Unknown | 98A=Not Collected
+            ExtractView.zaa_smi_sed_status,     -- lkpSMISED (ZAA-20)
+                                                --   01A=Serious Mental Illness (SMI) | 02A=Serious Emotional Disturbance (SED)
+                                                --   03A=At Risk of SED | 04A=None
+                                                --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
+            ExtractView.zaa_system_transaction_type, -- ZAA-21: A=Add (new record) | C=Change (update) | D=Delete (void)
+            ExtractView.zaa_client_transaction_type, -- lkpClientTranType (ZAA-22)
+                                                --   MOT=Mandatory Outpatient Treatment | DAP=Discharge Assistance Program
+                                                --   MHI=MH Child/Adolescent Initiative | JDC=MH in Juvenile Detention
+                                                --   ACT=Assertive Community Treatment (PACT) | ATH=PATH (Homelessness)
+                                                --   WAV=DD HCBS Medicaid Waiver | ECM=DD Enhanced Case Management
+                                                --   MAT=Medication Assisted Treatment | RSS=Recovery Support Services
+                                                --   LNK=Project LINK | PSH=Permanent Supportive Housing | SVA=Step-VA
+                                                --   96A=Not Applicable
+            ExtractView.zaa_discharge_client_tran_type, -- lkpDischargeClientTranType (ZAA-23) — A03 only
+                                                --   (all lkpClientTranType codes above) PLUS:
+                                                --   D=Discharge (SA Client) | E=Discharge (MH Client) | U=Data Update (MH)
+                                                --   L=Discharge (ID/DD Client) | S=Discharge (Crisis Client)
+            ExtractView.zaa_first_available_appt, -- date (no lkp table)
+            ExtractView.zaa_female_dependent_children, -- numeric count (no lkp table)
+            ExtractView.zaa_independent_living, -- lkpYESNO (ZAA-25): 01A=Yes | 02A=No | 96A=N/A | 97A=Unknown | 98A=Not Collected
+            ExtractView.zaa_pregnant_status,    -- lkpYESNO (ZAA-26): 01A=Yes | 02A=No | 96A=N/A | 97A=Unknown | 98A=Not Collected
+                                                --   NOTE: only meaningful when gender_code = 02A (Female)
+            ExtractView.zaa_gender_identity,    -- lkpGenderIdentity (ZAA-28)
+                                                --   01A=Female | 02A=Male
+                                                --   03A=Female-to-Male (FTM)/Transgender Male/Trans Man
+                                                --   04A=Male-to-Female (MTF)/Transgender Female/Trans Woman
+                                                --   06A=Additional Gender Category/Other | 07A=Decline to answer
+                                                --   08A=Gender non-conforming
+                                                --   97A=Unknown (asked) | 98A=Not collected (not asked)
 
             -- ZAA – assessments (fields 29-52)
             ExtractView.zaa_assessment_columbia_date,
@@ -399,7 +482,17 @@ BEGIN
             ExtractView.zaa_assessment_dla20_date,
             ExtractView.zaa_assessment_dla20_value,
             ExtractView.zaa_assessment_referral_dest_date,
-            ExtractView.zaa_assessment_referral_dest_value,
+            ExtractView.zaa_assessment_referral_dest_value, -- lkpReferralDestination (ZAA-49/50)
+                                                --   01A=School System/Educational Authority | 02A=Part C Provider
+                                                --   03A=Psychiatric Residential Treatment (PRTF) | 04A=Family Assessment/CSA Office
+                                                --   05A=Other BH Provider incl. Health Dept | 06A=School System (adult)
+                                                --   07A=Private MH/SUD Outpatient | 08A=State Operated Hospital
+                                                --   09A=DD Services Care Provider | 10A=ICF/IID | 11A=Private Hospital
+                                                --   12A=Other Virginia CSB/BHA | 13A=DARS | 14A=Dept of Social Services
+                                                --   15A=Probation/Parole/Court | 16A=External Specialty Provider
+                                                --   17A=Residential SUD Facility | 18A=Nursing Facility
+                                                --   19A=Federal VHA | 20A=VA Dept of Veteran Services | 21A=Military Treatment Facility
+                                                --   22A=Public Health Dept | 23A=Primary Care Physician
             ExtractView.zaa_assessment_tuberculosis_date,
             ExtractView.zaa_assessment_tuberculosis_value,
 
@@ -442,7 +535,12 @@ BEGIN
             ExtractView.primary_diagnosis_start_date,
 
             -- Insurance – primary only; Pryzma accepts an insurances[] array per record
-            ExtractView.insurance_type,
+            ExtractView.insurance_type,         -- lkpInsuranceType (IN1-15)
+                                                --   01A=Private Insurance | 02A=Blue Cross/Blue Shield | 03A=Medicare
+                                                --   04A=Medicaid | 04B=FAMIS | 04C=Medicaid Managed Care | 04E=Has Medicaid Number
+                                                --   06A=HMO | 20A=Tricare | 20B=Medicaid + Supplemental
+                                                --   20C=Veterans Administration | 20D=Private Pay | 20E=Uninsured | 20F=Other
+                                                --   21A=None | 97A=Unknown | 98A=Not Collected | 99A=Entered in error
             ExtractView.plan_name,
             ExtractView.medicaid_number,
             ExtractView.policy_number,
