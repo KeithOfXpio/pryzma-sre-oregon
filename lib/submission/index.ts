@@ -2,9 +2,7 @@
  * Submission Format Abstraction Layer
  *
  * Provides a common interface for building submission messages/files
- * for different state agencies. Each agency has its own format:
- * - DBHDS (Virginia): HL7 v2.8 ADT messages
- * - AKAIMS (Alaska): Clinical file CSV upload
+ * for DBHDS (Virginia) HL7 v2.8 ADT message submission.
  */
 
 // =============================================================================
@@ -142,10 +140,14 @@ export interface SubmissionCustomerConfig {
   agencyName: string;
   customerName: string;
   ehrSystem: string;
-  /** The submission_format from customers table: 'hl7_v28' | 'akaims_csv' */
+  /** The submission_format from customers table (e.g., 'hl7_v28') */
   submissionFormat: string;
   /** Agency ID (FK to state_agencies) — needed for metadata-driven segment building */
   agencyId?: number;
+  /** MSH.5 — Receiving Application for individual messages (e.g., 'CSBDX') */
+  receivingApp?: string;
+  /** FHS.5 / BHS.5 — Receiving Application for batch file wrappers (e.g., 'DBHDSDX') */
+  batchReceivingApp?: string;
   /** Optional additional config from customers.config_json */
   extraConfig?: Record<string, unknown>;
 }
@@ -155,11 +157,10 @@ export interface SubmissionCustomerConfig {
 // =============================================================================
 
 /**
- * Interface that all submission format builders must implement.
- * Each agency format (HL7, AKAIMS CSV, etc.) provides its own implementation.
+ * Interface that submission format builders implement.
  */
 export interface SubmissionBuilder {
-  /** Format identifier (e.g., 'hl7_v28', 'akaims_csv') */
+  /** Format identifier (e.g., 'hl7_v28') */
   readonly formatType: string;
 
   /** File extension for output files (e.g., '.hl7', '.csv') */
@@ -170,8 +171,6 @@ export interface SubmissionBuilder {
 
   /**
    * Build submission content for a single patient record.
-   * For HL7: generates a complete ADT message.
-   * For AKAIMS: generates a CSV row.
    */
   buildRecord(
     record: PatientRecord,
@@ -182,8 +181,6 @@ export interface SubmissionBuilder {
 
   /**
    * Build a complete batch file from multiple records.
-   * For HL7: joins messages with CRLF separator.
-   * For AKAIMS: generates CSV with header row + data rows.
    */
   buildBatch(
     records: Array<{
@@ -196,8 +193,6 @@ export interface SubmissionBuilder {
 
   /**
    * Generate the output filename for a batch.
-   * For HL7: DBHDS_ADT_YYYYMMDDHHmmss.hl7
-   * For AKAIMS: AKAIMS_Clinical_YYYYMMDDHHmmss.csv
    */
   generateFileName(batchId: string, config: SubmissionCustomerConfig): string;
 }

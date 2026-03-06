@@ -1671,6 +1671,34 @@ export const fieldMetadataQueries = {
   },
 };
 
+// ============================================
+// User Queries (Keith Issue 2 - Users & Audit Trail)
+// ============================================
+
+export const userQueries = {
+  async getAll() {
+    return query('SELECT * FROM users WHERE active = TRUE ORDER BY name');
+  },
+  async getById(id: number) {
+    return queryOne('SELECT * FROM users WHERE id = $1', [id]);
+  },
+  async getByEmail(email: string) {
+    return queryOne('SELECT * FROM users WHERE email = $1', [email]);
+  },
+  async getByCustomer(customerId: number) {
+    return query('SELECT * FROM users WHERE customer_id = $1 AND active = TRUE ORDER BY name', [customerId]);
+  },
+  async insert(data: { email: string; name: string; role: string; customer_id?: number }) {
+    return queryOne(
+      `INSERT INTO users (email, name, role, customer_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, customer_id = EXCLUDED.customer_id, updated_at = NOW()
+       RETURNING *`,
+      [data.email, data.name, data.role, data.customer_id || null]
+    );
+  },
+};
+
 // Default export for backward compatibility
 export default {
   query,

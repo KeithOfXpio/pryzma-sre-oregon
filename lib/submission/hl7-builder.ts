@@ -2,9 +2,12 @@
  * HL7 v2.8 ADT Message Builder
  *
  * Generates DBHDS-compliant HL7 v2.8 ADT messages per the
- * DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v1.8 specification.
+ * DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v2.1 specification.
  *
- * Segments: MSH, EVN, PID, PV1, ZAA (52 fields), DG1 (repeatable), IN1 (repeatable)
+ * Segments: MSH, EVN, PID, PV1, ZAA (52 fields), DG1 (repeatable),
+ *           IN1 (repeatable), PR1 (repeatable), ZBB (conditional)
+ *
+ * Batch wrapping: FHS/BHS/BTS/FTS per spec section 3.2 for file-based submission.
  */
 
 import type {
@@ -53,10 +56,13 @@ function buildHL7Message(
   const segments: string[] = [];
 
   // MSH - Message Header per spec: MSH|^~\&|EHR|CSB_ID|CSBDX|AGENCY|timestamp||ADT^type|controlId|P|2.8
-  // MSH.3.1=Sending Application (EHR), MSH.4.1=Agency Code, MSH.5.1=CSBDX, MSH.6.1=Agency Name
+  // MSH.3.1=Sending Application (EHR), MSH.4.1=Agency Code, MSH.5.1=Receiving App, MSH.6.1=Agency Name
   const sendingApp = config.ehrSystem || 'EHR';
-  const receivingApp = 'CSBDX';
-  const receivingFacility = config.agencyName || 'DBHDS';
+  const receivingApp = config.receivingApp;
+  const receivingFacility = config.agencyName;
+  if (!receivingApp || !receivingFacility) {
+    throw new Error(`HL7 build failed: missing required config — receivingApp=${receivingApp ?? 'undefined'}, agencyName=${receivingFacility ?? 'undefined'}. Ensure customer config_json includes receivingApp.`);
+  }
   segments.push(
     `MSH|^~\\&|${sendingApp}|${config.agencyCode}|${receivingApp}|${receivingFacility}|${timestamp}||ADT^${record.message_type}|${messageControlId}|P|2.8||||||||||`
   );
@@ -70,7 +76,7 @@ function buildHL7Message(
   const patientName = `${record.last_name}^${record.first_name}`;
   const countyFips = record.county_fips || '';
   const address = record.street_address
-    ? `${record.street_address}^^${record.city || ''}^${record.state || 'VA'}^${record.zip_code || ''}^^^^^${countyFips}`
+    ? `${record.street_address}^^${record.city || ''}^${record.state || 'VA'}^${record.zip_code || ''}^^^^${countyFips}`
     : '';
   const ssn = record.ssn ? record.ssn.replace(/-/g, '') : '';
   const phoneEmail = record.phone ? `${record.phone}^^^${record.email || ''}` : '';
@@ -164,9 +170,21 @@ function buildHL7Message(
   // PR1 - Procedures (repeatable, v2.1 spec) — emit only if record has procedures
   if (record.procedures && Array.isArray(record.procedures)) {
     (record.procedures as any[]).forEach((proc, index) => {
-      segments.push(
-        `PR1|${index + 1}||${proc.code || ''}^${proc.description || ''}^${proc.coding_system || 'CPT'}|||${formatHL7Date(proc.date) || ''}||||${proc.modality || ''}|${proc.modifiers || ''}||||${proc.service_location || ''}|${proc.action_code || ''}`
-      );
+      // PR1 field positions per DBHDS V2.1 spec:
+      // PR1.1=SetID, PR1.3=Code^Desc^System, PR1.5=Date, PR1.6.1=Modality,
+      // PR1.16=Modifiers, PR1.19=ProcedureID, PR1.20=ActionCode, PR1.23=ServiceLocation
+      const pr1Fields = new Array(23).fill('');
+      pr1Fields[0] = String(index + 1);                                          // PR1.1  Set ID
+      // PR1.2 is empty
+      pr1Fields[2] = `${proc.code || ''}^${proc.description || ''}^${proc.coding_system || 'CPT'}`; // PR1.3
+      // PR1.4 is empty
+      pr1Fields[4] = formatHL7Date(proc.date) || '';                              // PR1.5  Procedure Date
+      pr1Fields[5] = proc.modality || '';                                         // PR1.6  Service Modality
+      pr1Fields[15] = proc.modifiers || '';                                       // PR1.16 Modifiers
+      pr1Fields[18] = proc.procedure_id || '';                                    // PR1.19 Procedure Identifier
+      pr1Fields[19] = proc.action_code || '';                                     // PR1.20 Action Code
+      pr1Fields[22] = proc.service_location || '';                                // PR1.23 Service Location
+      segments.push(`PR1|${pr1Fields.join('|')}`);
     });
   }
 
@@ -273,15 +291,76 @@ export class HL7Builder implements SubmissionBuilder {
       buildHL7Message(r.record, r.diagnoses, r.insurances, config)
     );
 
+    // Wrap with FHS/BHS/BTS/FTS for file-based submission
+    const { fileContent } = this.buildBatchFile(results, config);
+
     return {
-      fileContent: results.map(r => r.content).join('\r\n'),
+      fileContent,
       records: results,
       recordCount: results.length,
     };
   }
 
+  /**
+   * Build a complete batch file with FHS/BHS/BTS/FTS wrapping per DBHDS v2.1 spec section 3.2.
+   * Use this for file-based submission (Mirth pickup or SFTP).
+   *
+   * Structure:
+   *   FHS|...|{agencyCode}_{timestamp}_batch.txt|...||
+   *   BHS|...|{agencyCode}_{timestamp}_batch|...|
+   *   MSH|... (message 1)
+   *   EVN|...
+   *   ...
+   *   MSH|... (message N)
+   *   ...
+   *   BTS|{count}||
+   *   FTS|1|
+   */
+  buildBatchFile(
+    messages: BuildResult[],
+    config: SubmissionCustomerConfig,
+  ): { fileContent: string; fileName: string } {
+    const timestamp = formatHL7DateTime();
+    const fileName = `${config.agencyCode}_${timestamp}_batch.txt`;
+    const batchName = `${config.agencyCode}_${timestamp}_batch`;
+    const sendingApp = config.ehrSystem || 'EHR';
+    const fileControlId = `${Date.now()}`.slice(-10).padStart(10, '0');
+    const batchControlId = `${Date.now() + 1}`.slice(-10).padStart(10, '0');
+
+    if (!config.batchReceivingApp || !config.agencyName) {
+      throw new Error(`HL7 batch file build failed: missing required config — batchReceivingApp=${config.batchReceivingApp ?? 'undefined'}, agencyName=${config.agencyName ?? 'undefined'}. Ensure customer config_json includes batchReceivingApp.`);
+    }
+
+    // FHS - File Header per spec 3.2.2
+    // FHS.5 = batch-level receiving app (e.g., DBHDSDX), different from MSH.5 (e.g., CSBDX)
+    const fhs = `FHS|^~\\&|${sendingApp}|${config.agencyCode}|${config.batchReceivingApp}|${config.agencyName}|${timestamp}||${fileName}||${fileControlId}||`;
+
+    // BHS - Batch Header per spec 3.2.3
+    const bhs = `BHS|^~\\&|${sendingApp}|${config.agencyCode}|${config.batchReceivingApp}|${config.agencyName}|${timestamp}||${batchName}||${batchControlId}|`;
+
+    // BTS - Batch Trailer per spec 3.2.4
+    const bts = `BTS|${messages.length}||${messages.length}`;
+
+    // FTS - File Trailer per spec 3.2.5 (1 batch per file)
+    const fts = `FTS|1|`;
+
+    // Assemble: FHS + BHS + messages (separated by \r\n) + BTS + FTS
+    const parts = [
+      fhs,
+      bhs,
+      ...messages.map(m => m.content),
+      bts,
+      fts,
+    ];
+
+    return {
+      fileContent: parts.join('\r\n'),
+      fileName,
+    };
+  }
+
   generateFileName(batchId: string, config: SubmissionCustomerConfig): string {
-    const agencyLabel = config.agencyName.replace(/[^a-zA-Z0-9]/g, '');
-    return `${agencyLabel}_ADT_${formatHL7DateTime()}${this.fileExtension}`;
+    // Per DBHDS spec: {3-digit CSB ID}_{DateTimestamp}_batch.txt
+    return `${config.agencyCode}_${formatHL7DateTime()}_batch.txt`;
   }
 }

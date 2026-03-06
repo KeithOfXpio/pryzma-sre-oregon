@@ -56,6 +56,10 @@ interface DbRule {
   max_length: number | null;
   condition_json: any;
   custom_validator_key: string | null;
+  depends_on_rule: string | null;
+  error_group: string | null;
+  execution_order: number | null;
+  root_cause_message: string | null;
 }
 
 // In-memory rule cache (keyed by agencyId)
@@ -87,12 +91,24 @@ export async function validateRecordForAgency(
   // Also load full code tables for suggested-fix lookups
   const codeTables = await getAllCodeTablesForAgency(agencyId);
 
-  // Execute each rule
-  for (const rule of rules) {
+  // Sort rules by execution_order for dependency-aware execution
+  const sortedRules = [...rules].sort(
+    (a, b) => (a.execution_order ?? 100) - (b.execution_order ?? 100)
+  );
+  const failedRules = new Set<string>();
+
+  // Execute each rule with dependency checking
+  for (const rule of sortedRules) {
+    // Skip if dependency rule already failed
+    if (rule.depends_on_rule && failedRules.has(rule.depends_on_rule)) continue;
+
     // Skip if rule doesn't apply to this message type
     if (rule.applies_to_message_types && rule.applies_to_message_types.length > 0) {
       if (!rule.applies_to_message_types.includes(messageType)) continue;
     }
+
+    const errorsBefore = errors.length;
+    const warningsBefore = warnings.length;
 
     switch (rule.rule_type) {
       case 'required_field':
@@ -113,16 +129,28 @@ export async function validateRecordForAgency(
       case 'custom':
         executeCustomRule(rule, record, errors, warnings);
         break;
+      // quality_threshold is batch-level only — handled in validateBatchForAgency, skip here
+      case 'quality_threshold':
+        break;
+    }
+
+    // Track if this rule produced new errors or warnings
+    if (errors.length > errorsBefore || warnings.length > warningsBefore) {
+      failedRules.add(rule.rule_code);
     }
   }
 
-  const fatalCount = errors.filter(e => e.severity === 'FATAL').length;
-  const warningCount = warnings.length;
+  // Deduplicate grouped errors into summary entries
+  const deduplicatedErrors = deduplicateByGroup(errors, sortedRules);
+  const deduplicatedWarnings = deduplicateByGroup(warnings, sortedRules);
+
+  const fatalCount = deduplicatedErrors.filter(e => e.severity === 'FATAL').length;
+  const warningCount = deduplicatedWarnings.length;
 
   return {
     valid: fatalCount === 0,
-    errors,
-    warnings,
+    errors: deduplicatedErrors,
+    warnings: deduplicatedWarnings,
     fatalCount,
     warningCount,
   };
@@ -143,6 +171,7 @@ export async function validateBatchForAgency(
     warnings: number;
     errorsByField: Record<string, number>;
     errorsByCode: Record<string, number>;
+    qualityWarnings: Array<{ field: string; ruleCode: string; message: string; severity: 'WARNING' }>;
   };
 }> {
   // Pre-warm caches once for the batch
@@ -166,6 +195,44 @@ export async function validateBatchForAgency(
     }
   }
 
+  // Batch-level quality threshold checks
+  const rules = await loadRules(agencyId);
+  const qualityRules = rules.filter(r => r.rule_type === 'quality_threshold');
+  const qualityWarnings: Array<{ field: string; ruleCode: string; message: string; severity: 'WARNING' }> = [];
+
+  for (const rule of qualityRules) {
+    const condition = rule.condition_json as any;
+    if (!condition?.threshold_percent || !condition?.flagged_codes) continue;
+
+    const flaggedCodes: string[] = condition.flagged_codes;
+    const threshold: number = condition.threshold_percent;
+
+    let flaggedCount = 0;
+    let totalWithValue = 0;
+
+    for (const r of results) {
+      const value = r.record[rule.field_name];
+      if (value && String(value).trim() !== '') {
+        totalWithValue++;
+        if (flaggedCodes.includes(String(value))) {
+          flaggedCount++;
+        }
+      }
+    }
+
+    if (totalWithValue > 0) {
+      const percent = (flaggedCount / totalWithValue) * 100;
+      if (percent > threshold) {
+        qualityWarnings.push({
+          field: rule.field_name,
+          ruleCode: rule.rule_code,
+          message: `${rule.field_name}: ${percent.toFixed(1)}% of records (${flaggedCount}/${totalWithValue}) use unknown/uncollected codes, exceeding ${threshold}% threshold`,
+          severity: 'WARNING',
+        });
+      }
+    }
+  }
+
   return {
     results,
     summary: {
@@ -175,6 +242,7 @@ export async function validateBatchForAgency(
       warnings: results.filter(r => r.result.warningCount > 0).length,
       errorsByField,
       errorsByCode,
+      qualityWarnings,
     },
   };
 }
@@ -206,6 +274,52 @@ export function invalidateRuleCache(agencyId?: number): void {
   } else {
     ruleCache.clear();
   }
+}
+
+// ============================================
+// Error Group Deduplication
+// ============================================
+
+/**
+ * Collapse errors that share an error_group into a single summary error.
+ * The summary uses root_cause_message from the first rule in the group that fired.
+ */
+function deduplicateByGroup(
+  errors: ValidationError[],
+  rules: DbRule[]
+): ValidationError[] {
+  const ruleMap = new Map<string, DbRule>();
+  for (const r of rules) ruleMap.set(r.rule_code, r);
+
+  const grouped = new Map<string, ValidationError[]>();
+  const ungrouped: ValidationError[] = [];
+
+  for (const err of errors) {
+    const rule = ruleMap.get(err.code);
+    if (rule?.error_group) {
+      const existing = grouped.get(rule.error_group) || [];
+      existing.push(err);
+      grouped.set(rule.error_group, existing);
+    } else {
+      ungrouped.push(err);
+    }
+  }
+
+  const summaries: ValidationError[] = [];
+  for (const [groupName, groupErrors] of Array.from(grouped.entries())) {
+    if (groupErrors.length === 0) continue;
+    const firstRule = rules.find(r => r.error_group === groupName && r.root_cause_message);
+    const summaryMessage = firstRule?.root_cause_message
+      || `${groupErrors.length} related errors in ${groupName}: ${groupErrors[0].message}`;
+
+    summaries.push({
+      ...groupErrors[0],
+      message: summaryMessage,
+      severity: groupErrors.some(e => e.severity === 'FATAL') ? 'FATAL' : groupErrors[0].severity,
+    });
+  }
+
+  return [...ungrouped, ...summaries];
 }
 
 // ============================================
@@ -899,7 +1013,7 @@ function makeError(rule: DbRule, currentValue: string | null | undefined, detail
 function parseDate(dateStr: string, format?: string): Date | null {
   if (!dateStr) return null;
 
-  // Handle MM/DD/YYYY format (AKAIMS)
+  // Handle MM/DD/YYYY format
   if (format === 'MM/DD/YYYY' || /^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) {
     const parts = dateStr.split('/');
     if (parts.length === 3) {

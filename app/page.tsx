@@ -384,7 +384,7 @@ export default function Dashboard() {
   const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code;
   const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
   const submissionFormat = currentCustomer?.submission_format || 'hl7_v28';
-  const formatLabel = submissionFormat === 'hl7_v28' ? 'HL7 v2.8' : submissionFormat === 'akaims_csv' ? 'AKAIMS' : submissionFormat;
+  const formatLabel = submissionFormat === 'hl7_v28' ? 'HL7 v2.8' : submissionFormat;
 
   // Show explainer for a term (only if explainer mode is on)
   function showExplainer(term: string, e?: React.MouseEvent) {

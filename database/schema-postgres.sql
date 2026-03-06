@@ -945,3 +945,109 @@ CREATE TABLE IF NOT EXISTS agency_field_mappings (
 
 CREATE INDEX IF NOT EXISTS idx_agency_field_mappings_agency ON agency_field_mappings(agency_id, target_format);
 CREATE INDEX IF NOT EXISTS idx_agency_field_mappings_catalog ON agency_field_mappings(field_catalog_id);
+
+-- =============================================================================
+-- Users + Audit Trail (Migration 011 — Keith Issue 2)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'viewer',
+    customer_id INTEGER REFERENCES customers(id),
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_customer ON users(customer_id);
+CREATE INDEX IF NOT EXISTS idx_users_active ON users(active) WHERE active = TRUE;
+
+-- Audit trail columns on existing tables
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'batches' AND column_name = 'initiated_by_user_id') THEN
+        ALTER TABLE batches ADD COLUMN initiated_by_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'batches' AND column_name = 'trigger_type') THEN
+        ALTER TABLE batches ADD COLUMN trigger_type TEXT DEFAULT 'manual';
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'preflight_batches' AND column_name = 'initiated_by_user_id') THEN
+        ALTER TABLE preflight_batches ADD COLUMN initiated_by_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'hl7_ack_responses' AND column_name = 'processed_by_user_id') THEN
+        ALTER TABLE hl7_ack_responses ADD COLUMN processed_by_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'pipeline_logs' AND column_name = 'user_id') THEN
+        ALTER TABLE pipeline_logs ADD COLUMN user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'rejection_queue' AND column_name = 'assigned_to_user_id') THEN
+        ALTER TABLE rejection_queue ADD COLUMN assigned_to_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'rejection_queue' AND column_name = 'fixed_by_user_id') THEN
+        ALTER TABLE rejection_queue ADD COLUMN fixed_by_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'rejection_queue' AND column_name = 'dismissed_by_user_id') THEN
+        ALTER TABLE rejection_queue ADD COLUMN dismissed_by_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'preflight_error_status' AND column_name = 'fixed_by_user_id') THEN
+        ALTER TABLE preflight_error_status ADD COLUMN fixed_by_user_id INTEGER REFERENCES users(id);
+    END IF;
+END $$;
+
+-- =============================================================================
+-- Rule Dependencies + Cascade Validation (Migration 012 — Keith Issue 3)
+-- =============================================================================
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'validation_rules' AND column_name = 'depends_on_rule') THEN
+        ALTER TABLE validation_rules ADD COLUMN depends_on_rule TEXT;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'validation_rules' AND column_name = 'error_group') THEN
+        ALTER TABLE validation_rules ADD COLUMN error_group TEXT;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'validation_rules' AND column_name = 'execution_order') THEN
+        ALTER TABLE validation_rules ADD COLUMN execution_order INTEGER DEFAULT 100;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'validation_rules' AND column_name = 'root_cause_message') THEN
+        ALTER TABLE validation_rules ADD COLUMN root_cause_message TEXT;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_validation_rules_exec_order ON validation_rules(agency_id, execution_order);

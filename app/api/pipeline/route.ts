@@ -34,7 +34,7 @@ import type {
   InsuranceRecord,
   SubmissionCustomerConfig,
 } from '@/lib/submission/index';
-import { formatHL7Date } from '@/lib/submission/hl7-builder';
+import { formatHL7Date, HL7Builder } from '@/lib/submission/hl7-builder';
 import fs from 'fs';
 import path from 'path';
 
@@ -236,11 +236,13 @@ export async function POST(request: NextRequest) {
       submissionFormat = customer.submission_format || 'hl7_v28';
       customerConfig = {
         agencyCode,
-        agencyName: customer.agency_name || 'DBHDS',
+        agencyName: customer.agency_name,
         customerName: customer.name,
         ehrSystem: customer.ehr_system || 'EHR',
         submissionFormat,
         agencyId,
+        receivingApp: (customer.config_json as any)?.receivingApp,
+        batchReceivingApp: (customer.config_json as any)?.batchReceivingApp,
       };
     } else {
       // Default: look up first customer (backward compat for existing callers)
@@ -251,11 +253,13 @@ export async function POST(request: NextRequest) {
         submissionFormat = defaultCustomer.submission_format || 'hl7_v28';
         customerConfig = {
           agencyCode,
-          agencyName: defaultCustomer.agency_name || 'DBHDS',
+          agencyName: defaultCustomer.agency_name,
           customerName: defaultCustomer.name,
           ehrSystem: defaultCustomer.ehr_system || 'NextGen',
           submissionFormat,
           agencyId,
+          receivingApp: (defaultCustomer.config_json as any)?.receivingApp,
+          batchReceivingApp: (defaultCustomer.config_json as any)?.batchReceivingApp,
         };
       } else {
         return NextResponse.json(
@@ -407,6 +411,13 @@ export async function POST(request: NextRequest) {
           record,
         });
         validCount++;
+
+        // Wire dead column: update visit with last submitted timestamp (Keith Issue 2)
+        await query(
+          'UPDATE patient_visits SET last_submitted_at = NOW(), last_submitted_type = $1 WHERE id = $2',
+          [record.message_type, record.visit_id]
+        );
+
       } else {
         rejectedCount++;
       }
@@ -456,14 +467,15 @@ export async function POST(request: NextRequest) {
 
         console.log(`${customerConfig.agencyName} submission complete: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings`);
       } else {
-        // File-based submission (Mirth pickup for HL7, or output file for other formats)
-        const fileName = builder.generateFileName(batchId, customerConfig);
-        hl7FilePath = path.join(MIRTH_OUTPUT_DIR, fileName);
-
-        // Join pre-built content with format-appropriate separator
-        const fileContent = validMessages.map(m => m.content).join(submissionFormat === 'hl7_v28' ? '\r\n' : '\n');
-        fs.writeFileSync(hl7FilePath, fileContent);
-        console.log(`Wrote ${validMessages.length} records to ${hl7FilePath} for pickup`);
+        // File-based submission (Mirth pickup) with FHS/BHS/BTS/FTS wrapping per DBHDS v2.1 spec
+        const hl7Builder = builder as HL7Builder;
+        const batchFile = hl7Builder.buildBatchFile(
+          validMessages.map(m => ({ content: m.content, trackingId: m.trackingId })),
+          customerConfig,
+        );
+        hl7FilePath = path.join(MIRTH_OUTPUT_DIR, batchFile.fileName);
+        fs.writeFileSync(hl7FilePath, batchFile.fileContent);
+        console.log(`Wrote ${validMessages.length} records to ${hl7FilePath} (FHS/BHS wrapped) for pickup`);
       }
     }
 

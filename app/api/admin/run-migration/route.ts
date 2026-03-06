@@ -13,6 +13,10 @@ export async function POST(request: NextRequest) {
       '007_submission_status_view',
       '008_fix_zbb_columns',
       '009_fix_insurances_columns',
+      '009_nextgen_timestamps_and_extraction_id',
+      '010_submission_status_view_v2',
+      '011_users_and_audit_trail',
+      '012_rule_dependencies',
     ];
 
     if (!migration || !allowedMigrations.includes(migration)) {
@@ -138,6 +142,41 @@ export async function POST(request: NextRequest) {
       await execute(`ALTER TABLE insurances ADD COLUMN IF NOT EXISTS plan_expiration_date DATE`);
     }
 
+    if (migration === '011_users_and_audit_trail') {
+      // Users table
+      await execute(`CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'viewer',
+        customer_id INTEGER REFERENCES customers(id),
+        active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      )`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_users_customer ON users(customer_id)`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_users_active ON users(active) WHERE active = TRUE`);
+      // Audit trail columns
+      await execute(`ALTER TABLE batches ADD COLUMN IF NOT EXISTS initiated_by_user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE batches ADD COLUMN IF NOT EXISTS trigger_type TEXT DEFAULT 'manual'`);
+      await execute(`ALTER TABLE preflight_batches ADD COLUMN IF NOT EXISTS initiated_by_user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE hl7_ack_responses ADD COLUMN IF NOT EXISTS processed_by_user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE pipeline_logs ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE rejection_queue ADD COLUMN IF NOT EXISTS assigned_to_user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE rejection_queue ADD COLUMN IF NOT EXISTS fixed_by_user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE rejection_queue ADD COLUMN IF NOT EXISTS dismissed_by_user_id INTEGER REFERENCES users(id)`);
+      await execute(`ALTER TABLE preflight_error_status ADD COLUMN IF NOT EXISTS fixed_by_user_id INTEGER REFERENCES users(id)`);
+    }
+
+    if (migration === '012_rule_dependencies') {
+      await execute(`ALTER TABLE validation_rules ADD COLUMN IF NOT EXISTS depends_on_rule TEXT`);
+      await execute(`ALTER TABLE validation_rules ADD COLUMN IF NOT EXISTS error_group TEXT`);
+      await execute(`ALTER TABLE validation_rules ADD COLUMN IF NOT EXISTS execution_order INTEGER DEFAULT 100`);
+      await execute(`ALTER TABLE validation_rules ADD COLUMN IF NOT EXISTS root_cause_message TEXT`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_validation_rules_exec_order ON validation_rules(agency_id, execution_order)`);
+    }
+
     return NextResponse.json({
       success: true,
       message: `Migration ${migration} applied successfully`,
@@ -161,6 +200,10 @@ export async function GET() {
       { name: '007_submission_status_view', description: 'Create submission_status view for NextGen SP integration' },
       { name: '008_fix_zbb_columns', description: 'Fix ZBB columns: drop wrong 004 columns, add correct V2.1 spec columns' },
       { name: '009_fix_insurances_columns', description: 'Add missing plan_effective_date and plan_expiration_date to insurances table' },
+      { name: '009_nextgen_timestamps_and_extraction_id', description: 'Add NextGen timestamps and extraction_id columns' },
+      { name: '010_submission_status_view_v2', description: 'Create submission_status view v2 for NextGen SP' },
+      { name: '011_users_and_audit_trail', description: 'Users table + audit trail columns on batches, rejections, preflight' },
+      { name: '012_rule_dependencies', description: 'Cascade validation: depends_on_rule, error_group, execution_order, root_cause_message' },
     ]
   });
 }
