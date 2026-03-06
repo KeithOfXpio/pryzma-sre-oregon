@@ -1,6 +1,6 @@
 # Pryzma SRE — Change Specification for NextGen SP Integration
 **Author:** Keith (via Claude)
-**Date:** 2026-02-24 (updated 2026-03-05)
+**Date:** 2026-02-24 (updated 2026-03-06)
 **Branch:** `claude/elastic-herschel` → PR #1 | `claude/pedantic-fermi`
 **For:** Thad
 **Status:** SRE IMPLEMENTATION COMPLETE — BLOCKED ON NEXTGEN (see Current Status below)
@@ -571,6 +571,91 @@ as the NextGen county field. Verify the SP is passing county in the correct 3-di
 
 ---
 
+## Section 8 — NextGen Crosswalk Pattern (`fn_extract_dbhds_code`)
+
+### The Problem
+
+DBHDS requires bare coded values in every HL7 field (e.g., `11A` for "Assisted Living
+Facility"). NextGen list fields return the human-readable **display label**, not the code.
+Without a crosswalk, each of the ~30 coded fields in the SP would require a CASE statement
+enumerating every description-to-code mapping — fragile to maintain and prone to drift.
+
+An alternative of returning the raw code from NextGen is not possible for these field types
+in NextGen's list configuration.
+
+### The Approach
+
+NextGen list fields are configured to **append the DBHDS code to the display value**:
+
+```
+Display value in NextGen:  "Assisted Living Facility - 11A"
+```
+
+The SP extracts the trailing code via `dbo.fn_extract_dbhds_code()` (Section 2a of the SP
+template), submitting only `11A` to Pryzma. The NextGen admin owns the mapping — if a code
+ever changes, they update the NextGen list item; no SP change required.
+
+### The UDF — `dbo.fn_extract_dbhds_code`
+
+Added to `docs/nextgen-sp-pryzma-push.sql` as **Section 2a**. Behaviour:
+
+```sql
+dbo.fn_extract_dbhds_code('Assisted Living Facility - 11A')  →  '11A'
+dbo.fn_extract_dbhds_code('DD HCBS - Medicaid funded - WAV') →  'WAV'   -- last-occurrence split
+dbo.fn_extract_dbhds_code('11A')                             →  '11A'   -- bare code: pass through
+dbo.fn_extract_dbhds_code('17')                              →  '17'    -- numeric age: pass through
+dbo.fn_extract_dbhds_code(NULL)                              →  NULL
+```
+
+Uses **last-occurrence** of ` - ` (space-dash-space) as the split point. This correctly
+handles descriptions that themselves contain ` - `, such as the WAV client transaction type:
+`"DD HCBS - Medicaid funded - WAV"` → `"WAV"`.
+
+### NextGen Admin Action Required
+
+Each of the 32 DBHDS-coded list fields below must be configured in NextGen so every list
+item's display text ends with ` - <code>`. The valid codes for each table are in
+`docs/DBHDS_LOOKUP_TABLES_CCS3_V1.10.md` and as inline comments in the SP SELECT.
+
+| SP Field | DBHDS Table | Notes |
+|---|---|---|
+| `gender_code` | lkpGender | PID-8 |
+| `race_code` | lkpRace | PID-10 |
+| `hispanic_origin_code` | lkpHispanic | PID-22 |
+| `military_status` | lkpMilitaryStatus | PID-27 |
+| `referral_source_code` | lkpReferral | PV1-16 |
+| `discharge_status` | lkpDischargeStatus | PV1-36; A03 only |
+| `zaa_type_of_residence` | lkpTypeOfResidence | ZAA-1 |
+| `zaa_school_attendance` | lkpSchoolAttendance | ZAA-2 |
+| `zaa_education_level` | lkpEducation | ZAA-3 |
+| `zaa_employment_status` | lkpEmployment | ZAA-4 |
+| `zaa_prior_episodes` | lkpPriorEpisodes | ZAA-5 |
+| `zaa_drug_type_primary/secondary/tertiary` | lkpTypeOfDrug | ZAA-6/10/14 |
+| `zaa_method_primary/secondary/tertiary` | lkpMethodOfUse | ZAA-7/11/15 |
+| `zaa_frequency_primary/secondary/tertiary` | lkpFrequencyOfUse | ZAA-8/12/16 |
+| `zaa_age_first_use_primary/secondary/tertiary` | Special codes only | ZAA-9/13/17; numeric 00–98 passes through unchanged |
+| `zaa_social_connectedness` | lkpSocialConnectedness | ZAA-19 |
+| `zaa_smi_sed_status` | lkpSMISED | ZAA-20 |
+| `zaa_client_transaction_type` | lkpClientTranType | ZAA-22 |
+| `zaa_discharge_client_tran_type` | lkpDischargeClientTranType | ZAA-23; A03 only |
+| `zaa_independent_living` | lkpYESNO | ZAA-25 |
+| `zaa_pregnant_status` | lkpYESNO | ZAA-26 |
+| `zaa_gender_identity` | lkpGenderIdentity | ZAA-28 |
+| `zaa_assessment_referral_dest_value` | lkpReferralDestination | ZAA-49/50 |
+| `insurance_type` | lkpInsuranceType | IN1-15 |
+
+### Fields NOT Using This Pattern
+
+These fields pass through the SP directly — no UDF wrapping:
+
+- **Free text:** `first_name`, `last_name`, `middle_name`, `ssn`, `street_address`, `city`, `state`, `zip_code`, `phone`, `email`
+- **Dates:** `date_of_birth`, `admission_date`, `discharge_date`, and all assessment dates
+- **System codes:** `patient_class` (HL7 standard E/O/I/P/N), `zaa_system_transaction_type` (A/C/D)
+- **Numeric counts:** `zaa_arrests_prior_30`, `zaa_female_dependent_children`
+- **IDs:** `consumer_id`, `visit_number`, `determined_msg_type`
+
+---
+
 ## Appendix A — JSON Payload Examples
 
 ### Push payload (after SP update)
@@ -653,3 +738,9 @@ No changes required to:
 |---|---|
 | `app/api/admin/seed/route.ts` | **MODIFY** — 6 new code tables, 12 corrected, upsert fix, 6 new validation rules |
 | `docs/DBHDS_LOOKUP_TABLES_CCS3_V1.10.md` | **NEW** — full code table reference sourced from CCS3 V1.10 |
+
+### Section 8 (NextGen crosswalk pattern — `claude/elastic-herschel`)
+
+| File | Change Type |
+|---|---|
+| `docs/nextgen-sp-pryzma-push.sql` | **MODIFY** — added `dbo.fn_extract_dbhds_code` UDF (Section 2a); wrapped all 32 lkp-coded SELECT fields with `dbo.fn_extract_dbhds_code(...) AS field_name`; added crosswalk comment block before SELECT |

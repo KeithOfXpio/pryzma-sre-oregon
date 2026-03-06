@@ -1,6 +1,6 @@
-/*
+﻿/*
 ================================================================================
-Purpose:    NextGen → Pryzma SRE Push: Stored Procedures and Supporting Objects
+Purpose:    NextGen â†’ Pryzma SRE Push: Stored Procedures and Supporting Objects
 
             Extracts new/changed behavioral health encounter records from the
             NextGen EHR database and pushes them to the Pryzma State Reporting
@@ -11,11 +11,12 @@ Purpose:    NextGen → Pryzma SRE Push: Stored Procedures and Supporting Object
               - A separate results-query run retrieves state ACK/NAK outcomes
 
             This file contains:
-              Section 1  –  Prerequisites and configuration
-              Section 2  –  Supporting table DDL
-              Section 3  –  usp_pryzma_dbhds_extract_push  (main push SP)
-              Section 4  –  usp_pryzma_results_query       (state ACK query SP)
-              Section 5  –  SQL Agent job definitions
+              Section 1  â€“  Prerequisites and configuration
+              Section 2  â€“  Supporting table DDL
+              Section 2a â€“  fn_extract_dbhds_code  (code crosswalk utility function)
+              Section 3  â€“  usp_pryzma_dbhds_extract_push  (main push SP)
+              Section 4  â€“  usp_pryzma_results_query       (state ACK query SP)
+              Section 5  â€“  SQL Agent job definitions
 
             Run order on first deploy:
               1. Review Section 1 (prerequisites)
@@ -25,17 +26,17 @@ Purpose:    NextGen → Pryzma SRE Push: Stored Procedures and Supporting Object
               5. Execute Section 5 (create SQL Agent jobs)
               6. Seed pryzma_sync_status with initial row (see Section 2 notes)
 
-Parameters: N/A — file-level script.  See individual SP headers for parameters.
+Parameters: N/A â€” file-level script.  See individual SP headers for parameters.
 
-Tables:     dbo.pryzma_sync_status      – write (created in Section 2)
-            dbo.pryzma_extraction_log   – write (created in Section 2)
-            dbo.pryzma_sp_run_log       – write (created in Section 2)
-            dbo.vw_pryzma_dbhds_extract – read  (must exist; see nextgen-sql-view-template.sql)
+Tables:     dbo.pryzma_sync_status      â€“ write (created in Section 2)
+            dbo.pryzma_extraction_log   â€“ write (created in Section 2)
+            dbo.pryzma_sp_run_log       â€“ write (created in Section 2)
+            dbo.vw_pryzma_dbhds_extract â€“ read  (must exist; see nextgen-sql-view-template.sql)
 
 Schedule:
-              8:00 AM  –  Pryzma_Push_Morning   (usp_pryzma_dbhds_extract_push)
-             12:00 PM  –  Pryzma_Push_Midday    (usp_pryzma_dbhds_extract_push)
-              4:00 PM  –  Pryzma_Results_Query  (usp_pryzma_results_query)
+              8:00 AM  â€“  Pryzma_Push_Morning   (usp_pryzma_dbhds_extract_push)
+             12:00 PM  â€“  Pryzma_Push_Midday    (usp_pryzma_dbhds_extract_push)
+              4:00 PM  â€“  Pryzma_Results_Query  (usp_pryzma_results_query)
 
             The 3:00 PM HL7 submission window to DBHDS is triggered by Pryzma
             internally.  The 4:00 PM run queries for ACK/NAK results from that
@@ -44,7 +45,7 @@ Schedule:
 Author:     Xpio Health LLC
 Created:    2026-02-23
 
-Notes:      - Targets SQL Server 2016–2019; uses OLE Automation for HTTP calls.
+Notes:      - Targets SQL Server 2016â€“2019; uses OLE Automation for HTTP calls.
               A commented SQL Server 2022 alternative is included in each SP.
             - The results query SP (Section 4) calls GET
               /api/v1/submission-status (deployed 2026-02-24).  It uses a
@@ -54,7 +55,7 @@ Notes:      - Targets SQL Server 2016–2019; uses OLE Automation for HTTP calls
 */
 
 -- ==============================================================================
--- SECTION 1 – PREREQUISITES
+-- SECTION 1 â€“ PREREQUISITES
 -- ==============================================================================
 /*
 Before deploying this script, a SQL Server DBA must run the following ONE TIME
@@ -78,7 +79,7 @@ NETWORK NOTE: The SQL Server instance must be able to reach:
 */
 
 -- ==============================================================================
--- SECTION 2 – SUPPORTING TABLE DDL
+-- SECTION 2 â€“ SUPPORTING TABLE DDL
 -- ==============================================================================
 
 -- ------------------------------------------------------------------------------
@@ -122,7 +123,7 @@ BEGIN
         PRINT 'Added last_results_query_at column to existing dbo.pryzma_sync_status.';
     END
     ELSE
-        PRINT 'dbo.pryzma_sync_status already exists — skipping create.';
+        PRINT 'dbo.pryzma_sync_status already exists â€” skipping create.';
 END
 GO
 
@@ -167,7 +168,7 @@ BEGIN
         PRINT 'Added ng_create_timestamp and ng_modify_timestamp to dbo.pryzma_extraction_log.';
     END
     ELSE
-        PRINT 'dbo.pryzma_extraction_log already has ng_create_timestamp — skipping upgrade.';
+        PRINT 'dbo.pryzma_extraction_log already has ng_create_timestamp â€” skipping upgrade.';
 END
 GO
 
@@ -193,12 +194,67 @@ BEGIN
     PRINT 'Created dbo.pryzma_sp_run_log.';
 END
 ELSE
-    PRINT 'dbo.pryzma_sp_run_log already exists — skipping create.';
+    PRINT 'dbo.pryzma_sp_run_log already exists â€” skipping create.';
 GO
 
 
+
 -- ==============================================================================
--- SECTION 3 – usp_pryzma_dbhds_extract_push
+-- SECTION 2a - fn_extract_dbhds_code  (DBHDS code crosswalk utility function)
+-- ==============================================================================
+/*
+NextGen list fields are configured to return a combined Description - Code value,
+e.g. Assisted Living Facility - 11A rather than a bare DBHDS code.  This function
+extracts the trailing code from any such value so that Pryzma receives the exact
+code it validates against (e.g. 11A not Assisted Living Facility - 11A).
+
+Behaviour:
+  Assisted Living Facility - 11A          ->  11A     (normal case)
+  DD HCBS - Medicaid funded - WAV         ->  WAV     (last-occurrence split handles
+                                                         descriptions containing - )
+  11A                                     ->  11A     (bare code: pass through)
+  17                                      ->  17      (numeric age: pass through)
+  NULL                                    ->  NULL
+
+Configuration requirement for NextGen admins:
+  Each DBHDS-coded list field in NextGen must be configured to append  - code 
+  (space-dash-space followed by the DBHDS code) to the display value.  Example:
+    Display text:  Assisted Living Facility - 11A
+  All fields marked lkpXxx in the SELECT comments below require this
+  configuration.  Fields returning bare codes, dates, or numeric values do NOT.
+*/
+IF OBJECT_ID('dbo.fn_extract_dbhds_code', 'FN') IS NOT NULL
+    DROP FUNCTION dbo.fn_extract_dbhds_code;
+GO
+
+CREATE FUNCTION dbo.fn_extract_dbhds_code (
+    @combined_value  VARCHAR(500)
+)
+RETURNS VARCHAR(20)
+AS
+BEGIN
+    -- Extracts the DBHDS code appended to the end of a combined Description - Code
+    -- string.  Uses LAST-occurrence of ' - ' (space-dash-space) as the split point
+    -- so descriptions that themselves contain ' - ' are handled correctly.
+    DECLARE @reversed  VARCHAR(500);
+    DECLARE @sep_pos   INT;
+
+    IF @combined_value IS NULL
+        RETURN NULL;
+
+    SET @reversed = REVERSE(RTRIM(@combined_value));
+    SET @sep_pos  = CHARINDEX(' - ', @reversed);
+
+    IF @sep_pos > 0
+        -- Trim the code from the end of the reversed string, then un-reverse it.
+        RETURN RTRIM(LTRIM(REVERSE(LEFT(@reversed, @sep_pos - 1))));
+
+    -- No ' - ' separator: value is already a bare code or numeric.  Return as-is.
+    RETURN RTRIM(LTRIM(@combined_value));
+END;
+GO
+-- ==============================================================================
+-- SECTION 3 â€“ usp_pryzma_dbhds_extract_push
 -- ==============================================================================
 /*
 ================================================================================
@@ -213,23 +269,23 @@ Purpose:    Extracts new/changed behavioral health records from NextGen via
             On failure, the sync timestamp is NOT advanced so the next run
             retries the same window automatically.
 
-Parameters: @agency_code     VARCHAR(10)  – Agency reporting code used in HL7 MSH-4.
+Parameters: @agency_code     VARCHAR(10)  â€“ Agency reporting code used in HL7 MSH-4.
                                             Default '23A' = Fairfax-Falls Church CSB.
                                             Must match a row in pryzma_sync_status.
-            @api_key         VARCHAR(200) – Pryzma bearer token. Passed from SQL
+            @api_key         VARCHAR(200) â€“ Pryzma bearer token. Passed from SQL
                                             Agent job step; never hard-coded here.
-            @pryzma_url      VARCHAR(500) – Pryzma base URL (no trailing slash).
+            @pryzma_url      VARCHAR(500) â€“ Pryzma base URL (no trailing slash).
                                             Default targets the Railway demo environment.
-            @batch_size      INT          – Records per HTTP POST. Default 100.
-            @force_full_sync BIT          – 0 = incremental (default).
+            @batch_size      INT          â€“ Records per HTTP POST. Default 100.
+            @force_full_sync BIT          â€“ 0 = incremental (default).
                                             1 = ignore last_sync_at; full historical load.
 
-Tables:     dbo.vw_pryzma_dbhds_extract  – read  (NextGen view; field names must match
+Tables:     dbo.vw_pryzma_dbhds_extract  â€“ read  (NextGen view; field names must match
                                                    ExtractRecord interface in
                                                    app/api/v1/extract/route.ts)
-            dbo.pryzma_sync_status        – read/write (sync window tracking)
-            dbo.pryzma_extraction_log     – write (per-record Pryzma response)
-            dbo.pryzma_sp_run_log         – write (run audit)
+            dbo.pryzma_sync_status        â€“ read/write (sync window tracking)
+            dbo.pryzma_extraction_log     â€“ write (per-record Pryzma response)
+            dbo.pryzma_sp_run_log         â€“ write (run audit)
 
 Author:     Xpio Health LLC
 Created:    2026-02-23
@@ -248,13 +304,13 @@ CREATE PROCEDURE dbo.usp_pryzma_dbhds_extract_push
     @agency_code        VARCHAR(10)     = '23A',    -- Fairfax-Falls Church CSB agency reporting code (MSH-4); see customers table
     @api_key            VARCHAR(200),               -- Pryzma bearer token; passed from SQL Agent job step (never hard-coded)
     @pryzma_url         VARCHAR(500)    = 'https://pryzma-sre-demo-production.up.railway.app',  -- Pryzma SRE demo/sandbox on Railway; replace with production URL for go-live
-    @batch_size         INT             = 100,      -- Records per HTTP POST; practical payload limit — no hard Pryzma API constraint documented
+    @batch_size         INT             = 100,      -- Records per HTTP POST; practical payload limit â€” no hard Pryzma API constraint documented
     @force_full_sync    BIT             = 0
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- ── Local variables ────────────────────────────────────────────────────
+    -- â”€â”€ Local variables â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     DECLARE @RunStartTime       DATETIME        = GETDATE();
     DECLARE @LastSync           DATETIME;
     DECLARE @ExtractionRunId    VARCHAR(100);
@@ -276,7 +332,7 @@ BEGIN
     DECLARE @OleHResult         INT;
     DECLARE @HttpStatusCode     INT;
 
-    -- ── Build endpoint ──────────────────────────────────────────────────────
+    -- â”€â”€ Build endpoint â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     SET @Endpoint       = @pryzma_url + '/api/v1/extract';
     -- Build a unique run ID: {agency_code}-{YYYYMMDD}-{HHmmss}  e.g. 23A-20260224-080012
     -- Pryzma stores this as extraction_id on each visit record, enabling the results-query
@@ -285,12 +341,12 @@ BEGIN
 
     BEGIN TRY
 
-        -- ── 1. Determine sync window ────────────────────────────────────────
+        -- â”€â”€ 1. Determine sync window â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         IF @force_full_sync = 1
         BEGIN
             SET @LastSync = '2000-01-01 00:00:00';
             -- Sentinel date: pre-dates all valid encounter records in any Fairfax CSB deployment
-            PRINT 'Force full sync requested — using cutoff date 2000-01-01.';
+            PRINT 'Force full sync requested â€” using cutoff date 2000-01-01.';
         END
         ELSE
         BEGIN
@@ -304,16 +360,21 @@ BEGIN
                 -- treat identically to force_full_sync to load all historical records.
                 SET @LastSync = '2000-01-01 00:00:00';
                 -- Sentinel date: pre-dates all valid encounter records in any Fairfax CSB deployment
-                PRINT 'No previous sync found — performing initial full load.';
+                PRINT 'No previous sync found â€” performing initial full load.';
             END
         END
 
-        -- ── 2. Fetch records into temp table ───────────────────────────────
+        -- â”€â”€ 2. Fetch records into temp table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- Column names must exactly match the ExtractRecord interface in
         -- app/api/v1/extract/route.ts.  vw_pryzma_dbhds_extract provides them
         -- in the correct shape; no mapping is required here.
         -- NOTE: vw_pryzma_dbhds_extract must exist in this database.
         --       See docs/nextgen-sql-view-template.sql for the view definition.
+        --
+        -- CROSSWALK: All DBHDS-coded list fields (marked lkpXxx in the comments) are
+        -- passed through dbo.fn_extract_dbhds_code() which strips the leading description
+        -- and returns just the DBHDS code.  Fields that carry dates, free text, numeric
+        -- counts, or system codes (A/C/D) are NOT wrapped.
         SELECT
             -- Row number used for offset-based batching; not sent to Pryzma
             ROW_NUMBER() OVER (ORDER BY (SELECT NULL))      AS RowNumber,
@@ -323,22 +384,22 @@ BEGIN
             ExtractView.consumer_id,
             ExtractView.visit_number,
 
-            -- PID – demographics
+            -- PID â€“ demographics
             ExtractView.first_name,
             ExtractView.last_name,
             ExtractView.middle_name,
             ExtractView.date_of_birth,
-            ExtractView.gender_code,            -- lkpGender (PID-8)
+            dbo.fn_extract_dbhds_code(ExtractView.gender_code) AS gender_code,            -- lkpGender (PID-8)
                                                 --   01A=Male | 02A=Female | 97A=Unknown | 98A=Not collected
-            ExtractView.race_code,              -- lkpRace (PID-10)
+            dbo.fn_extract_dbhds_code(ExtractView.race_code) AS race_code,              -- lkpRace (PID-10)
                                                 --   01A=Alaska Native | 02A=American Indian | 03A=Asian | 04A=Black/African American
                                                 --   05A=Native Hawaiian/Pacific Islander | 06A=White | 07A=Two or more races
                                                 --   10A=Asian Indian | 11A=Chinese | 12A=Filipino | 13A=Japanese | 14A=Korean | 15A=Vietnamese
                                                 --   97A=Unknown | 98A=Not collected
-            ExtractView.hispanic_origin_code,   -- lkpHispanic (PID-22)
+            dbo.fn_extract_dbhds_code(ExtractView.hispanic_origin_code) AS hispanic_origin_code,   -- lkpHispanic (PID-22)
                                                 --   01A=Mexican | 02A=Puerto Rican | 03A=Cuban | 04A=Other Hispanic
                                                 --   05A=Not of Hispanic Origin | 96A=Not applicable | 97A=Unknown | 98A=Not collected
-            ExtractView.military_status,        -- lkpMilitaryStatus (PID-27)
+            dbo.fn_extract_dbhds_code(ExtractView.military_status) AS military_status,        -- lkpMilitaryStatus (PID-27)
                                                 --   01A=Armed Forces/NG Retired | 01B=Armed Forces/NG Discharged
                                                 --   02A=Active Duty | 02B=Reserve | 02C=National Guard | 02D=Dependent Family Member
                                                 --   96A=Not Applicable | 97A=Unknown | 98A=Not collected
@@ -353,16 +414,16 @@ BEGIN
             ExtractView.phone,
             ExtractView.email,
 
-            -- PV1 – visit
+            -- PV1 â€“ visit
             ExtractView.patient_class,          -- PV1-2: E=Emergency | O=Outpatient | I=Inpatient | P=Pre-Admit | N=Not applicable
-            ExtractView.referral_source_code,   -- lkpReferral (PV1-16)
+            dbo.fn_extract_dbhds_code(ExtractView.referral_source_code) AS referral_source_code,   -- lkpReferral (PV1-16)
                                                 --   01A=Individual/Self | 02A=Alcohol/Drug abuse provider | 03A=Other health care provider
                                                 --   04A=School | 05A=Employer/EAP | 06A=Other community | 07A=Court/Criminal justice
                                                 --   08A=TANF/SRS | 09A=IEC Transfer | 10A=Transfer from another CSB
                                                 --   97A=Unknown | 98A=Not collected
             ExtractView.admission_date,
             ExtractView.discharge_date,
-            ExtractView.discharge_status,       -- lkpDischargeStatus (PV1-36) — required for A03 only
+            dbo.fn_extract_dbhds_code(ExtractView.discharge_status) AS discharge_status,       -- lkpDischargeStatus (PV1-36) â€” required for A03 only
                                                 --   01A=Treatment Completed
                                                 --   02A=AMA (against medical advice)
                                                 --   03A=Non-compliance
@@ -371,71 +432,71 @@ BEGIN
                                                 --   05A=Incarcerated | 06A=Death
                                                 --   96A=Not applicable | 97A=Unknown | 98A=Not collected | 99A=Admission entered in error
 
-            -- ZAA – behavioral health (fields 1-28)
-            ExtractView.zaa_type_of_residence,  -- lkpTypeOfResidence (ZAA-1)
+            -- ZAA â€“ behavioral health (fields 1-28)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_type_of_residence) AS zaa_type_of_residence,  -- lkpTypeOfResidence (ZAA-1)
                                                 --   01A=Shelter/homeless shelter | 01B=Homeless | 03A=Private Residence/Household
                                                 --   02A=Boarding Home | 02B=Foster Home | 02C=Licensed Home for Adults
                                                 --   02D=Community Residential | 02E=Residential Treatment | 02F=Nursing Home
                                                 --   02G=Inpatient Care | 02H=Local Jail | 02I=State Correctional | 02J=Other Institutional
                                                 --   42A=Crisis Resolution/Stabilization | 42B=Crisis/Respite Bed | 42C=Emergency Shelter
                                                 --   72A=Lives with Relatives | 97A=Unknown | 97B=Other residential | 98A=Not Collected
-            ExtractView.zaa_school_attendance,  -- lkpSchoolAttendance (ZAA-2): 01A=Yes | 02A=No | 96A=Not Applicable | 97A=Unknown | 98A=Not collected
-            ExtractView.zaa_education_level,    -- lkpEducation (ZAA-3)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_school_attendance) AS zaa_school_attendance,  -- lkpSchoolAttendance (ZAA-2): 01A=Yes | 02A=No | 96A=Not Applicable | 97A=Unknown | 98A=Not collected
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_education_level) AS zaa_education_level,    -- lkpEducation (ZAA-3)
                                                 --   00A=Never Attended | 00B=Pre-school/Head Start | 00C=Kindergarten
                                                 --   01A-12A=Grades 1-12 | 12C=Special Ed | 12D=Vocational Only
                                                 --   13A=College Yr1 | 14A=Yr2 | 15A=Yr3 | 16A=Yr4
                                                 --   17A=Post-grad (no degree) | 18A=Master's | 19A=Doctorate
                                                 --   97A=Unknown | 98A=Not Collected
-            ExtractView.zaa_employment_status,  -- lkpEmployment (ZAA-4)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_employment_status) AS zaa_employment_status,  -- lkpEmployment (ZAA-4)
                                                 --   01A=Full Time (35+h) | 02A=Part Time (<35h)
                                                 --   03A=Unemployed: seeking | 04A=Unemployed: not seeking
                                                 --   05A=Homemaker | 06A=Student | 07A=Retired | 08A=Disabled | 09A=Inmate
                                                 --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
-            ExtractView.zaa_prior_episodes,     -- lkpPriorEpisodes (ZAA-5)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_prior_episodes) AS zaa_prior_episodes,     -- lkpPriorEpisodes (ZAA-5)
                                                 --   00A=0 | 01A=1 | 02A=2 | 03A=3 | 04A=4 | 05A=5+
                                                 --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
 
             -- Drug type / method / frequency / age of first use (primary, secondary, tertiary)
-            -- ── lkpTypeOfDrug (ZAA-6/10/14) ────────────────────────────────────────────────
+            -- â”€â”€ lkpTypeOfDrug (ZAA-6/10/14) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             --   01A=None | 02A=Alcohol | 03A=Cocaine/Crack | 04A=Marijuana | 05A=Heroin
             --   06A=Non-Rx Methadone | 07A=Other opiates | 08A=PCP | 09A=Hallucinogens
             --   10A=Meth/Speed | 11A=Other amphetamines | 12A=Other stimulants
             --   13A=Benzodiazepines | 14A=Other tranquilizers | 15A=Barbiturates
             --   16A=Other sedatives | 17A=Inhalants | 18A=OTC medications | 19A=Other
             --   96A=Not applicable | 97A=Unknown | 99A=None reported
-            -- ── lkpMethodOfUse (ZAA-7/11/15) ───────────────────────────────────────────────
+            -- â”€â”€ lkpMethodOfUse (ZAA-7/11/15) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             --   01A=Oral | 02A=Smoking | 03A=Inhalation | 04A=Injection (IV or IM) | 20A=Other
             --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
-            -- ── lkpFrequencyOfUse (ZAA-8/12/16) ────────────────────────────────────────────
+            -- â”€â”€ lkpFrequencyOfUse (ZAA-8/12/16) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             --   01A=No use past month | 02A=1-3x/month | 03A=1-2x/week | 04A=3-6x/week | 05A=Daily
             --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
-            -- ── Age at First Use (ZAA-9/13/17) ──────────────────────────────────────────────
-            --   Numeric value 00-98 (actual age in years) — NOT a lookup code
+            -- â”€â”€ Age at First Use (ZAA-9/13/17) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            --   Numeric value 00-98 (actual age in years) â€” NOT a lookup code
             --   Special codes only: 96A=Not Applicable | 97A=Unknown (asked) | 98A=Not Collected (not asked)
-            ExtractView.zaa_drug_type_primary,
-            ExtractView.zaa_method_primary,
-            ExtractView.zaa_frequency_primary,
-            ExtractView.zaa_age_first_use_primary,
-            ExtractView.zaa_drug_type_secondary,
-            ExtractView.zaa_method_secondary,
-            ExtractView.zaa_frequency_secondary,
-            ExtractView.zaa_age_first_use_secondary,
-            ExtractView.zaa_drug_type_tertiary,
-            ExtractView.zaa_method_tertiary,
-            ExtractView.zaa_frequency_tertiary,
-            ExtractView.zaa_age_first_use_tertiary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_drug_type_primary) AS zaa_drug_type_primary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_method_primary) AS zaa_method_primary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_frequency_primary) AS zaa_frequency_primary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_age_first_use_primary) AS zaa_age_first_use_primary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_drug_type_secondary) AS zaa_drug_type_secondary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_method_secondary) AS zaa_method_secondary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_frequency_secondary) AS zaa_frequency_secondary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_age_first_use_secondary) AS zaa_age_first_use_secondary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_drug_type_tertiary) AS zaa_drug_type_tertiary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_method_tertiary) AS zaa_method_tertiary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_frequency_tertiary) AS zaa_frequency_tertiary,
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_age_first_use_tertiary) AS zaa_age_first_use_tertiary,
 
             ExtractView.zaa_arrests_prior_30,   -- numeric count (no lkp table)
-            ExtractView.zaa_social_connectedness, -- lkpSocialConnectedness (ZAA-19)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_social_connectedness) AS zaa_social_connectedness, -- lkpSocialConnectedness (ZAA-19)
                                                 --   01A=No participation past month | 01B=Not Applicable
                                                 --   02A=1-3x/month | 03A=1-2x/week | 04A=3-6x/week | 05A=Daily
                                                 --   97A=Unknown | 98A=Not Collected
-            ExtractView.zaa_smi_sed_status,     -- lkpSMISED (ZAA-20)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_smi_sed_status) AS zaa_smi_sed_status,     -- lkpSMISED (ZAA-20)
                                                 --   01A=Serious Mental Illness (SMI) | 02A=Serious Emotional Disturbance (SED)
                                                 --   03A=At Risk of SED | 04A=None
                                                 --   96A=Not Applicable | 97A=Unknown | 98A=Not Collected
             ExtractView.zaa_system_transaction_type, -- ZAA-21: A=Add (new record) | C=Change (update) | D=Delete (void)
-            ExtractView.zaa_client_transaction_type, -- lkpClientTranType (ZAA-22)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_client_transaction_type) AS zaa_client_transaction_type, -- lkpClientTranType (ZAA-22)
                                                 --   MOT=Mandatory Outpatient Treatment | DAP=Discharge Assistance Program
                                                 --   MHI=MH Child/Adolescent Initiative | JDC=MH in Juvenile Detention
                                                 --   ACT=Assertive Community Treatment (PACT) | ATH=PATH (Homelessness)
@@ -443,16 +504,16 @@ BEGIN
                                                 --   MAT=Medication Assisted Treatment | RSS=Recovery Support Services
                                                 --   LNK=Project LINK | PSH=Permanent Supportive Housing | SVA=Step-VA
                                                 --   96A=Not Applicable
-            ExtractView.zaa_discharge_client_tran_type, -- lkpDischargeClientTranType (ZAA-23) — A03 only
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_discharge_client_tran_type) AS zaa_discharge_client_tran_type, -- lkpDischargeClientTranType (ZAA-23) â€” A03 only
                                                 --   (all lkpClientTranType codes above) PLUS:
                                                 --   D=Discharge (SA Client) | E=Discharge (MH Client) | U=Data Update (MH)
                                                 --   L=Discharge (ID/DD Client) | S=Discharge (Crisis Client)
             ExtractView.zaa_first_available_appt, -- date (no lkp table)
             ExtractView.zaa_female_dependent_children, -- numeric count (no lkp table)
-            ExtractView.zaa_independent_living, -- lkpYESNO (ZAA-25): 01A=Yes | 02A=No | 96A=N/A | 97A=Unknown | 98A=Not Collected
-            ExtractView.zaa_pregnant_status,    -- lkpYESNO (ZAA-26): 01A=Yes | 02A=No | 96A=N/A | 97A=Unknown | 98A=Not Collected
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_independent_living) AS zaa_independent_living, -- lkpYESNO (ZAA-25): 01A=Yes | 02A=No | 96A=N/A | 97A=Unknown | 98A=Not Collected
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_pregnant_status) AS zaa_pregnant_status,    -- lkpYESNO (ZAA-26): 01A=Yes | 02A=No | 96A=N/A | 97A=Unknown | 98A=Not Collected
                                                 --   NOTE: only meaningful when gender_code = 02A (Female)
-            ExtractView.zaa_gender_identity,    -- lkpGenderIdentity (ZAA-28)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_gender_identity) AS zaa_gender_identity,    -- lkpGenderIdentity (ZAA-28)
                                                 --   01A=Female | 02A=Male
                                                 --   03A=Female-to-Male (FTM)/Transgender Male/Trans Man
                                                 --   04A=Male-to-Female (MTF)/Transgender Female/Trans Woman
@@ -460,7 +521,7 @@ BEGIN
                                                 --   08A=Gender non-conforming
                                                 --   97A=Unknown (asked) | 98A=Not collected (not asked)
 
-            -- ZAA – assessments (fields 29-52)
+            -- ZAA â€“ assessments (fields 29-52)
             ExtractView.zaa_assessment_columbia_date,
             ExtractView.zaa_assessment_columbia_value,
             ExtractView.zaa_assessment_bmi_date,
@@ -482,7 +543,7 @@ BEGIN
             ExtractView.zaa_assessment_dla20_date,
             ExtractView.zaa_assessment_dla20_value,
             ExtractView.zaa_assessment_referral_dest_date,
-            ExtractView.zaa_assessment_referral_dest_value, -- lkpReferralDestination (ZAA-49/50)
+            dbo.fn_extract_dbhds_code(ExtractView.zaa_assessment_referral_dest_value) AS zaa_assessment_referral_dest_value, -- lkpReferralDestination (ZAA-49/50)
                                                 --   01A=School System/Educational Authority | 02A=Part C Provider
                                                 --   03A=Psychiatric Residential Treatment (PRTF) | 04A=Family Assessment/CSA Office
                                                 --   05A=Other BH Provider incl. Health Dept | 06A=School System (adult)
@@ -496,8 +557,8 @@ BEGIN
             ExtractView.zaa_assessment_tuberculosis_date,
             ExtractView.zaa_assessment_tuberculosis_value,
 
-            -- ZBB – DBHDS pre-admission behavioral health screening (fields 1-16)
-            -- ─────────────────────────────────────────────────────────────────────
+            -- ZBB â€“ DBHDS pre-admission behavioral health screening (fields 1-16)
+            -- â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             -- PLACEHOLDER: NextGen application build not yet complete as of 2026-02-24.
             -- The ZBB segment covers Temporary Detention Order (TDO) and Emergency
             -- Custody Order (ECO) pre-screening data submitted to DBHDS separately
@@ -511,31 +572,31 @@ BEGIN
             -- Fields marked (R) are Required by the DBHDS V2.1 spec; the Pryzma
             -- preflight validator will FATAL-reject ZBB records that are missing them.
             -- Fields marked (O) are Optional and may remain NULL if not collected.
-            -- ─────────────────────────────────────────────────────────────────────
-            NULL    AS zbb_screening_date,              -- ZBB.1  (R) DATE          – Date the pre-admission screening was conducted
-            NULL    AS zbb_screening_location,          -- ZBB.2  (R) lkpReferral   – Location where screening occurred (CSB, ER, jail, etc.)
-            NULL    AS zbb_referral_source,             -- ZBB.3  (R) lkpReferral   – Source that referred the individual for pre-admission screening
-            NULL    AS zbb_evaluating_csb,              -- ZBB.4  (R) lkpAgency     – CSB that conducted the pre-admission evaluation
-            NULL    AS zbb_csb_of_residence,            -- ZBB.5  (O) lkpAgency     – CSB in the patient's geographic jurisdiction of residence
-            NULL    AS zbb_csb_contacted,               -- ZBB.6  (O) lkpYESNO     – Was the CSB of residence contacted during the screening?
-            NULL    AS zbb_reach_contacted,             -- ZBB.7  (R) lkpYESNO     – Was the REACH 24/7 crisis team contacted?
-            NULL    AS zbb_eco,                         -- ZBB.8  (R) lkpECO       – Emergency Custody Order (ECO) status at time of screening
-            NULL    AS zbb_disposition,                 -- ZBB.9  (R) lkpDisposition – Disposition outcome; pipe-delimited when multi-select (e.g. '01A|03A')
-            NULL    AS zbb_currently_in_treatment,      -- ZBB.10 (O) lkpYESNO     – Is the patient currently engaged in a behavioral health treatment program?
-            NULL    AS zbb_history_of_treatment,        -- ZBB.11 (O) lkpYESNO     – Does the patient have prior behavioral health treatment history?
-            NULL    AS zbb_prescreener_diagnosis,       -- ZBB.12 (O) ICD-10 text   – Preliminary diagnosis formed by the screener at time of evaluation
-            NULL    AS zbb_prescreener_diagnosis_type,  -- ZBB.13 (O) P/H           – P=Provisional / H=Historical (qualifier for ZBB.12)
-            NULL    AS zbb_symptoms,                    -- ZBB.14 (O) lkpSymptoms   – Presenting symptoms; pipe-delimited when multi-select
-            NULL    AS zbb_capacity,                    -- ZBB.15 (O) lkpYESNO     – Does the patient have decision-making capacity at time of screening?
-            NULL    AS zbb_preadmission_transaction_type,-- ZBB.16 (R) A/C/D        – A=Add (new record) / C=Change (update) / D=Delete
+            -- â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            NULL    AS zbb_screening_date,              -- ZBB.1  (R) DATE          â€“ Date the pre-admission screening was conducted
+            NULL    AS zbb_screening_location,          -- ZBB.2  (R) lkpReferral   â€“ Location where screening occurred (CSB, ER, jail, etc.)
+            NULL    AS zbb_referral_source,             -- ZBB.3  (R) lkpReferral   â€“ Source that referred the individual for pre-admission screening
+            NULL    AS zbb_evaluating_csb,              -- ZBB.4  (R) lkpAgency     â€“ CSB that conducted the pre-admission evaluation
+            NULL    AS zbb_csb_of_residence,            -- ZBB.5  (O) lkpAgency     â€“ CSB in the patient's geographic jurisdiction of residence
+            NULL    AS zbb_csb_contacted,               -- ZBB.6  (O) lkpYESNO     â€“ Was the CSB of residence contacted during the screening?
+            NULL    AS zbb_reach_contacted,             -- ZBB.7  (R) lkpYESNO     â€“ Was the REACH 24/7 crisis team contacted?
+            NULL    AS zbb_eco,                         -- ZBB.8  (R) lkpECO       â€“ Emergency Custody Order (ECO) status at time of screening
+            NULL    AS zbb_disposition,                 -- ZBB.9  (R) lkpDisposition â€“ Disposition outcome; pipe-delimited when multi-select (e.g. '01A|03A')
+            NULL    AS zbb_currently_in_treatment,      -- ZBB.10 (O) lkpYESNO     â€“ Is the patient currently engaged in a behavioral health treatment program?
+            NULL    AS zbb_history_of_treatment,        -- ZBB.11 (O) lkpYESNO     â€“ Does the patient have prior behavioral health treatment history?
+            NULL    AS zbb_prescreener_diagnosis,       -- ZBB.12 (O) ICD-10 text   â€“ Preliminary diagnosis formed by the screener at time of evaluation
+            NULL    AS zbb_prescreener_diagnosis_type,  -- ZBB.13 (O) P/H           â€“ P=Provisional / H=Historical (qualifier for ZBB.12)
+            NULL    AS zbb_symptoms,                    -- ZBB.14 (O) lkpSymptoms   â€“ Presenting symptoms; pipe-delimited when multi-select
+            NULL    AS zbb_capacity,                    -- ZBB.15 (O) lkpYESNO     â€“ Does the patient have decision-making capacity at time of screening?
+            NULL    AS zbb_preadmission_transaction_type,-- ZBB.16 (R) A/C/D        â€“ A=Add (new record) / C=Change (update) / D=Delete
 
-            -- Diagnosis – primary only; Pryzma accepts a diagnoses[] array per record
+            -- Diagnosis â€“ primary only; Pryzma accepts a diagnoses[] array per record
             ExtractView.primary_diagnosis_code,
             ExtractView.primary_diagnosis_description,
             ExtractView.primary_diagnosis_start_date,
 
-            -- Insurance – primary only; Pryzma accepts an insurances[] array per record
-            ExtractView.insurance_type,         -- lkpInsuranceType (IN1-15)
+            -- Insurance â€“ primary only; Pryzma accepts an insurances[] array per record
+            dbo.fn_extract_dbhds_code(ExtractView.insurance_type) AS insurance_type,         -- lkpInsuranceType (IN1-15)
                                                 --   01A=Private Insurance | 02A=Blue Cross/Blue Shield | 03A=Medicare
                                                 --   04A=Medicaid | 04B=FAMIS | 04C=Medicaid Managed Care | 04E=Has Medicaid Number
                                                 --   06A=HMO | 20A=Tricare | 20B=Medicaid + Supplemental
@@ -545,7 +606,7 @@ BEGIN
             ExtractView.medicaid_number,
             ExtractView.policy_number,
 
-            -- Change tracking – used for the incremental sync WHERE clause
+            -- Change tracking â€“ used for the incremental sync WHERE clause
             ExtractView.source_modified_at
 
         INTO #records_to_push
@@ -554,7 +615,7 @@ BEGIN
 
         SET @TotalRecords = @@ROWCOUNT;
 
-        -- ── 3. Nothing to push? ─────────────────────────────────────────────
+        -- â”€â”€ 3. Nothing to push? â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         IF @TotalRecords = 0
         BEGIN
             INSERT INTO dbo.pryzma_sp_run_log
@@ -568,15 +629,15 @@ BEGIN
 
         PRINT CAST(@TotalRecords AS VARCHAR) + ' record(s) to push in batches of ' + CAST(@batch_size AS VARCHAR) + '.';
 
-        -- ── 4. Batch loop ───────────────────────────────────────────────────
+        -- â”€â”€ 4. Batch loop â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         WHILE @BatchOffset < @TotalRecords
         BEGIN
             SET @BatchNumber = @BatchNumber + 1;
 
-            -- ── 4a. Build JSON payload ──────────────────────────────────────
+            -- â”€â”€ 4a. Build JSON payload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             -- Wrap the batch in the envelope Pryzma's extract endpoint expects:
             --   { "agency_code": "23A", "extraction_id": "...", "records": [...] }
-            -- NULL fields are serialised as JSON null — Pryzma's validation engine
+            -- NULL fields are serialised as JSON null â€” Pryzma's validation engine
             -- evaluates them against DBHDS business rules (31 rules, 24 code tables).
             -- diagnoses and insurances are nested single-element arrays here;
             -- expand to subquery arrays when multi-diagnosis support is added via
@@ -662,7 +723,7 @@ BEGIN
                     BatchRecord.zaa_assessment_tuberculosis_date,
                     BatchRecord.zaa_assessment_tuberculosis_value,
 
-                    -- ZBB – DBHDS pre-admission behavioral health screening (fields 1-16)
+                    -- ZBB â€“ DBHDS pre-admission behavioral health screening (fields 1-16)
                     -- PLACEHOLDER: replace NULLs with view column references once NextGen
                     -- application build is delivered (see SELECT INTO block above for full
                     -- field-by-field documentation of each ZBB column).
@@ -683,11 +744,11 @@ BEGIN
                     BatchRecord.zbb_capacity,
                     BatchRecord.zbb_preadmission_transaction_type,
 
-                    -- ── DBHDS Primary Diagnosis Rule (ref: DBHDS-EDW spec §DG1) ──────────────────
+                    -- â”€â”€ DBHDS Primary Diagnosis Rule (ref: DBHDS-EDW spec Â§DG1) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                     -- DBHDS defines the PRIMARY diagnosis as the FIRST diagnosis in the array
-                    -- (set_id = 1). Secondary and tertiary diagnoses are NOT disregarded — they
-                    -- appear in subsequent DG1 segments (set_id = 2, 3 …) in the generated HL7
-                    -- message — but ONLY set_id = 1 is considered the "primary" diagnosis by
+                    -- (set_id = 1). Secondary and tertiary diagnoses are NOT disregarded â€” they
+                    -- appear in subsequent DG1 segments (set_id = 2, 3 â€¦) in the generated HL7
+                    -- message â€” but ONLY set_id = 1 is considered the "primary" diagnosis by
                     -- DBHDS. No special flag designates primacy; position (set_id order) alone
                     -- determines which diagnosis is primary.
                     --
@@ -728,7 +789,7 @@ BEGIN
                 '"extraction_id":"' + @ExtractionRunId + '-B' + CAST(@BatchNumber AS VARCHAR) + '",' +
                 '"records":' + ISNULL(@RecordsJson, '[]') + '}';
 
-            -- ── 4b. HTTP POST via OLE Automation ────────────────────────────
+            -- â”€â”€ 4b. HTTP POST via OLE Automation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             -- Creates a WinHttp COM object, sends the JSON payload synchronously,
             -- and reads the response.
             --
@@ -786,7 +847,7 @@ BEGIN
             -- Release COM object immediately after reading response
             EXEC sp_OADestroy @OleObject;
 
-            -- ── 4c. Check HTTP status ────────────────────────────────────────
+            -- â”€â”€ 4c. Check HTTP status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             -- 200 OK = record processed (existing visit updated)
             -- 201 Created = record processed (new visit stored)
             -- Any other code = Pryzma returned an error; abort this batch
@@ -800,7 +861,7 @@ BEGIN
                 RAISERROR(@ErrorMessage, 16, 1);
             END
 
-            -- ── 4d. Parse response and upsert per-record results ─────────────
+            -- â”€â”€ 4d. Parse response and upsert per-record results â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             -- Extract the top-level extraction_id from the Pryzma response
             SELECT @ExtractionId = JSON_VALUE(@ResponseJson, '$.extraction_id');
 
@@ -860,10 +921,10 @@ BEGIN
             SET @BatchOffset = @BatchOffset + @batch_size;
         END -- batch loop
 
-        -- ── 5. Update sync timestamp on full success ────────────────────────
+        -- â”€â”€ 5. Update sync timestamp on full success â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- Advance last_sync_at to @RunStartTime (not GETDATE()) so that records
         -- modified during this run are included in the next incremental window.
-        -- Only reached if all batches succeeded — partial failures leave the
+        -- Only reached if all batches succeeded â€” partial failures leave the
         -- timestamp unchanged and the next run retries the same window.
         UPDATE dbo.pryzma_sync_status
         SET    last_sync_at       = @RunStartTime,
@@ -876,7 +937,7 @@ BEGIN
         IF @TotalAccepted < @TotalRecords
             SET @RunStatus = 'partial';
 
-        -- ── 6. Log run summary ──────────────────────────────────────────────
+        -- â”€â”€ 6. Log run summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         INSERT INTO dbo.pryzma_sp_run_log
             (agency_code, run_type, records_sent, accepted, rejected, status, extraction_id)
         VALUES
@@ -918,7 +979,7 @@ GO
 
 
 -- ==============================================================================
--- SECTION 4 – usp_pryzma_results_query
+-- SECTION 4 â€“ usp_pryzma_results_query
 -- ==============================================================================
 /*
 ================================================================================
@@ -935,14 +996,14 @@ Purpose:    Queries the Pryzma SRE for per-record submission status and writes
             only new changes.  On failure the timestamp is NOT advanced and the
             next run retries the same window automatically.
 
-Parameters: @agency_code  VARCHAR(10)  – Agency reporting code; see pryzma_sync_status.
+Parameters: @agency_code  VARCHAR(10)  â€“ Agency reporting code; see pryzma_sync_status.
                                           Default '23A' = Fairfax-Falls Church CSB.
-            @api_key      VARCHAR(200) – Pryzma bearer token; passed from SQL Agent job step.
-            @pryzma_url   VARCHAR(500) – Pryzma base URL (no trailing slash).
+            @api_key      VARCHAR(200) â€“ Pryzma bearer token; passed from SQL Agent job step.
+            @pryzma_url   VARCHAR(500) â€“ Pryzma base URL (no trailing slash).
 
-Tables:     dbo.pryzma_extraction_log  – read/write (state_status, preflight_errors updated)
-            dbo.pryzma_sync_status     – read/write (last_results_query_at advanced on success)
-            dbo.pryzma_sp_run_log      – write (run audit)
+Tables:     dbo.pryzma_extraction_log  â€“ read/write (state_status, preflight_errors updated)
+            dbo.pryzma_sync_status     â€“ read/write (last_results_query_at advanced on success)
+            dbo.pryzma_sp_run_log      â€“ write (run audit)
 
 API:        GET /api/v1/submission-status?since=<ISO timestamp>
             Auth:    x-api-key request header (same key as /api/v1/extract)
@@ -960,14 +1021,14 @@ API:        GET /api/v1/submission-status?since=<ISO timestamp>
             Optional param: ?extraction_id=<run-id>  -- scope to a single push batch (O(batch) vs O(all))
 
             status values and their meaning in pryzma_extraction_log.state_status:
-              accepted   – passed Pryzma preflight AND the HL7 was submitted to DBHDS
-              rejected   – failed Pryzma preflight OR was NAK'd by DBHDS
-              pending    – submitted to DBHDS, state ACK not yet received
-              never_sent – record in Pryzma DB but not yet included in a submission batch
+              accepted   â€“ passed Pryzma preflight AND the HL7 was submitted to DBHDS
+              rejected   â€“ failed Pryzma preflight OR was NAK'd by DBHDS
+              pending    â€“ submitted to DBHDS, state ACK not yet received
+              never_sent â€“ record in Pryzma DB but not yet included in a submission batch
 
 Author:     Xpio Health LLC
 Created:    2026-02-23
-Updated:    2026-02-24 – Rewired to call GET /api/v1/submission-status (deployed);
+Updated:    2026-02-24 â€“ Rewired to call GET /api/v1/submission-status (deployed);
                           replaced extraction_id cursor loop with single delta-timestamp GET.
 
 Notes:      - Uses OLE Automation (WinHttp.WinHttpRequest.5.1) for the HTTP GET.
@@ -990,7 +1051,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- ── Local variables ─────────────────────────────────────────────────────
+    -- â”€â”€ Local variables â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     DECLARE @RunStartTime       DATETIME        = GETDATE();
     DECLARE @LastQuery          DATETIME;
     DECLARE @SinceParam         VARCHAR(30);
@@ -1008,7 +1069,7 @@ BEGIN
 
     BEGIN TRY
 
-        -- ── 1. Determine delta window ────────────────────────────────────────
+        -- â”€â”€ 1. Determine delta window â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- Retrieve the timestamp from the last successful results query run.
         -- NULL means this is the first run; retrieve all records (full load).
         SELECT @LastQuery = SyncStatus.last_results_query_at
@@ -1020,7 +1081,7 @@ BEGIN
             SET @LastQuery = '2000-01-01 00:00:00';
             -- Sentinel date: pre-dates all valid records in any Fairfax CSB deployment.
             -- Pryzma will return all records on this first run.
-            PRINT 'No previous results query found — retrieving all records (full load).';
+            PRINT 'No previous results query found â€” retrieving all records (full load).';
         END
 
         -- Format as ISO 8601 for the ?since= query parameter.
@@ -1034,7 +1095,7 @@ BEGIN
 
         PRINT 'Querying Pryzma submission status since ' + @SinceParam + ' ...';
 
-        -- ── 2. HTTP GET via OLE Automation ───────────────────────────────────
+        -- â”€â”€ 2. HTTP GET via OLE Automation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- Creates a WinHttp COM object, sends the GET request synchronously,
         -- and reads the full JSON response body.
         --
@@ -1082,7 +1143,7 @@ BEGIN
         EXEC sp_OADestroy @OleObject;
         SET @OleObject = NULL;
 
-        -- ── 3. Check HTTP status ─────────────────────────────────────────────
+        -- â”€â”€ 3. Check HTTP status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- 200 OK is the only success status for a GET.
         -- 401 = invalid or expired api_key (rotate key and redeploy job step).
         -- 500 = Pryzma internal error; do not advance timestamp so the next run retries.
@@ -1096,7 +1157,7 @@ BEGIN
             RAISERROR(@ErrorMessage, 16, 1);
         END
 
-        -- ── 4. Parse response and update pryzma_extraction_log ───────────────
+        -- â”€â”€ 4. Parse response and update pryzma_extraction_log â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- The endpoint returns JSON in this shape:
         --   {
         --     "agency_code":    "23A",
@@ -1184,7 +1245,7 @@ BEGIN
 
         SET @RecordsUpdated = @@ROWCOUNT;
 
-        -- ── 5. Count by status for the run log ──────────────────────────────
+        -- â”€â”€ 5. Count by status for the run log â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- Parsed here rather than from OPENJSON a second time to avoid a re-parse.
         SELECT
             @AcceptedCount = SUM(CASE WHEN status = 'accepted'   THEN 1 ELSE 0 END),
@@ -1197,7 +1258,7 @@ BEGIN
         IF @PendingCount > 0
             SET @RunStatus = 'partial';
 
-        -- ── 6. Advance delta timestamp on success ────────────────────────────
+        -- â”€â”€ 6. Advance delta timestamp on success â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         -- Set last_results_query_at to @RunStartTime (not GETDATE()) so records
         -- modified during this run are included in the next incremental window.
         -- Only reached when all steps succeed; errors leave the timestamp
@@ -1207,7 +1268,7 @@ BEGIN
                updated_at            = GETDATE()
         WHERE  agency_code = @agency_code;
 
-        -- ── 7. Log run summary ───────────────────────────────────────────────
+        -- â”€â”€ 7. Log run summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         INSERT INTO dbo.pryzma_sp_run_log
             (agency_code, run_type, records_sent, accepted, rejected, status)
         VALUES
@@ -1248,7 +1309,7 @@ GO
 
 
 -- ==============================================================================
--- SECTION 5 – SQL AGENT JOB DEFINITIONS
+-- SECTION 5 â€“ SQL AGENT JOB DEFINITIONS
 -- ==============================================================================
 /*
 Three SQL Agent jobs implement the 3x/day schedule.
@@ -1307,7 +1368,7 @@ BEGIN
     PRINT 'Created SQL Agent job: Pryzma_Push_Morning (8:00 AM daily).';
 END
 ELSE
-    PRINT 'SQL Agent job Pryzma_Push_Morning already exists — skipping.';
+    PRINT 'SQL Agent job Pryzma_Push_Morning already exists â€” skipping.';
 GO
 
 -- ------------------------------------------------------------------------------
@@ -1351,7 +1412,7 @@ BEGIN
     PRINT 'Created SQL Agent job: Pryzma_Push_Midday (12:00 PM daily).';
 END
 ELSE
-    PRINT 'SQL Agent job Pryzma_Push_Midday already exists — skipping.';
+    PRINT 'SQL Agent job Pryzma_Push_Midday already exists â€” skipping.';
 GO
 
 -- ------------------------------------------------------------------------------
@@ -1397,7 +1458,7 @@ BEGIN
     PRINT 'Created SQL Agent job: Pryzma_Results_Query (4:00 PM daily).';
 END
 ELSE
-    PRINT 'SQL Agent job Pryzma_Results_Query already exists — skipping.';
+    PRINT 'SQL Agent job Pryzma_Results_Query already exists â€” skipping.';
 GO
 
 USE master;
@@ -1410,8 +1471,8 @@ GO
 DEPLOYMENT CHECKLIST:
   [ ] OLE Automation Procedures enabled (Section 1)
   [ ] Tables created / upgraded (Section 2)
-        – pryzma_sync_status.last_results_query_at column present
-        – pryzma_extraction_log.ng_create_timestamp and ng_modify_timestamp present
+        â€“ pryzma_sync_status.last_results_query_at column present
+        â€“ pryzma_extraction_log.ng_create_timestamp and ng_modify_timestamp present
             (auto-added by ELSE upgrade block if deploying against existing table)
   [ ] pryzma_sync_status seeded with correct initial last_sync_at for agency_code '23A'
   [ ] usp_pryzma_dbhds_extract_push created (Section 3)
@@ -1426,7 +1487,7 @@ DEPLOYMENT CHECKLIST:
             @pryzma_url='https://pryzma-sre-demo-production.up.railway.app',
             @force_full_sync=1
   [ ] Verify pryzma_extraction_log populated after push test
-        – extraction_id format should be '23A-YYYYMMDD-HHmmss-B1' (not 'SP-RUN-...')
+        â€“ extraction_id format should be '23A-YYYYMMDD-HHmmss-B1' (not 'SP-RUN-...')
   [ ] Verify pryzma_sp_run_log shows 'success' or 'partial' (not 'error') after push
   [ ] Run manual results query test:
         EXEC dbo.usp_pryzma_results_query
@@ -1436,14 +1497,14 @@ DEPLOYMENT CHECKLIST:
   [ ] Verify pryzma_sync_status.last_results_query_at advanced after results query
   [ ] Verify pryzma_extraction_log.ng_create_timestamp / ng_modify_timestamp after
       results query (will be NULL until vw_pryzma_dbhds_extract exposes source
-      timestamps — that is expected and non-blocking)
+      timestamps â€” that is expected and non-blocking)
   [ ] Confirm DBHDS program exclusion filter in vw_pryzma_dbhds_extract with
       Fairfax CSB (affects ZAA.24 first-available-appointment subquery)
 
 PENDING (not blocking push or results query SP):
   [ ] ZBB placeholder columns in vw_pryzma_dbhds_extract must be replaced with
       actual NextGen table.column references once the NextGen application build
-      is delivered (Section 3 — ZBB fields 1-16 currently emit NULL)
+      is delivered (Section 3 â€” ZBB fields 1-16 currently emit NULL)
   [ ] vw_pryzma_dbhds_extract must expose create_timestamp and modify_timestamp
       from the underlying NextGen source tables so the push SP can send them to
       Pryzma and per-record change detection can be wired in (3-case WHERE logic
