@@ -154,6 +154,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (migration === '010_submission_status_view_v2') {
+      await execute(`DROP VIEW IF EXISTS submission_status`);
       await execute(`CREATE OR REPLACE VIEW submission_status AS
         SELECT
           p.consumer_id,
