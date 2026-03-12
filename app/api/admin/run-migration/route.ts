@@ -15,6 +15,7 @@ export async function POST(request: NextRequest) {
       '009_fix_insurances_columns',
       '009_nextgen_timestamps_and_extraction_id',
       '010_submission_status_view_v2',
+      '010_fix_customer_config',
       '011_users_and_audit_trail',
       '012_rule_dependencies',
     ];
@@ -217,6 +218,13 @@ export async function POST(request: NextRequest) {
       await execute(`ALTER TABLE rejection_queue ADD COLUMN IF NOT EXISTS fixed_by_user_id INTEGER REFERENCES users(id)`);
       await execute(`ALTER TABLE rejection_queue ADD COLUMN IF NOT EXISTS dismissed_by_user_id INTEGER REFERENCES users(id)`);
       await execute(`ALTER TABLE preflight_error_status ADD COLUMN IF NOT EXISTS fixed_by_user_id INTEGER REFERENCES users(id)`);
+    }
+
+    if (migration === '010_fix_customer_config') {
+      await execute(
+        `UPDATE customers SET config_json = $1::jsonb, updated_at = NOW() WHERE code = 'fairfax_csb'`,
+        [JSON.stringify({ receivingApp: 'CSBDX', batchReceivingApp: 'DBHDSDX' })]
+      );
     }
 
     if (migration === '012_rule_dependencies') {
