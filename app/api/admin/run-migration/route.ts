@@ -142,6 +142,55 @@ export async function POST(request: NextRequest) {
       await execute(`ALTER TABLE insurances ADD COLUMN IF NOT EXISTS plan_expiration_date DATE`);
     }
 
+    if (migration === '009_nextgen_timestamps_and_extraction_id') {
+      await execute(`ALTER TABLE patients ADD COLUMN IF NOT EXISTS ng_create_timestamp TIMESTAMPTZ NULL`);
+      await execute(`ALTER TABLE patients ADD COLUMN IF NOT EXISTS ng_modify_timestamp TIMESTAMPTZ NULL`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_patients_ng_modify_timestamp ON patients (ng_modify_timestamp) WHERE ng_modify_timestamp IS NOT NULL`);
+      await execute(`ALTER TABLE patient_visits ADD COLUMN IF NOT EXISTS ng_create_timestamp TIMESTAMPTZ NULL`);
+      await execute(`ALTER TABLE patient_visits ADD COLUMN IF NOT EXISTS ng_modify_timestamp TIMESTAMPTZ NULL`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_patient_visits_ng_modify_timestamp ON patient_visits (ng_modify_timestamp) WHERE ng_modify_timestamp IS NOT NULL`);
+      await execute(`ALTER TABLE patient_visits ADD COLUMN IF NOT EXISTS extraction_id TEXT NULL`);
+      await execute(`CREATE INDEX IF NOT EXISTS idx_patient_visits_extraction_id ON patient_visits (extraction_id) WHERE extraction_id IS NOT NULL`);
+    }
+
+    if (migration === '010_submission_status_view_v2') {
+      await execute(`CREATE OR REPLACE VIEW submission_status AS
+        SELECT
+          p.consumer_id,
+          p.id AS patient_id,
+          pv.id AS visit_id,
+          pv.visit_number,
+          pv.message_type,
+          pv.admission_date,
+          pv.discharge_date,
+          pv.extraction_id,
+          CASE
+            WHEN m.id IS NULL THEN 'never_sent'
+            WHEN m.status = 'accepted' THEN 'accepted'
+            WHEN m.status = 'rejected' THEN 'rejected'
+            WHEN m.status = 'pending' THEN 'pending'
+            ELSE 'unknown'
+          END AS submission_status,
+          m.sent_at AS last_sent_at,
+          m.ack_received_at,
+          (SELECT string_agg(rq.error_code || ': ' || rq.error_description, '; ')
+           FROM rejection_queue rq WHERE rq.visit_id = pv.id AND rq.status IN ('open','pending')
+          ) AS error_summary,
+          (SELECT COUNT(*)::integer
+           FROM rejection_queue rq2 WHERE rq2.visit_id = pv.id AND rq2.status IN ('open','pending')
+          ) AS open_error_count,
+          pv.updated_at AS visit_updated_at,
+          m.message_control_id
+        FROM patients p
+        JOIN patient_visits pv ON pv.patient_id = p.id
+        LEFT JOIN LATERAL (
+          SELECT msg.id, msg.status, msg.sent_at, msg.ack_received_at,
+                 msg.updated_at, msg.message_control_id
+          FROM hl7_messages msg WHERE msg.visit_id = pv.id
+          ORDER BY msg.created_at DESC LIMIT 1
+        ) m ON TRUE`);
+    }
+
     if (migration === '011_users_and_audit_trail') {
       // Users table
       await execute(`CREATE TABLE IF NOT EXISTS users (
