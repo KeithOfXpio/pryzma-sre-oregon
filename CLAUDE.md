@@ -292,6 +292,7 @@ Supports `&segment=ZAA` and `&search=drug` filters on all modes.
 | `/api/logs` | GET | Pipeline execution logs |
 | `/api/scheduler` | GET, PUT | Scheduler config |
 | `/api/admin/seed` | POST | Seed all test data (idempotent upserts) |
+| `/api/dbhds/test-connection` | GET | Test DBHDS API auth + connectivity (`?forceFresh=true` to force new token) |
 
 ---
 
@@ -394,14 +395,19 @@ NEXTGEN_TOKEN_URL=https://nge-api.nextgen.com/nge-api/token
 NEXTGEN_PUSH_ENABLED=false
 NEXTGEN_API_URL=https://nextgen.example.com/api/errors
 
-# State Submission
-DBHDS_SUBMISSION_MODE=direct|mirth|sftp
-DBHDS_API_URL=https://api.dbhds.virginia.gov/v1
-DBHDS_API_KEY=xxx
-DBHDS_SFTP_HOST=sftp.dbhds.virginia.gov
+# DBHDS Direct API (auth credentials rotated every 90 days by DBHDS)
+DBHDS_DIRECT_ENABLED=true|false
+DBHDS_AUTH_ENDPOINT=https://biapit.dbhds.virginia.gov/auth
+DBHDS_CLIENT_ID=xxx
+DBHDS_CLIENT_SECRET=xxx
+DBHDS_USERNAME=xxx
+DBHDS_REFRESH_TOKEN=xxx
+DBHDS_API_ENDPOINT=https://biapit.dbhds.virginia.gov/adt-hl7-file-upload/adt-hl7-submit
+DBHDS_TIMEOUT_MS=45000
+DBHDS_CHUNK_SIZE=15
 
 # Environment
-ENVIRONMENT_MODE=production|staging|demo
+PRYZMA_ENV_MODE=preflight|production
 
 # AI
 ANTHROPIC_API_KEY=sk-ant-xxx
