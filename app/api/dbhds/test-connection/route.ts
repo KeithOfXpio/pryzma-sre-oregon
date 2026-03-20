@@ -28,6 +28,8 @@ export async function GET(request: NextRequest) {
         DBHDS_CLIENT_ID_length: (process.env.DBHDS_CLIENT_ID || '').length,
         DBHDS_USERNAME_length: (process.env.DBHDS_USERNAME || '').length,
         DBHDS_USERNAME_type: typeof process.env.DBHDS_USERNAME,
+        DBHDS_REFRESH_TOKEN_length_raw: (process.env.DBHDS_REFRESH_TOKEN || '').length,
+        DBHDS_REFRESH_TOKEN_length_clean: (process.env.DBHDS_REFRESH_TOKEN || '').replace(/[\r\n\s]/g, '').length,
       };
     }
 
