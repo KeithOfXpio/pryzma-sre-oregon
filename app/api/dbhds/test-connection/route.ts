@@ -23,8 +23,11 @@ export async function GET(request: NextRequest) {
         DBHDS_CLIENT_ID: !!process.env.DBHDS_CLIENT_ID,
         DBHDS_CLIENT_SECRET: !!process.env.DBHDS_CLIENT_SECRET,
         DBHDS_USERNAME: !!process.env.DBHDS_USERNAME,
+        DBHDS_USER: !!process.env.DBHDS_USER,
         DBHDS_REFRESH_TOKEN: !!process.env.DBHDS_REFRESH_TOKEN,
         DBHDS_CLIENT_ID_length: (process.env.DBHDS_CLIENT_ID || '').length,
+        DBHDS_USERNAME_length: (process.env.DBHDS_USERNAME || '').length,
+        DBHDS_USERNAME_type: typeof process.env.DBHDS_USERNAME,
       };
     }
 

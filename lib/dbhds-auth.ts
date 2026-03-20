@@ -121,7 +121,7 @@ export function getDBHDSAuthConfigFromEnv(): DBHDSAuthConfig {
     authEndpoint: process.env.DBHDS_AUTH_ENDPOINT || '',
     clientId: process.env.DBHDS_CLIENT_ID || '',
     clientSecret: process.env.DBHDS_CLIENT_SECRET || '',
-    username: process.env.DBHDS_USERNAME || '',
+    username: process.env.DBHDS_USERNAME || process.env.DBHDS_USER || '',
     refreshToken: process.env.DBHDS_REFRESH_TOKEN || '',
   };
 }
