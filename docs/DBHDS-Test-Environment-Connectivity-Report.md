@@ -88,7 +88,7 @@ Fairfax CSB uses **NextGen EHR and Pryzma State Reporting Engine** to manage the
 
 ## HL7 Expansion UAT Functional Scenarios (v2.2)
 
-All 11 UAT scenarios from the DBHDS HL7 Expansion requirements were executed and accepted:
+All 12 UAT scenarios from the DBHDS HL7 Expansion requirements were executed and accepted:
 
 | Scenario | ADT Type | Description | Result |
 |----------|----------|-------------|--------|
@@ -103,6 +103,17 @@ All 11 UAT scenarios from the DBHDS HL7 Expansion requirements were executed and
 | S6 | A01 | ZBB — Full preadmission screening segment (14 fields) | **AA** |
 | S7.1 | A08 | ZBB update message | **AA** |
 | S7.2 | A08 | All optional and expansion fields populated | **Accepted** |
+| S8 | A08 | Error handling — Submit invalid ZAA.58, receive AR, correct and resubmit | **AR → AA** |
+| S9 | A01 | Error handling — Submit invalid race code, receive AR, correct and resubmit | **AR → AA** |
+| S10 | A08 | Preadmission entered in error — ZBB with transaction type D (delete) | **AA** |
+| S11 | A08 | Admission entered in error — ZAA.21=D (delete) | **AA** |
+| S12 | A08 | Discharge entered in error — ZAA.21=D (delete) | **AA** |
+
+---
+
+## Note on HL7 Segment Separator
+
+During testing, we observed that the DBHDS test API accepts `\n` (line feed) as the segment separator for messages submitted via the REST API. The standard HL7 v2.x segment terminator is `\r` (carriage return), but submitting with `\r` triggered a pre-ingestion rejection (Rule 7: "embedded carriage return character within segment content"). We would appreciate confirmation from the EDW team on whether `\n` is the expected separator for API submissions, or if there is a different encoding requirement we should be aware of.
 
 ---
 
