@@ -311,39 +311,34 @@ function getPool(): Pool {
     const connectionString = process.env.DATABASE_URL;
 
     if (!connectionString) {
-      console.warn('DATABASE_URL not set - using demo mode with in-memory fallback');
-      // For local dev without DB, create pool that will fail gracefully
-      _pool = new Pool({ connectionString: 'postgresql://localhost/pryzma_demo' });
-    } else {
-      _pool = new Pool({
-        connectionString,
-        ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-        max: 10,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 10000,
-      });
+      // During Next.js build, DATABASE_URL may not be set — create a dummy pool that will
+      // fail on first actual query. At runtime, DATABASE_URL must be set.
+      console.warn('DATABASE_URL not set — database queries will fail until configured');
+      _pool = new Pool({ connectionString: 'postgresql://build-placeholder:5432/none' });
+      return _pool;
     }
+
+    // SSL: use CA cert path if provided (AWS RDS), otherwise disable verification (Railway)
+    const sslConfig = process.env.SSL_CERT_PATH
+      ? { ca: fs.readFileSync(process.env.SSL_CERT_PATH, 'utf-8') }
+      : process.env.NODE_ENV === 'production'
+        ? { rejectUnauthorized: false }
+        : false;
+
+    _pool = new Pool({
+      connectionString,
+      ssl: sslConfig,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    });
   }
   return _pool;
 }
 
-// Initialize schema
+// Mark as initialized — schema is managed via migrations, not auto-run on cold start
 async function ensureInitialized(): Promise<void> {
   if (_initialized) return;
-
-  const pool = getPool();
-  const schemaPath = path.join(process.cwd(), 'database', 'schema-postgres.sql');
-
-  if (fs.existsSync(schemaPath)) {
-    try {
-      const schema = fs.readFileSync(schemaPath, 'utf-8');
-      await pool.query(schema);
-      console.log('PostgreSQL schema initialized');
-    } catch (error) {
-      console.error('Database initialization error:', error);
-    }
-  }
-
   _initialized = true;
 }
 

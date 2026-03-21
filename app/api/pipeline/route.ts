@@ -37,15 +37,6 @@ import type {
   SubmissionCustomerConfig,
 } from '@/lib/submission/index';
 import { formatHL7Date, HL7Builder } from '@/lib/submission/hl7-builder';
-import fs from 'fs';
-import path from 'path';
-
-const MIRTH_OUTPUT_DIR = path.join(process.cwd(), 'output');
-
-// Ensure output directory exists
-if (!fs.existsSync(MIRTH_OUTPUT_DIR)) {
-  fs.mkdirSync(MIRTH_OUTPUT_DIR, { recursive: true });
-}
 
 interface ValidationResult {
   isValid: boolean;
@@ -503,15 +494,9 @@ export async function POST(request: NextRequest) {
 
         console.log(`${customerConfig.agencyName} submission: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings, ${batchResult.chunksTimedOut} chunks timed out, ${batchResult.pendingSftpAcks} pending SFTP ACKs`);
       } else {
-        // File-based submission (Mirth pickup) with FHS/BHS/BTS/FTS wrapping per DBHDS v2.1 spec
-        const hl7Builder = builder as HL7Builder;
-        const batchFile = hl7Builder.buildBatchFile(
-          validMessages.map(m => ({ content: m.content, trackingId: m.trackingId })),
-          customerConfig,
-        );
-        hl7FilePath = path.join(MIRTH_OUTPUT_DIR, batchFile.fileName);
-        fs.writeFileSync(hl7FilePath, batchFile.fileContent);
-        console.log(`Wrote ${validMessages.length} records to ${hl7FilePath} (FHS/BHS wrapped) for pickup`);
+        // Direct API not enabled — HL7 built but not submitted
+        // In production, all submission goes through DBHDS API (no Mirth file output needed)
+        console.log(`Built ${validMessages.length} HL7 messages but direct API not enabled — skipping submission`);
       }
     }
 
