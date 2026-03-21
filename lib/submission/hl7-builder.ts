@@ -154,13 +154,8 @@ function buildHL7Message(
     record.first_episode_psychosis_date ? formatHL7Date(record.first_episode_psychosis_date) : '', // ZAA.57
     record.crisis_referral_timestamp || '',                                  // ZAA.58 (YYYYMMDDhhmmss)
     record.whodas_date ? formatHL7Date(record.whodas_date) : '',             // ZAA.59
-    // ZAA.60 — WHODAS domain scores as repeating components (60.1~60.2~60.3~60.4~60.5~60.6)
-    [record.whodas_cognition || '',
-     record.whodas_mobility || '',
-     record.whodas_self_care || '',
-     record.whodas_getting_along || '',
-     record.whodas_life_activities || '',
-     record.whodas_participation || ''].join('~').replace(/^~+$/, ''), // ZAA.60
+    // ZAA.60 — WHODAS composite score (single numeric 0-100 or 99A)
+    record.whodas_cognition || '',                                       // ZAA.60
   ];
   segments.push(`ZAA|${zaaFields.join('|')}`);
 
