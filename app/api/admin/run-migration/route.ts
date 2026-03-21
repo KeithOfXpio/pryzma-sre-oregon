@@ -18,6 +18,7 @@ export async function POST(request: NextRequest) {
       '010_fix_customer_config',
       '011_users_and_audit_trail',
       '012_rule_dependencies',
+      '013_v22_zaa_rename',
     ];
 
     if (!migration || !allowedMigrations.includes(migration)) {
@@ -235,6 +236,18 @@ export async function POST(request: NextRequest) {
       await execute(`CREATE INDEX IF NOT EXISTS idx_validation_rules_exec_order ON validation_rules(agency_id, execution_order)`);
     }
 
+    if (migration === '013_v22_zaa_rename') {
+      // V2.2: Rename ZAA.54 from 'pamphlet' to 'interim_services'
+      await execute(`
+        DO $$ BEGIN
+          IF EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_name = 'zaa_segments' AND column_name = 'pamphlet') THEN
+            ALTER TABLE zaa_segments RENAME COLUMN pamphlet TO interim_services;
+          END IF;
+        END $$
+      `);
+    }
+
     return NextResponse.json({
       success: true,
       message: `Migration ${migration} applied successfully`,
@@ -262,6 +275,7 @@ export async function GET() {
       { name: '010_submission_status_view_v2', description: 'Create submission_status view v2 for NextGen SP' },
       { name: '011_users_and_audit_trail', description: 'Users table + audit trail columns on batches, rejections, preflight' },
       { name: '012_rule_dependencies', description: 'Cascade validation: depends_on_rule, error_group, execution_order, root_cause_message' },
+      { name: '013_v22_zaa_rename', description: 'V2.2: Rename ZAA.54 from pamphlet to interim_services' },
     ]
   });
 }

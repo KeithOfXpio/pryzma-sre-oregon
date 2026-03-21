@@ -2,9 +2,9 @@
  * HL7 v2.8 ADT Message Builder
  *
  * Generates DBHDS-compliant HL7 v2.8 ADT messages per the
- * DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v2.1 specification.
+ * DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v2.2 specification.
  *
- * Segments: MSH, EVN, PID, PV1, ZAA (52 fields), DG1 (repeatable),
+ * Segments: MSH, EVN, PID, PV1, ZAA (60 fields), DG1 (repeatable),
  *           IN1 (repeatable), PR1 (repeatable), ZBB (conditional)
  *
  * Batch wrapping: FHS/BHS/BTS/FTS per spec section 3.2 for file-based submission.
@@ -92,7 +92,7 @@ function buildHL7Message(
     `PV1||${record.patient_class || 'O'}||||||||||||||||${record.referral_source_code || ''}|${record.visit_number}|||||||||||||||||${record.discharge_status || ''}||||||||${admitDate}|${dischargeDate}||||||||`
   );
 
-  // ZAA - Behavioral Health Custom Segment (52 fields)
+  // ZAA - Behavioral Health Custom Segment (60 fields, v2.2)
   const zaaFields = [
     record.type_of_residence || '',                                          // ZAA.1
     record.school_attendance || '',                                          // ZAA.2
@@ -146,6 +146,21 @@ function buildHL7Message(
     record.assessment_referral_dest_value || '',                             // ZAA.50
     record.assessment_tuberculosis_date ? formatHL7Date(record.assessment_tuberculosis_date) : '', // ZAA.51
     record.assessment_tuberculosis_value || '',                              // ZAA.52
+    // V2.2 expansion fields (ZAA.53-60)
+    record.iv_drug_user || '',                                               // ZAA.53
+    record.interim_services || record.pamphlet || '',                        // ZAA.54 (renamed from pamphlet in v2.2)
+    record.housing_stability || '',                                          // ZAA.55
+    record.allowed_to_contact || '',                                         // ZAA.56
+    record.first_episode_psychosis_date ? formatHL7Date(record.first_episode_psychosis_date) : '', // ZAA.57
+    record.crisis_referral_timestamp || '',                                  // ZAA.58 (YYYYMMDDhhmmss)
+    record.whodas_date ? formatHL7Date(record.whodas_date) : '',             // ZAA.59
+    // ZAA.60 — WHODAS domain scores as repeating components (60.1~60.2~60.3~60.4~60.5~60.6)
+    [record.whodas_cognition || '',
+     record.whodas_mobility || '',
+     record.whodas_self_care || '',
+     record.whodas_getting_along || '',
+     record.whodas_life_activities || '',
+     record.whodas_participation || ''].join('~').replace(/^~+$/, ''), // ZAA.60
   ];
   segments.push(`ZAA|${zaaFields.join('|')}`);
 
@@ -178,8 +193,9 @@ function buildHL7Message(
       // PR1.2 is empty
       pr1Fields[2] = `${proc.code || ''}^${proc.description || ''}^${proc.coding_system || 'CPT'}`; // PR1.3
       // PR1.4 is empty
-      pr1Fields[4] = formatHL7Date(proc.date) || '';                              // PR1.5  Procedure Date
+      pr1Fields[4] = formatHL7Date(proc.date || proc.first_contact_date) || '';    // PR1.5  Procedure/First Contact Date
       pr1Fields[5] = proc.modality || '';                                         // PR1.6  Service Modality
+      pr1Fields[14] = proc.associated_diagnosis_code || '';                       // PR1.15 Associated Diagnosis (v2.2)
       pr1Fields[15] = proc.modifiers || '';                                       // PR1.16 Modifiers
       pr1Fields[18] = proc.procedure_id || '';                                    // PR1.19 Procedure Identifier
       pr1Fields[19] = proc.action_code || '';                                     // PR1.20 Action Code
