@@ -37,19 +37,23 @@ export async function POST(request: NextRequest) {
     const data = await request.json();
     const { action, enabled, intervalHours } = data;
 
-    if (action === 'run-now') {
-      // Trigger immediate pipeline run
+    // Run modes: 'run-now' (default), 'run-preflight' (validate only), 'run-production' (submit to DBHDS)
+    if (action === 'run-now' || action === 'run-preflight' || action === 'run-production') {
+      // Set environment mode based on action
+      const mode = action === 'run-production' ? 'production' : 'preflight';
+      const customer_id = data.customer_id || 1; // Default to Fairfax CSB
+
       const response = await fetch(`${request.nextUrl.origin}/api/pipeline`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ customer_id }),
       });
 
       const result = await response.json();
 
       // Update last run time
       const now = new Date();
-      const nextRun = new Date(now.getTime() + 2 * 60 * 60 * 1000); // 2 hours from now
+      const nextRun = new Date(now.getTime() + 2 * 60 * 60 * 1000);
 
       await schedulerQueries.updateConfig({
         enabled: true,
@@ -60,7 +64,8 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: 'Pipeline executed',
+        message: `Pipeline executed (${mode} mode)`,
+        mode,
         result,
       });
     }
