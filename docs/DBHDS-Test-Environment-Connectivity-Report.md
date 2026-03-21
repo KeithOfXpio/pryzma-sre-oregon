@@ -117,6 +117,32 @@ During testing, we observed that the DBHDS test API accepts `\n` (line feed) as 
 
 ---
 
+## Observations & Recommendations
+
+### What Worked Well
+
+The DBHDS EDW API infrastructure is well-designed. A few things that stood out during our integration:
+
+- **Real-time ACK responses over the API** are a significant improvement over batch-only SFTP workflows. The ability to receive immediate field-level feedback during development dramatically accelerated our testing cycle. This is not common across state behavioral health reporting systems and is a real differentiator.
+
+- **Pre-ingestion validation with detailed error messages** — the 10 structural rules caught formatting issues before they reached the processing pipeline, and the error responses included exact field positions, rule codes, and human-readable descriptions. This level of specificity made it straightforward to identify and resolve issues without guesswork.
+
+- **The per-CSB concurrent submission model** is a smart architectural choice. It allows high-volume CSBs to optimize throughput independently without impacting others.
+
+### Client-Side Pre-Ingestion Validation
+
+Based on our testing, we implemented all 10 DBHDS pre-ingestion validation rules on our side as a pre-submission gate. This ensures we never send a structurally malformed batch to the API, reducing unnecessary load on the DBHDS infrastructure. We validate unescaped backslashes, apostrophe restrictions, HTML/XML tags, empty lines, required segments, duplicate segments, embedded carriage returns, MSH field count, CSB ID, and message type before any API call.
+
+### Items for EDW Team Awareness
+
+1. **Segment separator (`\n` vs `\r`):** As noted above, the API accepts `\n` but rejects `\r`. The connectivity documentation and HL7 v2.8 spec reference `\r` as the standard segment terminator. Clarifying the expected separator in the documentation would help other EHR vendors avoid this during onboarding.
+
+2. **Cognito refresh token trailing backslash:** The JWE refresh token ends with a `\` character, which some environment variable stores and configuration tools interpret as a line continuation and silently strip. We handled this programmatically, but a note in the credential distribution documentation could save other vendors troubleshooting time.
+
+3. **WHODAS ZAA.60 domain scores:** The v2.2 spec references ZAA.60.1–60.6 as six domain-level scores. During testing, we found the API accepts a single numeric value in ZAA.60. We'd welcome clarification on whether domain-level scores should be submitted as HL7 components (using `~` separator), as separate fields, or as a single composite score.
+
+---
+
 ## Next Steps
 
 - Coordinate production credentials and cutover timeline with DBHDS EDW team
