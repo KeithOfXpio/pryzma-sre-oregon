@@ -131,7 +131,7 @@ export function getDBHDSAuthConfigFromEnv(): DBHDSAuthConfig {
     authEndpoint: process.env.DBHDS_AUTH_ENDPOINT || '',
     clientId: process.env.DBHDS_CLIENT_ID || '',
     clientSecret: process.env.DBHDS_CLIENT_SECRET || '',
-    username: process.env.DBHDS_USERNAME || process.env.DBHDS_USER || '',
+    username: process.env.DBHDS_USERNAME || '',
     // DBHDS Cognito refresh tokens end with '\' which Railway strips.
     // Strip newlines/spaces from Railway line-wrapping, then ensure trailing backslash.
     refreshToken: ensureTrailingBackslash((process.env.DBHDS_REFRESH_TOKEN || '').replace(/[\r\n\s]/g, '')),
