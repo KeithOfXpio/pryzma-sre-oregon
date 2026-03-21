@@ -49,7 +49,9 @@ interface ExtractProcedure {
   code: string;
   coding_system?: string;
   date?: string;
+  first_contact_date?: string;       // v2.2 PR1.5
   modality?: string;
+  associated_diagnosis_code?: string; // v2.2 PR1.15
   modifiers?: string;
   procedure_id?: string;
   action_code?: string;
@@ -151,6 +153,20 @@ interface ExtractRecord {
   zaa_referral_dest_value?: string;
   zaa_tuberculosis_date?: string;
   zaa_tuberculosis_value?: string;
+  // ZAA v2.2 expansion fields (ZAA.53-60)
+  zaa_iv_drug_user?: string;
+  zaa_interim_services?: string;
+  zaa_housing_stability?: string;
+  zaa_allowed_to_contact?: string;
+  zaa_first_episode_psychosis_date?: string;
+  zaa_crisis_referral_timestamp?: string;
+  zaa_whodas_date?: string;
+  zaa_whodas_cognition?: string;
+  zaa_whodas_mobility?: string;
+  zaa_whodas_self_care?: string;
+  zaa_whodas_getting_along?: string;
+  zaa_whodas_life_activities?: string;
+  zaa_whodas_participation?: string;
   // ZBB Preadmission Screening (v2.1)
   zbb_screening_date?: string;
   zbb_screening_location?: string;
@@ -538,8 +554,15 @@ export async function POST(request: Request) {
             zbb_history_of_treatment = $63, zbb_prescreener_diagnosis = $64,
             zbb_prescreener_diagnosis_type = $65, zbb_symptoms = $66,
             zbb_capacity = $67, zbb_preadmission_transaction_type = $68,
+            iv_drug_user = $69, interim_services = $70,
+            housing_stability = $71, allowed_to_contact = $72,
+            first_episode_psychosis_date = $73, crisis_referral_timestamp = $74,
+            whodas_date = $75, whodas_cognition = $76,
+            whodas_mobility = $77, whodas_self_care = $78,
+            whodas_getting_along = $79, whodas_life_activities = $80,
+            whodas_participation = $81,
             updated_at = NOW()
-          WHERE id = $69`,
+          WHERE id = $82`,
           [
             rec.zaa_type_of_residence, rec.zaa_school_attendance, rec.zaa_education_level,
             rec.zaa_employment_status, rec.zaa_prior_episodes,
@@ -572,6 +595,13 @@ export async function POST(request: Request) {
             rec.zbb_history_of_treatment, rec.zbb_prescreener_diagnosis,
             rec.zbb_prescreener_diagnosis_type, rec.zbb_symptoms,
             rec.zbb_capacity, rec.zbb_preadmission_transaction_type,
+            rec.zaa_iv_drug_user, rec.zaa_interim_services,
+            rec.zaa_housing_stability, rec.zaa_allowed_to_contact,
+            toDateOrNull(rec.zaa_first_episode_psychosis_date), rec.zaa_crisis_referral_timestamp,
+            toDateOrNull(rec.zaa_whodas_date), rec.zaa_whodas_cognition,
+            rec.zaa_whodas_mobility, rec.zaa_whodas_self_care,
+            rec.zaa_whodas_getting_along, rec.zaa_whodas_life_activities,
+            rec.zaa_whodas_participation,
             existingZaa.id,
           ]
         );
@@ -648,6 +678,20 @@ export async function POST(request: Request) {
           zbb_symptoms: rec.zbb_symptoms,
           zbb_capacity: rec.zbb_capacity,
           zbb_preadmission_transaction_type: rec.zbb_preadmission_transaction_type,
+          // V2.2 expansion fields
+          iv_drug_user: rec.zaa_iv_drug_user,
+          interim_services: rec.zaa_interim_services,
+          housing_stability: rec.zaa_housing_stability,
+          allowed_to_contact: rec.zaa_allowed_to_contact,
+          first_episode_psychosis_date: toDateOrNull(rec.zaa_first_episode_psychosis_date),
+          crisis_referral_timestamp: rec.zaa_crisis_referral_timestamp,
+          whodas_date: toDateOrNull(rec.zaa_whodas_date),
+          whodas_cognition: rec.zaa_whodas_cognition,
+          whodas_mobility: rec.zaa_whodas_mobility,
+          whodas_self_care: rec.zaa_whodas_self_care,
+          whodas_getting_along: rec.zaa_whodas_getting_along,
+          whodas_life_activities: rec.zaa_whodas_life_activities,
+          whodas_participation: rec.zaa_whodas_participation,
         });
       }
 
