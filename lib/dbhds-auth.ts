@@ -114,6 +114,16 @@ export async function refreshDBHDSToken(config: DBHDSAuthConfig): Promise<DBHDST
 }
 
 /**
+ * DBHDS Cognito JWE refresh tokens end with '\'.
+ * Railway and other env var stores strip trailing backslashes.
+ */
+function ensureTrailingBackslash(token: string): string {
+  if (!token) return token;
+  if (!token.endsWith('\\')) return token + '\\';
+  return token;
+}
+
+/**
  * Build auth config from environment variables.
  */
 export function getDBHDSAuthConfigFromEnv(): DBHDSAuthConfig {
@@ -122,6 +132,8 @@ export function getDBHDSAuthConfigFromEnv(): DBHDSAuthConfig {
     clientId: process.env.DBHDS_CLIENT_ID || '',
     clientSecret: process.env.DBHDS_CLIENT_SECRET || '',
     username: process.env.DBHDS_USERNAME || process.env.DBHDS_USER || '',
-    refreshToken: (process.env.DBHDS_REFRESH_TOKEN || '').replace(/[\r\n]/g, '').trim(),
+    // DBHDS Cognito refresh tokens end with '\' which Railway strips.
+    // Strip newlines/spaces from Railway line-wrapping, then ensure trailing backslash.
+    refreshToken: ensureTrailingBackslash((process.env.DBHDS_REFRESH_TOKEN || '').replace(/[\r\n\s]/g, '')),
   };
 }
