@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
       '011_users_and_audit_trail',
       '012_rule_dependencies',
       '013_v22_zaa_rename',
+      '014_v22_expansion_columns',
     ];
 
     if (!migration || !allowedMigrations.includes(migration)) {
@@ -236,6 +237,35 @@ export async function POST(request: NextRequest) {
       await execute(`CREATE INDEX IF NOT EXISTS idx_validation_rules_exec_order ON validation_rules(agency_id, execution_order)`);
     }
 
+    if (migration === '014_v22_expansion_columns') {
+      // Add v2.2 expansion columns to zaa_segments if they don't exist
+      const v22Columns = [
+        ['iv_drug_user', 'TEXT'],
+        ['interim_services', 'TEXT'],
+        ['housing_stability', 'TEXT'],
+        ['allowed_to_contact', 'TEXT'],
+        ['first_episode_psychosis_date', 'DATE'],
+        ['crisis_referral_timestamp', 'TEXT'],
+        ['whodas_date', 'DATE'],
+        ['whodas_cognition', 'TEXT'],
+        ['whodas_mobility', 'TEXT'],
+        ['whodas_self_care', 'TEXT'],
+        ['whodas_getting_along', 'TEXT'],
+        ['whodas_life_activities', 'TEXT'],
+        ['whodas_participation', 'TEXT'],
+      ];
+      for (const [col, type] of v22Columns) {
+        await execute(`
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'zaa_segments' AND column_name = '${col}') THEN
+              ALTER TABLE zaa_segments ADD COLUMN ${col} ${type};
+            END IF;
+          END $$
+        `);
+      }
+    }
+
     if (migration === '013_v22_zaa_rename') {
       // V2.2: Rename ZAA.54 from 'pamphlet' to 'interim_services'
       await execute(`
@@ -276,6 +306,7 @@ export async function GET() {
       { name: '011_users_and_audit_trail', description: 'Users table + audit trail columns on batches, rejections, preflight' },
       { name: '012_rule_dependencies', description: 'Cascade validation: depends_on_rule, error_group, execution_order, root_cause_message' },
       { name: '013_v22_zaa_rename', description: 'V2.2: Rename ZAA.54 from pamphlet to interim_services' },
+      { name: '014_v22_expansion_columns', description: 'V2.2: Add ZAA.53-60 expansion columns (iv_drug_user, whodas, etc.)' },
     ]
   });
 }
