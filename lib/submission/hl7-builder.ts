@@ -213,7 +213,7 @@ function buildHL7Message(
   }
 
   return {
-    content: segments.join('\r'),
+    content: segments.join('\n'),
     trackingId: messageControlId,
   };
 }
