@@ -1699,6 +1699,400 @@ export const userQueries = {
   },
 };
 
+// ============================================
+// Hold Queue Queries (Migration 013 - Submission Hold Queue)
+// ============================================
+
+export const holdQueueQueries = {
+
+  /**
+   * List held messages for the Pending UI.
+   * Joins to patients, visits, hl7_messages for display columns.
+   * Filters by customer_id (from useRole context) and optional status/date/message type.
+   */
+  async listPending(filters: {
+    customer_id: number;
+    hold_status?: string;
+    message_type?: string;
+    date_from?: string;
+    date_to?: string;
+    hold_expiring_within_days?: number;
+    validation_status?: string;
+    document_gate?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }) {
+    const conditions: string[] = ['shq.customer_id = $1'];
+    const params: any[] = [filters.customer_id];
+    let paramIndex = 2;
+
+    if (filters.hold_status) {
+      conditions.push(`shq.hold_status = $${paramIndex}`);
+      params.push(filters.hold_status);
+      paramIndex++;
+    } else {
+      // Default: show active holds only
+      conditions.push(`shq.hold_status NOT IN ('submitted', 'cancelled')`);
+    }
+
+    if (filters.message_type) {
+      conditions.push(`m.message_type = $${paramIndex}`);
+      params.push(filters.message_type);
+      paramIndex++;
+    }
+
+    if (filters.date_from) {
+      conditions.push(`shq.record_date >= $${paramIndex}`);
+      params.push(filters.date_from);
+      paramIndex++;
+    }
+
+    if (filters.date_to) {
+      conditions.push(`shq.record_date <= $${paramIndex}`);
+      params.push(filters.date_to);
+      paramIndex++;
+    }
+
+    if (filters.hold_expiring_within_days !== undefined) {
+      conditions.push(`shq.hold_until <= NOW() + INTERVAL '1 day' * $${paramIndex}`);
+      params.push(filters.hold_expiring_within_days);
+      paramIndex++;
+    }
+
+    if (filters.validation_status === 'passed') {
+      conditions.push('shq.validation_passed = TRUE');
+    } else if (filters.validation_status === 'failed') {
+      conditions.push('shq.validation_passed = FALSE');
+    }
+
+    if (filters.document_gate === 'locked') {
+      conditions.push('(shq.document_required = FALSE OR shq.document_locked_at IS NOT NULL)');
+    } else if (filters.document_gate === 'pending') {
+      conditions.push('shq.document_required = TRUE AND shq.document_locked_at IS NULL');
+    }
+
+    if (filters.search) {
+      conditions.push(`(
+        p.consumer_id ILIKE $${paramIndex}
+        OR p.first_name ILIKE $${paramIndex}
+        OR p.last_name ILIKE $${paramIndex}
+        OR m.message_control_id ILIKE $${paramIndex}
+      )`);
+      params.push(`%${filters.search}%`);
+      paramIndex++;
+    }
+
+    const limit = filters.limit || 50;
+    const offset = filters.offset || 0;
+
+    const rows = await query(`
+      SELECT
+        shq.id,
+        shq.message_id,
+        shq.patient_id,
+        shq.visit_id,
+        shq.customer_id,
+        shq.hold_status,
+        shq.entered_hold_at,
+        shq.hold_until,
+        shq.released_at,
+        shq.release_type,
+        shq.validation_passed,
+        shq.validation_errors_json,
+        shq.document_required,
+        shq.document_locked_at,
+        shq.flag_reason,
+        shq.flagged_at,
+        shq.flagged_by,
+        shq.extend_count,
+        shq.record_date,
+        shq.created_at,
+        shq.updated_at,
+        -- Patient columns
+        p.consumer_id,
+        p.first_name,
+        p.last_name,
+        -- Message columns
+        m.message_control_id,
+        m.message_type,
+        m.hl7_content,
+        m.status AS message_status,
+        -- Visit columns
+        pv.visit_number,
+        pv.admission_date,
+        pv.discharge_date
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      JOIN patient_visits pv ON shq.visit_id = pv.id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY shq.record_date DESC, p.last_name, p.first_name, m.message_type
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `, [...params, limit, offset]);
+
+    // Get total count for pagination
+    const countResult = await queryOne<{ count: string }>(`
+      SELECT COUNT(*) as count
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      JOIN patient_visits pv ON shq.visit_id = pv.id
+      WHERE ${conditions.join(' AND ')}
+    `, params);
+
+    return {
+      records: rows,
+      total: parseInt(countResult?.count || '0', 10),
+      limit,
+      offset,
+    };
+  },
+
+  /**
+   * Get a single hold queue entry with full message details (for detail drawer).
+   */
+  async getById(id: number) {
+    return queryOne(`
+      SELECT
+        shq.*,
+        p.consumer_id, p.first_name, p.last_name, p.date_of_birth,
+        p.gender_code, p.race_code, p.ssn, p.street_address, p.city, p.state, p.zip_code,
+        m.message_control_id, m.message_type, m.hl7_content, m.status AS message_status,
+        pv.visit_number, pv.admission_date, pv.discharge_date, pv.patient_class
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      JOIN patient_visits pv ON shq.visit_id = pv.id
+      WHERE shq.id = $1
+    `, [id]);
+  },
+
+  /**
+   * Release a message — sets status to 'manually_released', eligible for next submission.
+   */
+  async release(id: number, releasedBy: string) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'manually_released',
+          released_at = NOW(),
+          release_type = 'manual',
+          released_by = $2
+      WHERE id = $1
+        AND hold_status IN ('holding', 'awaiting_document')
+    `, [id, releasedBy]);
+  },
+
+  /**
+   * Release all messages for a patient on a specific date (group release).
+   */
+  async releaseGroup(patientId: number, recordDate: string, customerId: number, releasedBy: string) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'manually_released',
+          released_at = NOW(),
+          release_type = 'manual',
+          released_by = $4
+      WHERE patient_id = $1
+        AND record_date = $2
+        AND customer_id = $3
+        AND hold_status IN ('holding', 'awaiting_document')
+    `, [patientId, recordDate, customerId, releasedBy]);
+  },
+
+  /**
+   * Extend a hold — resets hold_until to NOW() + N days, increments extend_count.
+   * Preserves original_hold_until on first extension.
+   */
+  async extend(id: number, days: number, extendedBy: string) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_until = NOW() + INTERVAL '1 day' * $2,
+          original_hold_until = COALESCE(original_hold_until, hold_until),
+          extend_count = extend_count + 1,
+          last_extended_at = NOW(),
+          last_extended_by = $3
+      WHERE id = $1
+        AND hold_status IN ('holding', 'awaiting_document')
+    `, [id, days, extendedBy]);
+  },
+
+  /**
+   * Flag for review — manual rejection, routes to NextGen via ACK pathway.
+   */
+  async flag(id: number, reason: string, flaggedBy: string) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'flagged_for_review',
+          flag_reason = $2,
+          flagged_at = NOW(),
+          flagged_by = $3
+      WHERE id = $1
+        AND hold_status IN ('holding', 'awaiting_document')
+    `, [id, reason, flaggedBy]);
+  },
+
+  /**
+   * Insert a new hold queue entry (called by pipeline when a record enters the pool).
+   */
+  async insert(data: {
+    message_id: number;
+    patient_id: number;
+    visit_id: number;
+    customer_id: number;
+    hold_until: string;
+    record_date: string;
+    validation_passed: boolean;
+    validation_errors_json?: any;
+    document_required: boolean;
+  }) {
+    const holdStatus = data.document_required ? 'awaiting_document' : 'holding';
+    return queryOne(`
+      INSERT INTO submission_hold_queue (
+        message_id, patient_id, visit_id, customer_id,
+        hold_status, hold_until, record_date,
+        validation_passed, validation_errors_json,
+        document_required
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (message_id) WHERE hold_status NOT IN ('submitted', 'cancelled')
+      DO UPDATE SET
+        hold_until = EXCLUDED.hold_until,
+        validation_passed = EXCLUDED.validation_passed,
+        validation_errors_json = EXCLUDED.validation_errors_json,
+        updated_at = NOW()
+      RETURNING *
+    `, [
+      data.message_id, data.patient_id, data.visit_id, data.customer_id,
+      holdStatus, data.hold_until, data.record_date,
+      data.validation_passed, data.validation_errors_json ? JSON.stringify(data.validation_errors_json) : null,
+      data.document_required,
+    ]);
+  },
+
+  /**
+   * Mark document gate as satisfied (called when a locked encounter doc is received).
+   */
+  async satisfyDocumentGate(messageId: number) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET document_locked_at = NOW(),
+          hold_status = CASE
+            WHEN hold_status = 'awaiting_document' THEN 'holding'
+            ELSE hold_status
+          END
+      WHERE message_id = $1
+        AND document_required = TRUE
+        AND document_locked_at IS NULL
+    `, [messageId]);
+  },
+
+  /**
+   * Auto-release eligible records (called by pipeline scheduler).
+   * Returns count of records released.
+   */
+  async autoRelease(customerId: number) {
+    const result = await execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'auto_released',
+          released_at = NOW(),
+          release_type = 'auto',
+          released_by = 'system'
+      WHERE customer_id = $1
+        AND hold_status = 'holding'
+        AND hold_until <= NOW()
+        AND validation_passed = TRUE
+        AND (document_required = FALSE OR document_locked_at IS NOT NULL)
+    `, [customerId]);
+    return result.rowCount || 0;
+  },
+
+  /**
+   * Mark records as submitted (called after pipeline builds and sends the batch).
+   */
+  async markSubmitted(ids: number[], batchId: number) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'submitted',
+          submission_batch_id = $2,
+          released_at = COALESCE(released_at, NOW()),
+          release_type = COALESCE(release_type, 'auto')
+      WHERE id = ANY($1)
+    `, [ids, batchId]);
+  },
+
+  /**
+   * Summary counts for the Pending UI header (grouped by status).
+   */
+  async getSummary(customerId: number) {
+    return query<{ hold_status: string; count: string }>(`
+      SELECT hold_status, COUNT(*) as count
+      FROM submission_hold_queue
+      WHERE customer_id = $1
+        AND hold_status NOT IN ('submitted', 'cancelled')
+      GROUP BY hold_status
+      ORDER BY hold_status
+    `, [customerId]);
+  },
+};
+
+// ============================================
+// Pipeline Lock Queries (Migration 013 - Mutual Exclusion)
+// ============================================
+
+export const pipelineLockQueries = {
+
+  /**
+   * Acquire a lock. Returns the lock_token if successful, null if already held.
+   * Expired locks are cleaned up automatically.
+   */
+  async acquire(lockName: string, customerId: number, lockedBy: string, durationMinutes: number = 30) {
+    // Clean expired locks first
+    await execute(`
+      DELETE FROM pipeline_locks
+      WHERE expires_at < NOW()
+    `);
+
+    // Try to insert (fails if lock already held for this customer)
+    try {
+      const result = await queryOne<{ lock_token: string }>(`
+        INSERT INTO pipeline_locks (lock_name, customer_id, locked_by, expires_at)
+        VALUES ($1, $2, $3, NOW() + INTERVAL '1 minute' * $4)
+        RETURNING lock_token::text
+      `, [lockName, customerId, lockedBy, durationMinutes]);
+      return result?.lock_token || null;
+    } catch (err: any) {
+      // Unique constraint violation = lock already held
+      if (err.code === '23505') return null;
+      throw err;
+    }
+  },
+
+  /**
+   * Release a lock. Requires the lock_token for safety.
+   */
+  async release(lockName: string, customerId: number, lockToken: string) {
+    const result = await execute(`
+      DELETE FROM pipeline_locks
+      WHERE lock_name = $1 AND customer_id = $2 AND lock_token = $3::uuid
+    `, [lockName, customerId, lockToken]);
+    return (result.rowCount || 0) > 0;
+  },
+
+  /**
+   * Check if any conflicting lock is held (for 409 responses).
+   */
+  async isLocked(customerId: number, excludeLockName?: string) {
+    const rows = await query<{ lock_name: string; locked_by: string; locked_at: string; expires_at: string }>(`
+      SELECT lock_name, locked_by, locked_at::text, expires_at::text
+      FROM pipeline_locks
+      WHERE customer_id = $1
+        AND expires_at > NOW()
+        ${excludeLockName ? `AND lock_name != $2` : ''}
+    `, excludeLockName ? [customerId, excludeLockName] : [customerId]);
+    return rows.length > 0 ? rows : null;
+  },
+};
+
 // Default export for backward compatibility
 export default {
   query,
