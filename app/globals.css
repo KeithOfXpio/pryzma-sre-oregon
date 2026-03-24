@@ -2,9 +2,88 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ═══════════════════════════════════════════════════════════
+   Pryzma SRE — Design Token System
+   All UI components reference these variables.
+   To re-theme, change values here — no component edits needed.
+   ═══════════════════════════════════════════════════════════ */
+
 :root {
-  --background: #f9fafb; /* gray-50 */
-  --foreground: #111827; /* gray-900 */
+  /* ── Surface & Text ── */
+  --background:       #f9fafb;   /* gray-50  — page background */
+  --foreground:       #111827;   /* gray-900 — primary text */
+  --surface:          #ffffff;   /* white    — card/panel background */
+  --surface-muted:    #f3f4f6;   /* gray-100 — subtle backgrounds, table stripes */
+  --surface-hover:    #e5e7eb;   /* gray-200 — hover state on surfaces */
+
+  /* ── Borders ── */
+  --border:           #e5e7eb;   /* gray-200 — default borders */
+  --border-strong:    #d1d5db;   /* gray-300 — emphasized borders */
+
+  /* ── Text Hierarchy ── */
+  --text-primary:     #111827;   /* gray-900 */
+  --text-secondary:   #6b7280;   /* gray-500 */
+  --text-muted:       #9ca3af;   /* gray-400 */
+  --text-inverse:     #ffffff;   /* white — text on dark backgrounds */
+
+  /* ── Primary (Blue) — actions, links, nav ── */
+  --primary:          #2563eb;   /* blue-600 — buttons, links */
+  --primary-hover:    #1d4ed8;   /* blue-700 — button hover */
+  --primary-light:    #dbeafe;   /* blue-100 — light backgrounds */
+  --primary-surface:  #eff6ff;   /* blue-50  — subtle tint */
+
+  /* ── Success (Green) — accepted, passed, completed ── */
+  --success:          #16a34a;   /* green-600 */
+  --success-hover:    #15803d;   /* green-700 */
+  --success-light:    #dcfce7;   /* green-100 */
+  --success-surface:  #f0fdf4;   /* green-50 */
+
+  /* ── Danger (Red) — errors, rejections, fatal ── */
+  --danger:           #dc2626;   /* red-600 */
+  --danger-hover:     #b91c1c;   /* red-700 */
+  --danger-light:     #fee2e2;   /* red-100 */
+  --danger-surface:   #fef2f2;   /* red-50 */
+
+  /* ── Warning (Amber) — hold states, expiring, attention ── */
+  --warning:          #d97706;   /* amber-600 */
+  --warning-hover:    #b45309;   /* amber-700 */
+  --warning-light:    #fef3c7;   /* amber-100 */
+  --warning-surface:  #fffbeb;   /* amber-50 */
+
+  /* ── Info (Sky) — informational badges, document status ── */
+  --info:             #0284c7;   /* sky-600 */
+  --info-hover:       #0369a1;   /* sky-700 */
+  --info-light:       #e0f2fe;   /* sky-100 */
+  --info-surface:     #f0f9ff;   /* sky-50 */
+
+  /* ── AI/Purple — AI features, optional elements ── */
+  --accent:           #9333ea;   /* purple-600 */
+  --accent-hover:     #7e22ce;   /* purple-700 */
+  --accent-light:     #f3e8ff;   /* purple-100 */
+  --accent-surface:   #faf5ff;   /* purple-50 */
+
+  /* ── Nav ── */
+  --nav-bg:           #1e3a5f;   /* dark blue — matches existing gradient start */
+  --nav-bg-end:       #1d4ed8;   /* blue-700 — gradient end */
+  --nav-hover:        #1e40af;   /* blue-800 */
+
+  /* ── Focus Ring ── */
+  --focus-ring:       #3b82f6;   /* blue-500 — keyboard focus indicator */
+
+  /* ── Radius ── */
+  --radius-sm:        0.375rem;  /* 6px  — badges, pills */
+  --radius-md:        0.5rem;    /* 8px  — buttons, inputs */
+  --radius-lg:        0.75rem;   /* 12px — cards, panels */
+  --radius-xl:        1rem;      /* 16px — modals, drawers */
+
+  /* ── Shadows ── */
+  --shadow-sm:        0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md:        0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg:        0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+
+  /* ── Transitions ── */
+  --transition-fast:  150ms ease;
+  --transition-base:  200ms ease;
 }
 
 body {

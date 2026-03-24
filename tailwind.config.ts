@@ -9,8 +9,98 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
+        /* Surface & Text — from CSS vars in globals.css */
+        background:     "var(--background)",
+        foreground:     "var(--foreground)",
+        surface: {
+          DEFAULT:      "var(--surface)",
+          muted:        "var(--surface-muted)",
+          hover:        "var(--surface-hover)",
+        },
+
+        /* Semantic border tokens */
+        border: {
+          DEFAULT:      "var(--border)",
+          strong:       "var(--border-strong)",
+        },
+
+        /* Primary — actions, links, nav */
+        primary: {
+          DEFAULT:      "var(--primary)",
+          hover:        "var(--primary-hover)",
+          light:        "var(--primary-light)",
+          surface:      "var(--primary-surface)",
+        },
+
+        /* Success — accepted, passed */
+        success: {
+          DEFAULT:      "var(--success)",
+          hover:        "var(--success-hover)",
+          light:        "var(--success-light)",
+          surface:      "var(--success-surface)",
+        },
+
+        /* Danger — errors, rejections */
+        danger: {
+          DEFAULT:      "var(--danger)",
+          hover:        "var(--danger-hover)",
+          light:        "var(--danger-light)",
+          surface:      "var(--danger-surface)",
+        },
+
+        /* Warning — holds, expiring */
+        warning: {
+          DEFAULT:      "var(--warning)",
+          hover:        "var(--warning-hover)",
+          light:        "var(--warning-light)",
+          surface:      "var(--warning-surface)",
+        },
+
+        /* Info — informational */
+        info: {
+          DEFAULT:      "var(--info)",
+          hover:        "var(--info-hover)",
+          light:        "var(--info-light)",
+          surface:      "var(--info-surface)",
+        },
+
+        /* Accent — AI, optional features */
+        accent: {
+          DEFAULT:      "var(--accent)",
+          hover:        "var(--accent-hover)",
+          light:        "var(--accent-light)",
+          surface:      "var(--accent-surface)",
+        },
+
+        /* Nav */
+        nav: {
+          DEFAULT:      "var(--nav-bg)",
+          end:          "var(--nav-bg-end)",
+          hover:        "var(--nav-hover)",
+        },
+      },
+
+      borderRadius: {
+        sm:   "var(--radius-sm)",
+        md:   "var(--radius-md)",
+        lg:   "var(--radius-lg)",
+        xl:   "var(--radius-xl)",
+      },
+
+      boxShadow: {
+        sm:   "var(--shadow-sm)",
+        md:   "var(--shadow-md)",
+        lg:   "var(--shadow-lg)",
+      },
+
+      transitionDuration: {
+        fast: "150ms",
+        base: "200ms",
+      },
+
+      /* Ring color for focus states */
+      ringColor: {
+        focus: "var(--focus-ring)",
       },
     },
   },
