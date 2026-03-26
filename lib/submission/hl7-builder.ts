@@ -154,8 +154,16 @@ function buildHL7Message(
     record.first_episode_psychosis_date ? formatHL7Date(record.first_episode_psychosis_date) : '', // ZAA.57
     record.crisis_referral_timestamp || '',                                  // ZAA.58 (YYYYMMDDhhmmss)
     record.whodas_date ? formatHL7Date(record.whodas_date) : '',             // ZAA.59
-    // ZAA.60 — WHODAS composite score (single numeric 0-100 or 99A)
-    record.whodas_cognition || '',                                       // ZAA.60
+    // ZAA.60 — WHODAS 6 domain-level scores as HL7 components (^-separated)
+    // Per DBHDS (Vikas, 2026-03-24): cognition^mobility^self_care^getting_along^life_activities^participation
+    [
+      record.whodas_cognition || '',
+      record.whodas_mobility || '',
+      record.whodas_self_care || '',
+      record.whodas_getting_along || '',
+      record.whodas_life_activities || '',
+      record.whodas_participation || '',
+    ].join('^'),                                                            // ZAA.60
   ];
   segments.push(`ZAA|${zaaFields.join('|')}`);
 
