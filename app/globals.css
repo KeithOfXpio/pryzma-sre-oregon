@@ -70,7 +70,22 @@
   --admin:            #4b5563;   /* gray-600 */
   --admin-hover:      #374151;   /* gray-700 */
 
-  /* ── ADT Message Types — clinical lifecycle colors ── */
+  /* ── ADT Message Types — clinical lifecycle colors ──
+   * These map to HL7 ADT event codes used throughout the clinical
+   * lifecycle: A01 Admit, A03 Discharge, A05 Pre-Admit, A08 Update.
+   *
+   * Each type has three variants:
+   *   DEFAULT  — text/icon color and solid badge backgrounds
+   *   -light   — lighter fill for row highlights and pills
+   *   -surface — very subtle tint for card/row backgrounds
+   *
+   * Consumed by Dashboard stat cards (app/page.tsx) and the Pending
+   * Messages page (app/pending/page.tsx) via ADT_COLORS / adtColor().
+   *
+   * TO ADD A NEW MESSAGE TYPE:
+   *   1. Add --adt-<name>, --adt-<name>-light, --adt-<name>-surface here
+   *   2. Add matching 'adt-<name>' entry in tailwind.config.ts colors
+   *   3. Add entry in ADT_COLORS map in app/pending/page.tsx */
   --adt-admit:          #059669;   /* emerald-600 — new episode (A01) */
   --adt-admit-light:    #d1fae5;   /* emerald-100 */
   --adt-admit-surface:  #ecfdf5;   /* emerald-50 */

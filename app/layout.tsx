@@ -21,6 +21,20 @@ export const metadata: Metadata = {
   description: "State Reporting Engine - Multi-Agency Platform",
 };
 
+/* Layout strategy: h-screen + overflow-hidden on the outer div locks the
+ * viewport so the header and footer never scroll off-screen.  Only <main>
+ * gets overflow-y-auto, making it the sole scrollable region.
+ *
+ * This replaced the earlier min-h-screen approach, which allowed the body
+ * to grow taller than the viewport and caused the footer to push below
+ * the fold on long pages.  With this pattern, every page — regardless of
+ * content length — keeps the nav pinned at the top and footer at the
+ * bottom without any position:fixed hacks that interfere with z-index
+ * stacking of dropdowns and drawers.
+ *
+ * To reuse: wrap your shell in `flex flex-col h-screen overflow-hidden`,
+ * mark header/footer `shrink-0`, and give the content area `flex-1
+ * overflow-y-auto`. */
 export default function RootLayout({
   children,
 }: Readonly<{

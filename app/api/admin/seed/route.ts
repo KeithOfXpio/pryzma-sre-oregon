@@ -1544,10 +1544,128 @@ export async function POST() {
       results.errors.push(`Validation rules setup: ${err}`);
     }
 
+    // ========== SEED SUBMISSION HOLD QUEUE ==========
+    /* Data distribution rationale for realistic demo data:
+     *   ~40% document present (locked)     — most messages arrive with docs
+     *   ~30% awaiting document (required)  — common in real workflows
+     *   ~20% document not required         — e.g. updates, discharges
+     *   ~10% flagged for review            — rare but important to demo
+     * Validation failures are sprinkled every 5th record (~40%) so the
+     * Pending page's drawer always has errors to showcase. */
+    let holdQueueSeeded = 0;
+    try {
+      // Check if the table exists
+      const tableCheck = await query(
+        `SELECT to_regclass('submission_hold_queue') AS exists`,
+        []
+      );
+      if (tableCheck[0]?.exists) {
+        // Get Fairfax customer ID
+        const custRow = await query(`SELECT id FROM customers WHERE code = 'fairfax_csb'`, []);
+        const fairfaxId = custRow[0]?.id;
+
+        if (fairfaxId) {
+          // Get existing hl7_messages with their patient/visit info
+          const messages = await query(`
+            SELECT m.id AS message_id, m.visit_id, pv.patient_id, pv.message_type,
+                   pv.admission_date::date AS record_date
+            FROM hl7_messages m
+            JOIN patient_visits pv ON pv.id = m.visit_id
+            ORDER BY m.id DESC
+            LIMIT 20
+          `, []);
+
+          if (messages.length > 0) {
+            // Clear existing hold queue entries to avoid duplicates
+            await execute(`DELETE FROM submission_hold_queue WHERE customer_id = $1`, [fairfaxId]);
+
+            const now = new Date();
+            for (let i = 0; i < messages.length; i++) {
+              const msg = messages[i];
+              const holdDays = 5; // default hold duration
+              const holdUntil = new Date(now.getTime() + holdDays * 24 * 60 * 60 * 1000);
+
+              // Vary the data to create a realistic mix:
+              // ~40% document present (locked), ~30% document not present (required but not locked),
+              // ~20% not required, ~10% flagged
+              let holdStatus = 'holding';
+              let documentRequired = false;
+              let documentLockedAt: string | null = null;
+              let validationPassed = true;
+              let validationErrorsJson: string | null = null;
+              let flagReason: string | null = null;
+              let flaggedAt: string | null = null;
+
+              if (i % 10 < 4) {
+                // Document present — gate satisfied
+                documentRequired = true;
+                documentLockedAt = new Date(now.getTime() - (i + 1) * 3600000).toISOString();
+                holdStatus = 'holding';
+              } else if (i % 10 < 7) {
+                // Document not present — awaiting
+                documentRequired = true;
+                documentLockedAt = null;
+                holdStatus = 'awaiting_document';
+              } else if (i % 10 < 9) {
+                // Document not required
+                documentRequired = false;
+                holdStatus = 'holding';
+              } else {
+                // Flagged for review
+                documentRequired = false;
+                holdStatus = 'flagged_for_review';
+                flagReason = 'Missing substance use assessment — verify in NextGen before submission';
+                flaggedAt = new Date(now.getTime() - 7200000).toISOString();
+              }
+
+              // Add some validation failures
+              if (i % 5 === 2) {
+                validationPassed = false;
+                validationErrorsJson = JSON.stringify([
+                  { field: 'zip', rule_id: 'REQ-PID-11', message: 'ZIP code is required for Virginia residents' },
+                  { field: 'referral_source', rule_id: 'REQ-ZAA-05', message: 'Referral source code is missing' },
+                ]);
+              } else if (i % 5 === 4) {
+                validationPassed = false;
+                validationErrorsJson = JSON.stringify([
+                  { field: 'primary_drug', rule_id: 'REQ-ZAA-07', message: 'Primary drug type is required for SA admissions' },
+                ]);
+              }
+
+              try {
+                await execute(`
+                  INSERT INTO submission_hold_queue (
+                    message_id, patient_id, visit_id, customer_id,
+                    hold_status, hold_until, validation_passed, validation_errors_json,
+                    document_required, document_locked_at,
+                    flag_reason, flagged_at, flagged_by,
+                    record_date
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                  ON CONFLICT DO NOTHING
+                `, [
+                  msg.message_id, msg.patient_id, msg.visit_id, fairfaxId,
+                  holdStatus, holdUntil.toISOString(), validationPassed,
+                  validationErrorsJson,
+                  documentRequired, documentLockedAt,
+                  flagReason, flaggedAt, flagReason ? 'admin' : null,
+                  msg.record_date || now.toISOString().split('T')[0],
+                ]);
+                holdQueueSeeded++;
+              } catch {
+                // skip individual insert errors (FK constraints, etc.)
+              }
+            }
+          }
+        }
+      }
+    } catch (err) {
+      results.errors.push(`Hold queue seeding: ${err}`);
+    }
+
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
-      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys },
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys, ${holdQueueSeeded} hold queue entries`,
+      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys, holdQueueSeeded },
     });
 
   } catch (error) {

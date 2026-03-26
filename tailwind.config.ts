@@ -84,7 +84,12 @@ const config: Config = {
           hover:        "var(--admin-hover)",
         },
 
-        /* ADT Message Types — clinical lifecycle */
+        /* ADT Message Types — clinical lifecycle.
+         * These mirror the --adt-* CSS custom properties in globals.css.
+         * Each has DEFAULT, light, and surface variants so Tailwind
+         * classes like bg-adt-admit-surface resolve to the CSS var.
+         * When adding a new ADT type, add the CSS vars first, then
+         * add a matching entry here. */
         'adt-admit': {
           DEFAULT:      "var(--adt-admit)",
           light:        "var(--adt-admit-light)",
