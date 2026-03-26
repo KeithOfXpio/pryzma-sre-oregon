@@ -893,7 +893,14 @@ export async function POST() {
           agency_reporting_code: '23A',
           timezone: 'America/New_York',
           agency_name: 'DBHDS',
-          config_json: { receivingApp: 'CSBDX', batchReceivingApp: 'DBHDSDX', brand_color: '#173b52' },
+          config_json: {
+            receivingApp: 'CSBDX',
+            batchReceivingApp: 'DBHDSDX',
+            brand_color: '#173b52',
+            dbhdsApiMode: 'test',
+            submitEndpoint: 'https://biapit.dbhds.virginia.gov/adt-hl7-file-upload/adt-hl7-submit',
+            authEndpoint: 'https://biapit.dbhds.virginia.gov/auth',
+          },
         },
       ];
 

@@ -1,11 +1,26 @@
 /**
  * DBHDS Direct API Client
  *
- * Submits HL7 messages directly to DBHDS REST API without requiring Mirth Connect.
- * Per DBHDS Interface Design V2.1, supports both message-based and file-based submission.
+ * Submits HL7 messages directly to DBHDS REST API.
+ * Per DBHDS Connectivity Doc V3 (2025-10-08):
+ * - Auth via /auth endpoint (idToken exchange) — see lib/dbhds-auth.ts
+ * - Submit via POST to /adt-hl7-file-upload/adt-hl7-submit
+ * - 45-second timeout per chunk, sequential chunk submission by default
+ * - User-Agent: dbhds-ehr-useragent required on all requests
  */
 
-import { parseAckMessage, ParsedAck, AckError } from './ack-parser';
+import { parseAckMessage, type AckError } from './ack-parser';
+import {
+  getDBHDSToken,
+  refreshDBHDSToken,
+  getDBHDSAuthConfigFromEnv,
+  isTokenValid,
+  getTokenAge,
+  clearTokenCache,
+} from './dbhds-auth';
+
+// Re-export auth utilities for consumers that need them
+export { clearTokenCache, isTokenValid, getTokenAge } from './dbhds-auth';
 
 // =============================================================================
 // Configuration
@@ -13,22 +28,26 @@ import { parseAckMessage, ParsedAck, AckError } from './ack-parser';
 
 export interface DBHDSConfig {
   enabled: boolean;
-  apiEndpoint: string;
-  apiToken: string;
-  submissionMode: 'message' | 'file';  // message = POST individual, file = PUT batch
+  submitEndpoint: string;
+  submissionMode: 'message' | 'file';
   timeoutMs: number;
   retryAttempts: number;
   retryDelayMs: number;
+  chunkSize: number;
+  maxConcurrentChunks: number;
+  userAgent: string;
 }
 
 const defaultConfig: DBHDSConfig = {
   enabled: process.env.DBHDS_DIRECT_ENABLED === 'true',
-  apiEndpoint: process.env.DBHDS_API_ENDPOINT || '',
-  apiToken: process.env.DBHDS_API_TOKEN || '',
+  submitEndpoint: process.env.DBHDS_API_ENDPOINT || '',
   submissionMode: (process.env.DBHDS_SUBMISSION_MODE as 'message' | 'file') || 'message',
-  timeoutMs: parseInt(process.env.DBHDS_TIMEOUT_MS || '30000', 10),
+  timeoutMs: parseInt(process.env.DBHDS_TIMEOUT_MS || '45000', 10),
   retryAttempts: parseInt(process.env.DBHDS_RETRY_ATTEMPTS || '3', 10),
   retryDelayMs: parseInt(process.env.DBHDS_RETRY_DELAY_MS || '1000', 10),
+  chunkSize: parseInt(process.env.DBHDS_CHUNK_SIZE || '15', 10),
+  maxConcurrentChunks: parseInt(process.env.DBHDS_MAX_CONCURRENT_CHUNKS || '1', 10),
+  userAgent: process.env.DBHDS_USER_AGENT || 'dbhds-ehr-useragent',
 };
 
 let runtimeConfig: Partial<DBHDSConfig> = {};
@@ -43,7 +62,8 @@ export function setDBHDSConfig(updates: Partial<DBHDSConfig>): void {
 
 export function isDBHDSDirectEnabled(): boolean {
   const config = getDBHDSConfig();
-  return config.enabled && !!config.apiEndpoint && !!config.apiToken;
+  const authConfig = getDBHDSAuthConfigFromEnv();
+  return config.enabled && !!config.submitEndpoint && !!authConfig.clientId;
 }
 
 // =============================================================================
@@ -53,7 +73,7 @@ export function isDBHDSDirectEnabled(): boolean {
 export interface SubmissionResult {
   success: boolean;
   messageControlId: string;
-  ackCode: 'AA' | 'AE' | 'AR' | null;  // AA=Accepted, AE=Error, AR=Rejected
+  ackCode: 'AA' | 'AE' | 'AR' | null;
   ackMessage: string | null;
   rawAck: string | null;
   errors: Array<{
@@ -83,14 +103,14 @@ export interface BatchSubmissionResult {
 // =============================================================================
 
 /**
- * Submit a single HL7 message to DBHDS via REST API
- * Per V2.1: "CSBs send HL7-compliant transactions via an HTTP POST request"
+ * Submit a single HL7 message to DBHDS via REST API.
+ * Gets auth token automatically, retries on non-timeout errors,
+ * retries once on 401 with fresh token.
  */
 export async function submitMessage(hl7Message: string): Promise<SubmissionResult> {
   const config = getDBHDSConfig();
+  const authConfig = getDBHDSAuthConfigFromEnv();
   const startTime = Date.now();
-
-  // Extract message control ID from MSH segment
   const messageControlId = extractMessageControlId(hl7Message);
 
   if (!config.enabled) {
@@ -107,19 +127,21 @@ export async function submitMessage(hl7Message: string): Promise<SubmissionResul
   }
 
   let lastError: Error | null = null;
+  let retriedAuth = false;
 
   for (let attempt = 1; attempt <= config.retryAttempts; attempt++) {
     try {
+      const token = await getDBHDSToken(authConfig);
+
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), config.timeoutMs);
 
-      const response = await fetch(config.apiEndpoint, {
+      const response = await fetch(config.submitEndpoint, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${config.apiToken}`,
+          'Authorization': `Bearer ${token}`,
           'Content-Type': 'text/plain',
-          'Accept': 'text/plain',
-          'X-Message-Control-ID': messageControlId,
+          'User-Agent': config.userAgent,
         },
         body: hl7Message,
         signal: controller.signal,
@@ -127,10 +149,16 @@ export async function submitMessage(hl7Message: string): Promise<SubmissionResul
 
       clearTimeout(timeoutId);
 
+      // On 401, clear token cache and retry once with fresh token
+      if (response.status === 401 && !retriedAuth) {
+        retriedAuth = true;
+        clearTokenCache();
+        continue;
+      }
+
       const rawAck = await response.text();
       const responseTimeMs = Date.now() - startTime;
 
-      // Parse the ACK response
       const ackResult = parseAckMessage(rawAck);
 
       return {
@@ -144,7 +172,7 @@ export async function submitMessage(hl7Message: string): Promise<SubmissionResul
           field: e.errorField || '',
           code: e.errorCode || '',
           message: e.errorMessage,
-          severity: (e.severity === 'fatal' || e.severity === 'error') ? 'fatal' : 'warning',
+          severity: (e.severity === 'fatal' || e.severity === 'error') ? 'fatal' as const : 'warning' as const,
         })),
         submittedAt: new Date(startTime),
         responseTimeMs,
@@ -153,19 +181,33 @@ export async function submitMessage(hl7Message: string): Promise<SubmissionResul
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
 
-      // Don't retry on abort (timeout)
+      // Timeout (AbortError) must NOT trigger retry — DBHDS processes the message
+      // even when HTTP times out. ACKs available via SFTP.
       if (lastError.name === 'AbortError') {
-        break;
+        return {
+          success: false,
+          messageControlId,
+          ackCode: null,
+          ackMessage: 'Request timed out — message may have been processed. Check SFTP for ACK.',
+          rawAck: null,
+          errors: [{
+            segment: 'MSH',
+            field: '0',
+            code: 'TIMEOUT',
+            message: `Request timed out after ${config.timeoutMs}ms. Message was likely received by DBHDS. ACK will be available via SFTP.`,
+            severity: 'warning',
+          }],
+          submittedAt: new Date(startTime),
+          responseTimeMs: Date.now() - startTime,
+        };
       }
 
-      // Wait before retry
       if (attempt < config.retryAttempts) {
         await sleep(config.retryDelayMs * attempt);
       }
     }
   }
 
-  // All retries failed
   return {
     success: false,
     messageControlId,
@@ -185,8 +227,8 @@ export async function submitMessage(hl7Message: string): Promise<SubmissionResul
 }
 
 /**
- * Submit a batch of HL7 messages
- * Processes sequentially per V2.1: "messages will still be processed one at a time"
+ * Submit a batch of HL7 messages sequentially.
+ * Kept for backward compatibility. Prefer submitBatchChunked() for new code.
  */
 export async function submitBatch(
   hl7Messages: string[],
@@ -229,28 +271,104 @@ export async function submitBatch(
 }
 
 /**
- * Submit batch as a file via HTTP PUT
- * Per V2.1: "CSBs send HL7-formatted text files via an HTTP PUT request"
+ * Submit a batch of HL7 messages in optimally-sized chunks.
+ * Chunks are submitted sequentially by default to preserve message ordering
+ * (important for same-patient A01→A08 sequences).
+ *
+ * Per DBHDS spec: 45-second timeout per chunk, 15 messages default chunk size.
+ * Concurrency only safe when chunks contain entirely disjoint patient populations.
+ */
+export async function submitBatchChunked(
+  hl7Messages: string[],
+  batchId: string,
+  onProgress?: (completed: number, total: number) => void
+): Promise<BatchSubmissionResult & { chunksSubmitted: number; chunksTimedOut: number; pendingSftpAcks: number }> {
+  const config = getDBHDSConfig();
+  const startTime = new Date();
+  const results: SubmissionResult[] = [];
+  let accepted = 0;
+  let rejected = 0;
+  let warnings = 0;
+  let chunksSubmitted = 0;
+  let chunksTimedOut = 0;
+
+  // Split into chunks
+  const chunks: string[][] = [];
+  for (let i = 0; i < hl7Messages.length; i += config.chunkSize) {
+    chunks.push(hl7Messages.slice(i, i + config.chunkSize));
+  }
+
+  // Submit chunks sequentially (preserves message ordering)
+  for (const chunk of chunks) {
+    chunksSubmitted++;
+    let chunkTimedOut = false;
+
+    for (const msg of chunk) {
+      const result = await submitMessage(msg);
+      results.push(result);
+
+      if (result.ackCode === 'AA') {
+        if (result.errors.some(e => e.severity === 'warning')) {
+          warnings++;
+        } else {
+          accepted++;
+        }
+      } else if (result.errors.some(e => e.code === 'TIMEOUT')) {
+        chunkTimedOut = true;
+        warnings++; // Don't count as rejected — message was likely processed
+      } else {
+        rejected++;
+      }
+    }
+
+    if (chunkTimedOut) chunksTimedOut++;
+    onProgress?.(results.length, hl7Messages.length);
+  }
+
+  const pendingSftpAcks = results.filter(r => r.errors.some(e => e.code === 'TIMEOUT')).length;
+
+  return {
+    batchId,
+    totalMessages: hl7Messages.length,
+    accepted,
+    rejected,
+    warnings,
+    results,
+    submittedAt: startTime,
+    completedAt: new Date(),
+    chunksSubmitted,
+    chunksTimedOut,
+    pendingSftpAcks,
+  };
+}
+
+/**
+ * Submit batch as a file via HTTP PUT.
+ * Per DBHDS V2.1: "CSBs send HL7-formatted text files via an HTTP PUT request"
  */
 export async function submitBatchFile(
   batchContent: string,
   filename: string
 ): Promise<{ success: boolean; message: string }> {
   const config = getDBHDSConfig();
+  const authConfig = getDBHDSAuthConfigFromEnv();
 
   if (!config.enabled) {
     return { success: false, message: 'DBHDS direct submission is disabled' };
   }
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), config.timeoutMs * 2); // Longer timeout for file
+    const token = await getDBHDSToken(authConfig);
 
-    const response = await fetch(config.apiEndpoint, {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), config.timeoutMs * 2);
+
+    const response = await fetch(config.submitEndpoint, {
       method: 'PUT',
       headers: {
-        'Authorization': `Bearer ${config.apiToken}`,
+        'Authorization': `Bearer ${token}`,
         'Content-Type': 'text/plain',
+        'User-Agent': config.userAgent,
         'X-Filename': filename,
       },
       body: batchContent,
@@ -277,47 +395,59 @@ export async function submitBatchFile(
 }
 
 /**
- * Test connectivity to DBHDS API
+ * Test connectivity to DBHDS API by attempting auth token exchange.
+ * Uses cached token if valid (avoids burning auth requests).
  */
-export async function testConnection(): Promise<{
+export async function testConnection(forceFresh = false): Promise<{
   connected: boolean;
   latencyMs: number;
-  error?: string
+  tokenCached: boolean;
+  tokenAgeDays?: number;
+  tokenRotationWarning?: boolean;
+  error?: string;
 }> {
+  const authConfig = getDBHDSAuthConfigFromEnv();
   const config = getDBHDSConfig();
   const startTime = Date.now();
 
-  if (!config.apiEndpoint) {
-    return { connected: false, latencyMs: 0, error: 'API endpoint not configured' };
+  if (!config.submitEndpoint) {
+    return { connected: false, latencyMs: 0, tokenCached: false, error: 'Submit endpoint not configured (DBHDS_API_ENDPOINT)' };
+  }
+
+  if (!authConfig.clientId) {
+    return { connected: false, latencyMs: 0, tokenCached: false, error: 'Auth credentials not configured (DBHDS_CLIENT_ID)' };
+  }
+
+  // If valid cached token and not forcing fresh, report cached status
+  if (!forceFresh && isTokenValid()) {
+    const age = getTokenAge();
+    return {
+      connected: true,
+      latencyMs: 0,
+      tokenCached: true,
+      tokenAgeDays: age?.ageDays,
+      tokenRotationWarning: age?.warning,
+    };
   }
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    // Send a minimal test - some APIs support OPTIONS or HEAD
-    const response = await fetch(config.apiEndpoint, {
-      method: 'HEAD',
-      headers: {
-        'Authorization': `Bearer ${config.apiToken}`,
-      },
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
+    await refreshDBHDSToken(authConfig);
     const latencyMs = Date.now() - startTime;
+    const age = getTokenAge();
 
-    // Even 401/403 means we reached the server
     return {
-      connected: response.status < 500,
+      connected: true,
       latencyMs,
-      error: response.ok ? undefined : `HTTP ${response.status}`
+      tokenCached: false,
+      tokenAgeDays: age?.ageDays,
+      tokenRotationWarning: age?.warning,
     };
   } catch (err) {
     return {
       connected: false,
       latencyMs: Date.now() - startTime,
-      error: err instanceof Error ? err.message : String(err)
+      tokenCached: false,
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }
@@ -327,14 +457,11 @@ export async function testConnection(): Promise<{
 // =============================================================================
 
 function extractMessageControlId(hl7Message: string): string {
-  // MSH|^~\&|...|...|...|...|...|...|...|CONTROL_ID|...
-  // Message Control ID is MSH-10
   const lines = hl7Message.split(/\r?\n/);
   const mshLine = lines.find(l => l.startsWith('MSH|'));
   if (!mshLine) return 'UNKNOWN';
-
   const fields = mshLine.split('|');
-  return fields[9] || 'UNKNOWN';  // MSH-10 (0-indexed as 9 due to MSH| prefix)
+  return fields[9] || 'UNKNOWN';
 }
 
 function sleep(ms: number): Promise<void> {
@@ -350,7 +477,7 @@ export type SubmissionMode = 'mirth' | 'direct' | 'file';
 export function getSubmissionMode(): SubmissionMode {
   const dbhdsConfig = getDBHDSConfig();
 
-  if (dbhdsConfig.enabled && dbhdsConfig.apiEndpoint) {
+  if (dbhdsConfig.enabled && dbhdsConfig.submitEndpoint) {
     return dbhdsConfig.submissionMode === 'file' ? 'file' : 'direct';
   }
 
@@ -371,20 +498,17 @@ export function getSubmissionModeLabel(mode: SubmissionMode): string {
 
 export type EnvironmentMode = 'preflight' | 'production';
 
-// Runtime override for environment mode (allows GUI switching without redeploy)
 let runtimeEnvironmentMode: EnvironmentMode | null = null;
 
 export function getEnvironmentMode(): EnvironmentMode {
-  // Runtime override takes precedence (GUI switch)
   if (runtimeEnvironmentMode) {
     return runtimeEnvironmentMode;
   }
-  // Fall back to environment variable
   const mode = process.env.PRYZMA_ENV_MODE?.toLowerCase();
   if (mode === 'production') {
     return 'production';
   }
-  return 'preflight'; // Default to preflight mode for safety
+  return 'preflight';
 }
 
 export function setEnvironmentMode(mode: EnvironmentMode): void {
@@ -404,13 +528,12 @@ export function isProductionMode(): boolean {
   return getEnvironmentMode() === 'production';
 }
 
-// Legacy aliases for backward compatibility
 export function isDemoMode(): boolean {
   return isPreflightMode();
 }
 
 export function isTestMode(): boolean {
-  return false; // No longer used
+  return false;
 }
 
 export function getEnvironmentModeLabel(): string {

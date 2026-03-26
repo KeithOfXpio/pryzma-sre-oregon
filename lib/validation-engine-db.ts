@@ -683,6 +683,11 @@ const CUSTOM_VALIDATORS: Record<string, CustomValidatorFn> = {
   first_appt_after_assessment: validateFirstApptAfterAssessment,
   assessment_dates: validateAssessmentDates,
   assessment_actions: validateAssessmentActions,
+  // V2.2 validators
+  whodas_domain_score: validateWhodasDomainScore,
+  housing_stability_range: validateHousingStabilityRange,
+  crisis_timestamp_format: validateCrisisTimestampFormat,
+  insurance_date_dob: validateInsuranceDateDob,
 };
 
 function executeCustomRule(
@@ -1075,4 +1080,67 @@ function getSuggestedCode(
   }
 
   return null;
+}
+
+// ============================================
+// V2.2 Custom Validators
+// ============================================
+
+/** WHODAS domain scores: numeric 0-100 or '99A' (not collected) */
+function validateWhodasDomainScore(
+  rule: DbRule,
+  record: RecordToValidate,
+  errors: ValidationError[]
+): void {
+  const value = record[rule.field_name];
+  if (!value || value.trim() === '') return;
+  if (value === '99A') return;
+  const num = parseInt(value, 10);
+  if (isNaN(num) || num < 0 || num > 100 || String(num) !== value.trim()) {
+    errors.push(makeError(rule, value, `WHODAS domain score must be 0-100 (numeric) or 99A. Got: ${value}`));
+  }
+}
+
+/** Housing stability: numeric 00-95 or 96A/97A/98A/99A */
+function validateHousingStabilityRange(
+  rule: DbRule,
+  record: RecordToValidate,
+  errors: ValidationError[]
+): void {
+  const value = record[rule.field_name];
+  if (!value || value.trim() === '') return;
+  if (['96A', '97A', '98A', '99A'].includes(value)) return;
+  const num = parseInt(value, 10);
+  if (isNaN(num) || num < 0 || num > 95) {
+    errors.push(makeError(rule, value, `Housing stability must be 00-95 (numeric) or 96A-99A. Got: ${value}`));
+  }
+}
+
+/** Crisis referral timestamp: YYYYMMDDhhmmss format */
+function validateCrisisTimestampFormat(
+  rule: DbRule,
+  record: RecordToValidate,
+  errors: ValidationError[]
+): void {
+  const value = record[rule.field_name];
+  if (!value || value.trim() === '') return;
+  if (!/^\d{14}$/.test(value)) {
+    errors.push(makeError(rule, value, `Crisis referral timestamp must be YYYYMMDDhhmmss (14 digits). Got: ${value}`));
+  }
+}
+
+/** Insurance plan effective date must be >= patient DOB */
+function validateInsuranceDateDob(
+  rule: DbRule,
+  record: RecordToValidate,
+  errors: ValidationError[]
+): void {
+  const effectiveDate = record[rule.field_name];
+  const dob = record.dob;
+  if (!effectiveDate || !dob) return;
+  const effClean = effectiveDate.replace(/-/g, '');
+  const dobClean = dob.replace(/-/g, '');
+  if (effClean < dobClean) {
+    errors.push(makeError(rule, effectiveDate, `Insurance effective date (${effectiveDate}) cannot be before date of birth (${dob})`));
+  }
 }

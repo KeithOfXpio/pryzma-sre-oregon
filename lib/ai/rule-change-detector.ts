@@ -326,10 +326,14 @@ async function applyModifiedCode(change: DetectedChange): Promise<ApplyChangeRes
 }
 
 // =============================================================================
-// File Manipulation
+// File Manipulation (LEGACY — writes to source files, disabled in production)
+// In production containers the filesystem is read-only. Rule changes should go
+// through the database (validation_rules + agency_code_values tables) instead.
 // =============================================================================
 
-const LOOKUPS_FILE = path.join(process.cwd(), 'lib', 'lookups.ts');
+const LOOKUPS_FILE = process.env.NODE_ENV === 'production'
+  ? '' // Disabled in production — container filesystem is read-only
+  : path.join(process.cwd(), 'lib', 'lookups.ts');
 
 /**
  * Add a new code to a lookup array in lookups.ts
@@ -339,6 +343,10 @@ async function addCodeToLookup(
   code: string,
   description: string
 ): Promise<void> {
+  if (!LOOKUPS_FILE) {
+    console.warn(`[rule-change-detector] Skipping file write in production — would add ${code} to ${lookupVarName}. Use DB migration instead.`);
+    return;
+  }
   const content = fs.readFileSync(LOOKUPS_FILE, 'utf-8');
 
   // Find the lookup array
@@ -385,6 +393,10 @@ async function removeCodeFromLookup(
   lookupVarName: string,
   code: string
 ): Promise<void> {
+  if (!LOOKUPS_FILE) {
+    console.warn(`[rule-change-detector] Skipping file write in production — would remove ${code} from ${lookupVarName}`);
+    return;
+  }
   const content = fs.readFileSync(LOOKUPS_FILE, 'utf-8');
 
   // Find and remove the code entry
@@ -415,6 +427,10 @@ async function updateCodeInLookup(
   code: string,
   newDescription: string
 ): Promise<void> {
+  if (!LOOKUPS_FILE) {
+    console.warn(`[rule-change-detector] Skipping file write in production — would update ${code} in ${lookupVarName}`);
+    return;
+  }
   const content = fs.readFileSync(LOOKUPS_FILE, 'utf-8');
 
   // Find and update the code entry

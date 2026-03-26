@@ -251,6 +251,20 @@ export interface ZAAInsertData {
   zbb_symptoms?: string | null;
   zbb_capacity?: string | null;
   zbb_preadmission_transaction_type?: string | null;
+  // V2.2 expansion fields (ZAA.53-60)
+  iv_drug_user?: string | null;
+  interim_services?: string | null;
+  housing_stability?: string | null;
+  allowed_to_contact?: string | null;
+  first_episode_psychosis_date?: string | null;
+  crisis_referral_timestamp?: string | null;
+  whodas_date?: string | null;
+  whodas_cognition?: string | null;
+  whodas_mobility?: string | null;
+  whodas_self_care?: string | null;
+  whodas_getting_along?: string | null;
+  whodas_life_activities?: string | null;
+  whodas_participation?: string | null;
 }
 
 export interface DiagnosisInsertData {
@@ -313,13 +327,29 @@ function getPool(): Pool {
         connectionTimeoutMillis: 10000,
       });
     }
+
+    // SSL: use CA cert path if provided (AWS RDS), otherwise disable verification (Railway)
+    const sslConfig = process.env.SSL_CERT_PATH
+      ? { ca: fs.readFileSync(process.env.SSL_CERT_PATH, 'utf-8') }
+      : process.env.NODE_ENV === 'production'
+        ? { rejectUnauthorized: false }
+        : false;
+
+    _pool = new Pool({
+      connectionString,
+      ssl: sslConfig,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    });
   }
   return _pool;
 }
 
-// Initialize schema
+// Mark as initialized — schema is managed via migrations, not auto-run on cold start
 async function ensureInitialized(): Promise<void> {
   if (_initialized) return;
+
 
   // Skip schema initialization if no DATABASE_URL — prevents hanging on missing DB
   if (!process.env.DATABASE_URL) {
@@ -1058,7 +1088,11 @@ export const zaaQueries = {
         zbb_reach_contacted, zbb_eco, zbb_disposition,
         zbb_currently_in_treatment, zbb_history_of_treatment,
         zbb_prescreener_diagnosis, zbb_prescreener_diagnosis_type,
-        zbb_symptoms, zbb_capacity, zbb_preadmission_transaction_type
+        zbb_symptoms, zbb_capacity, zbb_preadmission_transaction_type,
+        iv_drug_user, interim_services, housing_stability, allowed_to_contact,
+        first_episode_psychosis_date, crisis_referral_timestamp,
+        whodas_date, whodas_cognition, whodas_mobility, whodas_self_care,
+        whodas_getting_along, whodas_life_activities, whodas_participation
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
@@ -1066,7 +1100,9 @@ export const zaaQueries = {
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
         $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
         $51, $52, $53, $54, $55, $56, $57, $58, $59, $60,
-        $61, $62, $63, $64, $65, $66, $67, $68, $69, $70
+        $61, $62, $63, $64, $65, $66, $67, $68, $69, $70,
+        $71, $72, $73, $74, $75, $76, $77, $78, $79, $80,
+        $81, $82, $83
       ) RETURNING id`,
       [
         data.patient_id, data.visit_id, data.type_of_residence, data.school_attendance,
@@ -1096,6 +1132,10 @@ export const zaaQueries = {
         data.zbb_currently_in_treatment, data.zbb_history_of_treatment,
         data.zbb_prescreener_diagnosis, data.zbb_prescreener_diagnosis_type,
         data.zbb_symptoms, data.zbb_capacity, data.zbb_preadmission_transaction_type,
+        data.iv_drug_user, data.interim_services, data.housing_stability, data.allowed_to_contact,
+        data.first_episode_psychosis_date, data.crisis_referral_timestamp,
+        data.whodas_date, data.whodas_cognition, data.whodas_mobility, data.whodas_self_care,
+        data.whodas_getting_along, data.whodas_life_activities, data.whodas_participation,
       ]
     );
     return result.rows[0];

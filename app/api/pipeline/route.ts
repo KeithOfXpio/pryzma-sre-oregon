@@ -20,13 +20,15 @@ import {
 import { buildValidationRecord } from '@/lib/field-metadata';
 import {
   isDBHDSDirectEnabled,
-  submitBatch,
+  submitBatchChunked,
+  getDBHDSConfig,
   getSubmissionMode,
   getSubmissionModeLabel,
   getEnvironmentMode,
   getEnvironmentModeLabel,
   isDemoMode,
 } from '@/lib/dbhds-client';
+import { validatePreIngestion } from '@/lib/dbhds-pre-ingestion';
 import { getSubmissionBuilder } from '@/lib/submission/builder-factory';
 import type {
   PatientRecord,
@@ -35,15 +37,6 @@ import type {
   SubmissionCustomerConfig,
 } from '@/lib/submission/index';
 import { formatHL7Date, HL7Builder } from '@/lib/submission/hl7-builder';
-import fs from 'fs';
-import path from 'path';
-
-const MIRTH_OUTPUT_DIR = path.join(process.cwd(), 'output');
-
-// Ensure output directory exists
-if (!fs.existsSync(MIRTH_OUTPUT_DIR)) {
-  fs.mkdirSync(MIRTH_OUTPUT_DIR, { recursive: true });
-}
 
 interface ValidationResult {
   isValid: boolean;
@@ -269,6 +262,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Load valid CSB IDs for pre-ingestion validation (Rule 9)
+    const allCustomers = await query<{ agency_reporting_code: string }>(
+      'SELECT agency_reporting_code FROM customers WHERE active = true AND agency_reporting_code IS NOT NULL'
+    );
+    const validCSBIds = allCustomers.map(c => c.agency_reporting_code);
+
     // Get the appropriate builder for this customer's submission format
     const builder = getSubmissionBuilder(submissionFormat);
 
@@ -432,6 +431,33 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Pre-ingestion validation: check all built HL7 messages against DBHDS structural rules
+    // DBHDS rejects the ENTIRE batch if any message fails — catch problems before submitting
+    let preIngestionResult: import('@/lib/dbhds-pre-ingestion').PreIngestionResult | null = null;
+
+    if (validMessages.length > 0) {
+      preIngestionResult = validatePreIngestion(
+        validMessages.map(m => m.content),
+        validCSBIds
+      );
+
+      if (!preIngestionResult.valid) {
+        console.error(`Pre-ingestion validation failed: ${preIngestionResult.errors.length} errors in ${preIngestionResult.totalMessages} messages`);
+
+        return NextResponse.json({
+          success: false,
+          batchId,
+          totalRecords: records.length,
+          validRecords: validCount,
+          rejectedRecords: rejectedCount,
+          preIngestionErrors: preIngestionResult.errors,
+          preIngestionWarnings: preIngestionResult.warnings,
+          message: `Batch blocked by pre-ingestion validation: ${preIngestionResult.errors.length} structural error(s) detected. DBHDS would reject the entire batch. Fix these before submitting.`,
+          errors: allErrors.flatMap(e => e.errors),
+        });
+      }
+    }
+
     // Determine submission mode and submit messages
     const submissionMode = getSubmissionMode();
     let hl7FilePath: string | null = null;
@@ -439,10 +465,11 @@ export async function POST(request: NextRequest) {
 
     if (validMessages.length > 0) {
       if (isDBHDSDirectEnabled() && submissionFormat === 'hl7_v28') {
-        // Direct DBHDS API submission (HL7 format only, no Mirth required)
-        console.log(`Submitting ${validMessages.length} messages via ${getSubmissionModeLabel(submissionMode)}`);
+        // Direct DBHDS API submission with chunking
+        const dbhdsConfig = getDBHDSConfig();
+        console.log(`Submitting ${validMessages.length} messages via ${getSubmissionModeLabel(submissionMode)} (chunk size: ${dbhdsConfig.chunkSize})`);
 
-        const batchResult = await submitBatch(
+        const batchResult = await submitBatchChunked(
           validMessages.map(m => m.content),
           batchId,
           (completed, total) => {
@@ -465,17 +492,11 @@ export async function POST(request: NextRequest) {
           });
         });
 
-        console.log(`${customerConfig.agencyName} submission complete: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings`);
+        console.log(`${customerConfig.agencyName} submission: ${batchResult.accepted} accepted, ${batchResult.rejected} rejected, ${batchResult.warnings} warnings, ${batchResult.chunksTimedOut} chunks timed out, ${batchResult.pendingSftpAcks} pending SFTP ACKs`);
       } else {
-        // File-based submission (Mirth pickup) with FHS/BHS/BTS/FTS wrapping per DBHDS v2.1 spec
-        const hl7Builder = builder as HL7Builder;
-        const batchFile = hl7Builder.buildBatchFile(
-          validMessages.map(m => ({ content: m.content, trackingId: m.trackingId })),
-          customerConfig,
-        );
-        hl7FilePath = path.join(MIRTH_OUTPUT_DIR, batchFile.fileName);
-        fs.writeFileSync(hl7FilePath, batchFile.fileContent);
-        console.log(`Wrote ${validMessages.length} records to ${hl7FilePath} (FHS/BHS wrapped) for pickup`);
+        // Direct API not enabled — HL7 built but not submitted
+        // In production, all submission goes through DBHDS API (no Mirth file output needed)
+        console.log(`Built ${validMessages.length} HL7 messages but direct API not enabled — skipping submission`);
       }
     }
 
@@ -616,6 +637,7 @@ export async function POST(request: NextRequest) {
       submissionFormat,
       agencyName: customerConfig.agencyName,
       submissionMode: getSubmissionModeLabel(submissionMode),
+      preIngestionWarnings: preIngestionResult?.warnings || [],
       submissionDetails: isDBHDSDirectEnabled() && submissionFormat === 'hl7_v28'
         ? { method: 'direct', accepted: directAccepted, rejected: directRejected }
         : { method: 'file', filePath: hl7FilePath },
