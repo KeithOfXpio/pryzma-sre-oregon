@@ -89,8 +89,19 @@ export async function GET(request: NextRequest) {
       // submission_hold_queue table may not exist yet — return empty results
     }
 
+    // Map raw DB rows to UI-friendly shape
+    const MESSAGE_TYPE_LABELS: Record<string, string> = {
+      A01: 'Admit', A03: 'Discharge', A05: 'Pre-Admit', A08: 'Update',
+    };
+    const mappedRecords = listing.records.map((r: any) => ({
+      ...r,
+      patient_name: `${r.last_name || ''}, ${r.first_name || ''}`.trim().replace(/^,\s*/, ''),
+      message_type_label: MESSAGE_TYPE_LABELS[r.message_type] || r.message_type,
+      validation_status: r.validation_passed ? 'passed' : 'failed',
+    }));
+
     return NextResponse.json({
-      records: listing.records,
+      records: mappedRecords,
       total: listing.total,
       limit: listing.limit,
       offset: listing.offset,

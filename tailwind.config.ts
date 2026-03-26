@@ -84,6 +84,28 @@ const config: Config = {
           hover:        "var(--admin-hover)",
         },
 
+        /* ADT Message Types — clinical lifecycle */
+        'adt-admit': {
+          DEFAULT:      "var(--adt-admit)",
+          light:        "var(--adt-admit-light)",
+          surface:      "var(--adt-admit-surface)",
+        },
+        'adt-update': {
+          DEFAULT:      "var(--adt-update)",
+          light:        "var(--adt-update-light)",
+          surface:      "var(--adt-update-surface)",
+        },
+        'adt-discharge': {
+          DEFAULT:      "var(--adt-discharge)",
+          light:        "var(--adt-discharge-light)",
+          surface:      "var(--adt-discharge-surface)",
+        },
+        'adt-preadmit': {
+          DEFAULT:      "var(--adt-preadmit)",
+          light:        "var(--adt-preadmit-light)",
+          surface:      "var(--adt-preadmit-surface)",
+        },
+
         /* Nav */
         nav: {
           DEFAULT:      "var(--nav-bg)",

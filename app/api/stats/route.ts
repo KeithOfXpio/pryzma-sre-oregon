@@ -9,6 +9,7 @@ export async function GET() {
     const [
       totalPatients,
       totalAdmissions,
+      totalUpdates,
       totalDischarges,
       pendingRecords,
       recentErrors,
@@ -18,6 +19,7 @@ export async function GET() {
     ] = await Promise.all([
       statsQueries.getTotalPatients(),
       statsQueries.getTotalAdmissions(),
+      statsQueries.getTotalUpdates(),
       statsQueries.getTotalDischarges(),
       statsQueries.getPendingRecords(),
       statsQueries.getRecentErrors(),
@@ -29,6 +31,7 @@ export async function GET() {
     return NextResponse.json({
       totalPatients,
       totalAdmissions,
+      totalUpdates,
       totalDischarges,
       pendingRecords,
       recentErrors,
