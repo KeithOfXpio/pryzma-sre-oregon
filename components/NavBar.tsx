@@ -1,5 +1,16 @@
 'use client';
 
+/* NavBar — application-wide navigation with dropdown menus.
+ *
+ * ICONS: All icons come from @heroicons/react (24/outline for nav,
+ * 20/solid for check marks).  Earlier versions used inline <svg> which
+ * caused inconsistent sizing and made the bundle harder to audit.
+ * To add a new icon, import it from the appropriate heroicons set.
+ *
+ * ADDING A NEW DROPDOWN ITEM: Wrap <NavDropdownItem> (or plain <Link>)
+ * inside a <NavDropdown>.  The shared component handles open/close state
+ * and the transparent overlay — no extra wiring needed. */
+
 import Link from 'next/link';
 import { useState, useRef, useEffect } from 'react';
 import { useRole } from '@/lib/role-context';
@@ -15,9 +26,24 @@ import { CheckIcon as CheckIconSolid } from '@heroicons/react/20/solid';
 
 /* ── Shared dropdown wrapper ──────────────────────────────────────────
  * Renders a button + absolutely-positioned menu panel.
- * When open, a full-screen transparent overlay sits behind the menu
- * (z-[90]) and the menu itself sits at z-[100].  This isolates the
- * dropdown from sibling stacking-context issues in the flex navbar.
+ *
+ * WHY THE OVERLAY EXISTS:
+ * In a flex row, each nav item is a `position:relative` div so its
+ * dropdown can be `position:absolute`.  But sibling relative divs each
+ * create their own stacking context — a later sibling's stacking context
+ * sits on top of an earlier sibling's dropdown, swallowing pointer
+ * events even when the dropdown has a high z-index.  A simple z-index
+ * on the parent cannot escape this because stacking contexts are
+ * resolved per-sibling.
+ *
+ * The fix: when a dropdown opens, a full-viewport transparent overlay
+ * (z-[90]) is rendered as a *sibling of the entire nav row* (via
+ * React fragment).  The menu panel itself sits at z-[100], above the
+ * overlay and above every other nav stacking context.  Clicking
+ * anywhere on the overlay calls onClose, giving us "click outside to
+ * dismiss" for free.
+ *
+ * To add a new dropdown: <NavDropdown label="X" ...><Link>...</Link></NavDropdown>
  * ─────────────────────────────────────────────────────────────────── */
 function NavDropdown({
   label,

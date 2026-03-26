@@ -1,5 +1,27 @@
 'use client';
 
+/* PageHeader — shared header bar for all Operations / Admin pages.
+ *
+ * PURPOSE: Provides a consistent top-of-page layout across the app:
+ * brand color accent bar (left edge), page icon, title, subtitle,
+ * back-navigation link, and an optional actions slot (buttons, dropdowns).
+ *
+ * USAGE ON A NEW PAGE:
+ *   import PageHeader from '@/components/PageHeader';
+ *   <PageHeader
+ *     icon={<ClockIcon className="w-7 h-7" />}
+ *     title="Pending Messages"
+ *     subtitle="Review and release held HL7 messages"
+ *     actions={<Button>Run Pipeline</Button>}
+ *     backHref="/"           // optional, defaults to Dashboard
+ *     backLabel="Dashboard"  // optional
+ *   />
+ *
+ * NOTE: The outer container intentionally has NO overflow-hidden.
+ * An earlier version clipped overflow, which cut off dropdown menus
+ * rendered inside the `actions` slot.  If you need to constrain
+ * content width, apply overflow on an inner wrapper instead. */
+
 import Link from 'next/link';
 import { useRole } from '@/lib/role-context';
 import { ArrowLeftIcon } from '@heroicons/react/24/outline';

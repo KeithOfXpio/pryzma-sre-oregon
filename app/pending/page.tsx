@@ -1,5 +1,34 @@
 'use client';
 
+/* Pending Messages — /pending
+ *
+ * PIPELINE ROLE: This page sits between validation and submission.
+ * After the extract API accepts records and the pre-flight check runs,
+ * HL7 messages enter the hold queue (submission_hold_queue table).
+ * Staff use this page to review held messages, verify supporting
+ * documents are attached, and release messages into the next
+ * submission batch — or flag them for correction in the EHR.
+ *
+ * KEY DESIGN DECISIONS:
+ *
+ * ADT_COLORS / adtColor() — Maps HL7 ADT message types (A01, A03,
+ * A05, A08) to Tailwind classes backed by CSS custom properties
+ * defined in globals.css (--adt-admit, --adt-discharge, etc.).
+ * The same tokens are used on the Dashboard stat cards, so colors
+ * stay consistent across pages.  To add a new message type, add
+ * CSS vars in globals.css, Tailwind entries in tailwind.config.ts,
+ * and a row here in ADT_COLORS.
+ *
+ * document_gate — A computed field, NOT a direct DB column.  The API
+ * route (/api/pending/route.ts) derives it from two real columns:
+ *   - document_locked_at is present  -> 'present'  (doc attached)
+ *   - document_required but not locked -> 'pending' (awaiting doc)
+ *   - document_required is false      -> 'not_required'
+ *
+ * DETAIL DRAWER — Validation errors are shown prominently at the top
+ * of the drawer so staff immediately see what needs fixing before
+ * they can release a message. */
+
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRole } from '@/lib/role-context';
 import {
@@ -14,10 +43,6 @@ import {
 import type { ButtonVariant } from '@/components/ui';
 import PageHeader from '@/components/PageHeader';
 import { ClockIcon as HeroClockIcon, CalendarDaysIcon, XMarkIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-
-/* Pending Messages — /pending
-   Hold pool view with grouped messages, filtering, actions, and detail drawer.
-   API: GET /api/pending, POST /api/pending, GET /api/pending/[id] */
 
 /* ── Types ── */
 
@@ -87,7 +112,11 @@ interface ActionDialog {
   groupCount?: number;
 }
 
-/* ── ADT Message Type Colors (matches design tokens in globals.css) ── */
+/* ── ADT Message Type Colors ──────────────────────────────────────────
+ * Each entry maps an HL7 ADT event code to Tailwind utility classes
+ * backed by design tokens in globals.css (e.g. --adt-admit).
+ * The same tokens drive Dashboard stat cards, keeping colors in sync.
+ * To add a new type: globals.css vars -> tailwind.config.ts -> here. */
 
 const ADT_COLORS: Record<string, { text: string; bg: string; surface: string; label: string }> = {
   A01: { text: 'text-adt-admit',    bg: 'bg-adt-admit',    surface: 'bg-adt-admit-surface',    label: 'Admission' },
@@ -741,7 +770,11 @@ export default function PendingDashboard() {
                   <StatusBadge status={record.validation_status} size="sm" />
 
                   {/* Document gate */}
-                  <StatusBadge status={record.document_gate} size="sm" />
+                  {record.document_gate === 'locked' || record.document_gate === 'present' || record.document_gate === 'not_required' ? (
+                    <StatusBadge status="passed" size="sm" label="Present" />
+                  ) : (
+                    <StatusBadge status="failed" size="sm" label="Not Present" />
+                  )}
 
                   {/* Actions menu */}
                   <div className="relative" onClick={e => e.stopPropagation()} ref={openMenuId === record.id ? menuRef : undefined}>
@@ -1007,23 +1040,23 @@ export default function PendingDashboard() {
             </div>
 
             {/* Document Gate */}
-            {selectedRecord.document_required && (
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Document Gate</h3>
-                <div className="flex items-center gap-2">
-                  <StatusBadge
-                    status={selectedRecord.document_locked_at ? 'passed' : 'pending'}
-                    label={selectedRecord.document_locked_at ? 'Locked' : 'Awaiting Document'}
-                    size="sm"
-                  />
-                  {selectedRecord.document_locked_at && (
-                    <span className="text-xs text-[var(--text-muted)]">
-                      Locked {formatDateTime(selectedRecord.document_locked_at)}
-                    </span>
-                  )}
-                </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Document Gate</h3>
+              <div className="flex items-center gap-2">
+                {selectedRecord.document_gate === 'locked' || selectedRecord.document_gate === 'present' || selectedRecord.document_gate === 'not_required' || selectedRecord.document_locked_at ? (
+                  <>
+                    <StatusBadge status="passed" size="sm" label="Present" />
+                    {selectedRecord.document_locked_at && (
+                      <span className="text-xs text-[var(--text-muted)]">
+                        Locked {formatDateTime(selectedRecord.document_locked_at)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <StatusBadge status="failed" size="sm" label="Not Present" />
+                )}
               </div>
-            )}
+            </div>
 
             {/* Patient Demographics (from detail endpoint) */}
             {selectedRecord.demographics && (

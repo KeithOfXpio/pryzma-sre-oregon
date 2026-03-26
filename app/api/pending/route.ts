@@ -98,6 +98,12 @@ export async function GET(request: NextRequest) {
       patient_name: `${r.last_name || ''}, ${r.first_name || ''}`.trim().replace(/^,\s*/, ''),
       message_type_label: MESSAGE_TYPE_LABELS[r.message_type] || r.message_type,
       validation_status: r.validation_passed ? 'passed' : 'failed',
+      /* document_gate — derived field, not stored in DB.
+       * Computed from two real columns:
+       *   document_locked_at (timestamp) present -> 'present'  (supporting doc attached)
+       *   document_required (bool) true but not locked -> 'pending' (awaiting upload)
+       *   document_required false -> 'not_required' */
+      document_gate: r.document_locked_at ? 'present' : (r.document_required ? 'pending' : 'not_required'),
     }));
 
     return NextResponse.json({
