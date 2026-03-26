@@ -203,6 +203,15 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
       'Synced from NextGen EHR',
     ],
   },
+  'Updates (A08)': {
+    title: 'Updates (A08) - Record Modifications',
+    explanation: 'A08 messages are sent when a patient\'s demographics, diagnosis, insurance, or visit details change during an active episode. These are typically the highest-volume message type.',
+    details: [
+      'Triggered by any change in NextGen during an open episode',
+      'Demographics, address, insurance, diagnosis updates',
+      'Multiple A08s per patient are common and expected',
+    ],
+  },
   'Admissions (A01)': {
     title: 'Admission Records (A01 Messages)',
     explanation: 'Count of A01 admission messages generated. Each represents a new service episode. This is the primary message type for state reporting.',
@@ -352,6 +361,7 @@ const EXPLAINERS: Record<string, { title: string; explanation: string; details?:
 interface DashboardStats {
   totalPatients: number;
   totalAdmissions: number;
+  totalUpdates: number;
   totalDischarges: number;
   pendingRecords: number;
   lastBatchTime: string | null;
@@ -407,6 +417,7 @@ export default function Dashboard() {
         setStats({
           totalPatients: data.totalPatients || 0,
           totalAdmissions: data.totalAdmissions || 0,
+          totalUpdates: data.totalUpdates || 0,
           totalDischarges: data.totalDischarges || 0,
           pendingRecords: data.pendingRecords || 0,
           lastBatchTime: data.lastBatchTime || null,
@@ -435,28 +446,35 @@ export default function Dashboard() {
       title: 'Admissions (A01)',
       value: stats?.totalAdmissions || 0,
       icon: FileText,
-      color: 'bg-green-500',
+      color: 'bg-adt-admit',
+      link: '/batches',
+    },
+    {
+      title: 'Updates (A08)',
+      value: stats?.totalUpdates || 0,
+      icon: FileText,
+      color: 'bg-adt-update',
       link: '/batches',
     },
     {
       title: 'Discharges (A03)',
       value: stats?.totalDischarges || 0,
       icon: FileText,
-      color: 'bg-purple-500',
+      color: 'bg-adt-discharge',
       link: '/batches',
     },
     {
       title: 'Pending Records',
       value: stats?.pendingRecords || 0,
       icon: Clock,
-      color: 'bg-yellow-500',
-      link: '/pipeline',
+      color: 'bg-warning',
+      link: '/pending',
     },
     {
       title: 'Rejections',
       value: stats?.totalPendingRejections || 0,
       icon: AlertTriangle,
-      color: stats?.totalPendingRejections ? 'bg-red-500' : 'bg-gray-400',
+      color: stats?.totalPendingRejections ? 'bg-danger' : 'bg-gray-400',
       link: '/rejections',
       subtitle: `New (24h): ${stats?.recentErrors || 0}`,
     },
@@ -571,12 +589,12 @@ export default function Dashboard() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
         {statCards.map((card, index) => (
           <div
             key={index}
             onClick={(e) => explainerMode ? showExplainer(card.title, e) : null}
-            className={`bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition-all ${
+            className={`bg-white rounded-lg shadow-md p-4 hover:shadow-lg transition-all ${
               explainerMode ? 'cursor-help ring-2 ring-yellow-400 ring-offset-2' : ''
             }`}
           >

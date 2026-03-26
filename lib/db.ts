@@ -717,6 +717,10 @@ export const statsQueries = {
     const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM patient_visits WHERE message_type = $1', ['A01']);
     return parseInt(result?.count || '0', 10);
   },
+  async getTotalUpdates() {
+    const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM patient_visits WHERE message_type = $1', ['A08']);
+    return parseInt(result?.count || '0', 10);
+  },
   async getTotalDischarges() {
     const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM patient_visits WHERE message_type = $1', ['A03']);
     return parseInt(result?.count || '0', 10);

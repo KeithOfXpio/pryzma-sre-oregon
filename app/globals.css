@@ -70,6 +70,20 @@
   --admin:            #4b5563;   /* gray-600 */
   --admin-hover:      #374151;   /* gray-700 */
 
+  /* ── ADT Message Types — clinical lifecycle colors ── */
+  --adt-admit:          #059669;   /* emerald-600 — new episode (A01) */
+  --adt-admit-light:    #d1fae5;   /* emerald-100 */
+  --adt-admit-surface:  #ecfdf5;   /* emerald-50 */
+  --adt-update:         #2563eb;   /* blue-600 — modifications (A08) */
+  --adt-update-light:   #dbeafe;   /* blue-100 */
+  --adt-update-surface: #eff6ff;   /* blue-50 */
+  --adt-discharge:      #0891b2;   /* cyan-600 — episode end (A03) */
+  --adt-discharge-light:#cffafe;   /* cyan-100 */
+  --adt-discharge-surface:#ecfeff; /* cyan-50 */
+  --adt-preadmit:       #7c3aed;   /* violet-600 — scheduled (A05) */
+  --adt-preadmit-light: #ede9fe;   /* violet-100 */
+  --adt-preadmit-surface:#f5f3ff;  /* violet-50 */
+
   /* ── Nav ── */
   --nav-bg:           #1e3a5f;   /* dark blue — matches existing gradient start */
   --nav-bg-end:       #1d4ed8;   /* blue-700 — gradient end */

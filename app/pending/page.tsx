@@ -25,8 +25,11 @@ interface PendingRecord {
   id: number;
   message_control_id: string;
   message_type: string;
+  message_type_label: string;
   patient_id: number;
   patient_name: string;
+  first_name?: string;
+  last_name?: string;
   consumer_id: string;
   record_date: string;
   hold_status: string;
@@ -34,9 +37,15 @@ interface PendingRecord {
   hold_until: string;
   hold_extensions: number;
   validation_status: string;
+  validation_passed?: boolean;
   validation_errors?: string[];
+  validation_errors_json?: any;
   document_gate: string;
+  document_required?: boolean;
+  document_locked_at?: string;
   flagged_reason?: string;
+  admission_date?: string;
+  discharge_date?: string;
   demographics?: Record<string, string>;
   visit_info?: Record<string, string>;
   hold_history?: Array<{ action: string; user: string; timestamp: string; notes?: string }>;
@@ -76,6 +85,19 @@ interface ActionDialog {
   groupPatientName?: string;
   groupDate?: string;
   groupCount?: number;
+}
+
+/* ── ADT Message Type Colors (matches design tokens in globals.css) ── */
+
+const ADT_COLORS: Record<string, { text: string; bg: string; surface: string; label: string }> = {
+  A01: { text: 'text-adt-admit',    bg: 'bg-adt-admit',    surface: 'bg-adt-admit-surface',    label: 'Admission' },
+  A03: { text: 'text-adt-discharge', bg: 'bg-adt-discharge', surface: 'bg-adt-discharge-surface', label: 'Discharge' },
+  A05: { text: 'text-adt-preadmit',  bg: 'bg-adt-preadmit',  surface: 'bg-adt-preadmit-surface',  label: 'Pre-Admit' },
+  A08: { text: 'text-adt-update',    bg: 'bg-adt-update',    surface: 'bg-adt-update-surface',    label: 'Update' },
+};
+
+function adtColor(messageType: string) {
+  return ADT_COLORS[messageType] || { text: 'text-gray-500', bg: 'bg-gray-500', surface: 'bg-gray-50', label: messageType };
 }
 
 /* ── Helpers ── */
@@ -623,14 +645,24 @@ export default function PendingDashboard() {
               >
                 <ChevronIcon expanded={isExpanded} />
 
-                {/* Patient name + message count */}
-                <div className="min-w-0">
-                  <span className="font-medium text-sm text-[var(--text-primary)] truncate block">
-                    {first.patient_name}
-                  </span>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {messageCount} message{messageCount !== 1 ? 's' : ''}
-                  </span>
+                {/* Patient name + message count + type + validation warning */}
+                <div className="min-w-0 flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-sm text-[var(--text-primary)] truncate">
+                        {messageCount} message{messageCount !== 1 ? 's' : ''}
+                      </span>
+                      <span className="text-sm text-[var(--text-muted)]">
+                        ({first.patient_name} &mdash; {first.consumer_id} &mdash;{' '}
+                        <span className={adtColor(first.message_type).text + ' font-medium'}>
+                          {first.message_type_label || first.message_type}
+                        </span>)
+                      </span>
+                      {groupRecords.some(r => r.validation_status === 'failed' || r.validation_passed === false) && (
+                        <ExclamationTriangleIcon className="w-4 h-4 text-orange-500 flex-shrink-0" title="Validation errors" />
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <span className="text-sm text-[var(--text-secondary)] truncate">
@@ -670,12 +702,18 @@ export default function PendingDashboard() {
 
                   {/* Message control ID + type */}
                   <div className="min-w-0 pl-4">
-                    <span className="text-sm text-[var(--text-primary)] font-mono truncate block">
-                      {record.message_control_id}
-                    </span>
-                    <span className="text-xs text-[var(--text-muted)]">
-                      {record.message_type}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[var(--text-muted)]">Msg ID</span>
+                      <span className="text-sm text-[var(--text-primary)] font-mono truncate">
+                        {record.message_control_id}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[var(--text-muted)]">Type</span>
+                      <span className={`text-xs font-medium ${adtColor(record.message_type).text}`}>
+                        {record.message_type} — {record.message_type_label || record.message_type}
+                      </span>
+                    </div>
                   </div>
 
                   <span className="text-sm text-[var(--text-secondary)]">
@@ -870,19 +908,80 @@ export default function PendingDashboard() {
       <Drawer
         open={drawerOpen}
         onClose={() => { setDrawerOpen(false); setSelectedRecord(null); }}
-        title={selectedRecord ? `${selectedRecord.patient_name} - ${selectedRecord.message_type}` : 'Message Detail'}
+        title={selectedRecord
+          ? `${selectedRecord.patient_name} — ${selectedRecord.consumer_id}`
+          : 'Message Detail'}
       >
         {selectedRecord && (
           <div className="space-y-5">
 
-            {/* Header identifiers */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <StatusBadge status={selectedRecord.message_type} label={selectedRecord.message_type} />
-              <StatusBadge status={selectedRecord.hold_status} />
-              <span className="text-xs text-[var(--text-muted)] font-mono">
+            {/* Header: Patient + Message Type */}
+            <div className="bg-gray-50 rounded-lg p-4 -mt-1">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-base font-bold text-[var(--text-primary)]">
+                  {selectedRecord.patient_name}
+                </h3>
+                <StatusBadge status={selectedRecord.hold_status} />
+              </div>
+              <div className="flex items-center gap-3 text-sm text-[var(--text-secondary)]">
+                <span className="font-mono">{selectedRecord.consumer_id}</span>
+                <span className="text-[var(--text-muted)]">&bull;</span>
+                <span className={`font-medium ${adtColor(selectedRecord.message_type).text}`}>
+                  {selectedRecord.message_type} — {selectedRecord.message_type_label || selectedRecord.message_type}
+                </span>
+                {selectedRecord.admission_date && (
+                  <>
+                    <span className="text-[var(--text-muted)]">&bull;</span>
+                    <span>Admitted {formatDate(selectedRecord.admission_date)}</span>
+                  </>
+                )}
+                {selectedRecord.discharge_date && (
+                  <>
+                    <span className="text-[var(--text-muted)]">&bull;</span>
+                    <span>Discharged {formatDate(selectedRecord.discharge_date)}</span>
+                  </>
+                )}
+              </div>
+              <div className="mt-2 text-xs text-[var(--text-muted)] font-mono">
                 {selectedRecord.message_control_id}
-              </span>
+              </div>
             </div>
+
+            {/* Validation Errors — prominent, shown first when present */}
+            {(selectedRecord.validation_status === 'failed' || selectedRecord.validation_passed === false) && (
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <ExclamationTriangleIcon className="w-5 h-5 text-orange-500" />
+                  <h3 className="text-sm font-semibold text-orange-800">Validation Errors — Needs Correction</h3>
+                </div>
+                {selectedRecord.validation_errors && selectedRecord.validation_errors.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {selectedRecord.validation_errors.map((err, i) => (
+                      <li key={i} className="text-sm text-orange-900 flex items-start gap-2">
+                        <span className="shrink-0 mt-0.5 text-orange-400">&#x2022;</span>
+                        {err}
+                      </li>
+                    ))}
+                  </ul>
+                ) : selectedRecord.validation_errors_json ? (
+                  <ul className="space-y-1.5">
+                    {(Array.isArray(selectedRecord.validation_errors_json)
+                      ? selectedRecord.validation_errors_json
+                      : typeof selectedRecord.validation_errors_json === 'string'
+                        ? (() => { try { return JSON.parse(selectedRecord.validation_errors_json); } catch { return []; } })()
+                        : []
+                    ).map((err: any, i: number) => (
+                      <li key={i} className="text-sm text-orange-900 flex items-start gap-2">
+                        <span className="shrink-0 mt-0.5 text-orange-400">&#x2022;</span>
+                        {typeof err === 'string' ? err : `${err.field || err.rule_id || 'Error'}: ${err.message || err.error_message || JSON.stringify(err)}`}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-orange-700">Validation failed — details not available.</p>
+                )}
+              </div>
+            )}
 
             {/* Hold Info section */}
             <div>
@@ -906,6 +1005,25 @@ export default function PendingDashboard() {
                 <dd className="text-[var(--text-primary)]">{selectedRecord.hold_extensions}</dd>
               </dl>
             </div>
+
+            {/* Document Gate */}
+            {selectedRecord.document_required && (
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Document Gate</h3>
+                <div className="flex items-center gap-2">
+                  <StatusBadge
+                    status={selectedRecord.document_locked_at ? 'passed' : 'pending'}
+                    label={selectedRecord.document_locked_at ? 'Locked' : 'Awaiting Document'}
+                    size="sm"
+                  />
+                  {selectedRecord.document_locked_at && (
+                    <span className="text-xs text-[var(--text-muted)]">
+                      Locked {formatDateTime(selectedRecord.document_locked_at)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Patient Demographics (from detail endpoint) */}
             {selectedRecord.demographics && (
@@ -940,30 +1058,6 @@ export default function PendingDashboard() {
                 </dl>
               </div>
             )}
-
-            {/* Validation */}
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Validation</h3>
-              <div className="flex items-center gap-2 mb-2">
-                <StatusBadge status={selectedRecord.validation_status} size="sm" />
-              </div>
-              {selectedRecord.validation_errors && selectedRecord.validation_errors.length > 0 && (
-                <ul className="space-y-1 mt-2">
-                  {selectedRecord.validation_errors.map((err, i) => (
-                    <li key={i} className="text-sm text-danger flex items-start gap-1.5">
-                      <span className="shrink-0 mt-0.5">&#x2022;</span>
-                      {err}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            {/* Document Gate */}
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Document Gate</h3>
-              <StatusBadge status={selectedRecord.document_gate} size="sm" />
-            </div>
 
             {/* Flagged reason */}
             {selectedRecord.flagged_reason && (

@@ -10,7 +10,7 @@ export default function FooterBar() {
   const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
 
   return (
-    <footer className="bg-gray-800 text-gray-200 py-4 mt-8">
+    <footer className="bg-gray-800 text-gray-200 py-4">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row justify-between items-center text-sm">
           <div>

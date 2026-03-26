@@ -32,17 +32,21 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-50`}
       >
         <Providers>
-          <div className="flex flex-col min-h-screen">
-            {/* Navigation Header */}
-            <NavBar />
+          <div className="flex flex-col h-screen overflow-hidden">
+            {/* Navigation Header — always visible, never collapses */}
+            <div className="shrink-0">
+              <NavBar />
+            </div>
 
-            {/* Main Content */}
-            <main className="flex-1">
+            {/* Main Content — only scrollable area */}
+            <main className="flex-1 overflow-y-auto">
               {children}
             </main>
 
-            {/* Footer */}
-            <FooterBar />
+            {/* Footer — always visible, never collapses */}
+            <div className="shrink-0">
+              <FooterBar />
+            </div>
           </div>
         </Providers>
       </body>
