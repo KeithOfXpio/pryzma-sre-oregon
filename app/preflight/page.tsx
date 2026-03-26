@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import PageHeader from '@/components/PageHeader';
+import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 
 interface PreflightBatch {
   id: number;
@@ -240,28 +242,21 @@ export default function PreflightDashboard() {
     <div className="min-h-screen bg-gray-50 p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Pre-flight Dashboard</h1>
-            <p className="text-gray-700 mt-1">
-              11am validation | 3pm submission to DBHDS
-            </p>
-          </div>
-          <div className="flex gap-4">
-            <Link
-              href="/"
-              className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300"
-            >
-              Back to Main
-            </Link>
-            <button
-              onClick={handleRunPreflight}
-              disabled={loading}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            >
-              {loading ? 'Running...' : 'Run Pre-flight Now'}
-            </button>
-          </div>
+        <div className="mb-8">
+          <PageHeader
+            title="Pre-flight Dashboard"
+            subtitle="11am validation | 3pm submission to DBHDS"
+            icon={<ShieldCheckIcon className="w-7 h-7" />}
+            actions={
+              <button
+                onClick={handleRunPreflight}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-primary text-white rounded hover:bg-primary-hover disabled:opacity-50 transition-colors"
+              >
+                {loading ? 'Running...' : 'Run Pre-flight Now'}
+              </button>
+            }
+          />
         </div>
 
         {error && (

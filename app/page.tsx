@@ -357,6 +357,7 @@ interface DashboardStats {
   lastBatchTime: string | null;
   nextBatchTime: string | null;
   recentErrors: number;
+  totalPendingRejections: number;
 }
 
 interface RecentBatch {
@@ -376,7 +377,7 @@ export default function Dashboard() {
   const [activeExplainer, setActiveExplainer] = useState<string | null>(null);
   const [explainerMode, setExplainerMode] = useState(false);
 
-  const { isAdmin, currentAgency, currentCustomer } = useRole();
+  const { isAdmin, currentAgency, currentCustomer, brandColor } = useRole();
 
   // Derive display values from the current customer (or fall back to DBHDS defaults)
   const agencyName = currentCustomer?.agency_name || 'DBHDS';
@@ -411,6 +412,7 @@ export default function Dashboard() {
           lastBatchTime: data.lastBatchTime || null,
           nextBatchTime: data.nextBatchTime || null,
           recentErrors: data.recentErrors || 0,
+          totalPendingRejections: data.totalPendingRejections || 0,
         });
         setRecentBatches(data.recentBatches || []);
       }
@@ -451,22 +453,24 @@ export default function Dashboard() {
       link: '/pipeline',
     },
     {
-      title: 'Pending Rejections',
-      value: stats?.recentErrors || 0,
+      title: 'Rejections',
+      value: stats?.totalPendingRejections || 0,
       icon: AlertTriangle,
-      color: stats?.recentErrors ? 'bg-red-500' : 'bg-gray-400',
+      color: stats?.totalPendingRejections ? 'bg-red-500' : 'bg-gray-400',
       link: '/rejections',
+      subtitle: `New (24h): ${stats?.recentErrors || 0}`,
     },
   ];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Hero Section */}
-      <div className={`rounded-xl shadow-lg p-8 mb-8 text-white ${
-        isAdmin
-          ? 'bg-gradient-to-r from-blue-600 to-blue-800'
-          : 'bg-gradient-to-r from-green-600 to-green-800'
-      }`}>
+      <div
+        className="rounded-xl shadow-lg p-8 mb-8 text-white"
+        style={{
+          background: `linear-gradient(to right, color-mix(in srgb, ${brandColor} 75%, white), ${brandColor})`,
+        }}
+      >
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
           <div>
             {/* Logo - NextGen for Admin, CSB for User */}
@@ -504,21 +508,21 @@ export default function Dashboard() {
             <h1 className="text-3xl font-bold mb-2">
               {isAdmin ? 'Pryzma State Reporting Engine' : 'Your Agency Dashboard'}
             </h1>
-            <p className={`text-lg mb-4 ${isAdmin ? 'text-blue-100' : 'text-green-100'}`}>
+            <p className="text-lg mb-4 text-white/80">
               {isAdmin
                 ? `${agencyName} Submission — ${customerName} (${agencyCode})`
                 : `${agencyName} State Reporting — Daily Operations`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
+              <span className={`px-3 py-1 rounded-full text-sm ${'bg-black/20'}`}>
                 {formatLabel}
               </span>
               {submissionFormat === 'hl7_v28' && (
-                <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
+                <span className={`px-3 py-1 rounded-full text-sm ${'bg-black/20'}`}>
                   ADT: A01, A03, A05, A08
                 </span>
               )}
-              <span className={`px-3 py-1 rounded-full text-sm ${isAdmin ? 'bg-blue-900/50' : 'bg-green-900/50'}`}>
+              <span className={`px-3 py-1 rounded-full text-sm ${'bg-black/20'}`}>
                 70+ Validation Rules
               </span>
             </div>
@@ -530,27 +534,25 @@ export default function Dashboard() {
                 explainerMode
                   ? 'bg-yellow-400 text-yellow-900 hover:bg-yellow-300'
                   : isAdmin
-                    ? 'bg-blue-900/50 text-white hover:bg-blue-900/70'
-                    : 'bg-green-900/50 text-white hover:bg-green-900/70'
+                    ? 'bg-black/20 text-white hover:bg-black/30'
+                    : 'bg-black/20 text-white hover:bg-black/30'
               }`}
             >
               <Bot className="w-5 h-5" />
               {explainerMode ? 'AI Guide: ON' : 'AI Guide: OFF'}
             </button>
-            {!isAdmin && stats?.recentErrors && stats.recentErrors > 0 ? (
+            {!isAdmin && stats?.totalPendingRejections && stats.totalPendingRejections > 0 ? (
               <Link
                 href="/rejections"
                 className="flex items-center gap-2 bg-red-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-600 transition-colors animate-pulse"
               >
                 <AlertTriangle className="w-5 h-5" />
-                {stats.recentErrors} Rejections Need Fixes
+                {stats.totalPendingRejections.toLocaleString()} Rejections Need Fixes
               </Link>
             ) : null}
             <Link
               href="/admission"
-              className={`flex items-center gap-2 bg-white px-6 py-3 rounded-lg font-semibold transition-colors ${
-                isAdmin ? 'text-blue-700 hover:bg-blue-50' : 'text-green-700 hover:bg-green-50'
-              }`}
+              className="flex items-center gap-2 bg-white text-gray-800 px-6 py-3 rounded-lg font-semibold transition-colors hover:bg-white/90"
             >
               <FileText className="w-5 h-5" />
               New Admission
@@ -558,7 +560,7 @@ export default function Dashboard() {
             <Link
               href="/pipeline"
               className={`flex items-center gap-2 text-white px-6 py-3 rounded-lg font-semibold transition-colors ${
-                isAdmin ? 'bg-blue-900/50 hover:bg-blue-900/70' : 'bg-green-900/50 hover:bg-green-900/70'
+'bg-black/20 hover:bg-black/30'
               }`}
             >
               <PlayCircle className="w-5 h-5" />
@@ -592,9 +594,12 @@ export default function Dashboard() {
                 )}
               </div>
               <div className="text-2xl font-bold text-gray-900">
-                {loading ? '...' : card.value}
+                {loading ? '...' : card.value.toLocaleString()}
               </div>
               <div className="text-sm font-medium text-gray-900">{card.title}</div>
+              {card.subtitle && (
+                <div className="text-xs text-gray-500 mt-0.5">{card.subtitle}</div>
+              )}
             </Link>
           </div>
         ))}
@@ -644,7 +649,7 @@ export default function Dashboard() {
       </div>
 
       {/* User Mode: Prominent Rejections Alert */}
-      {!isAdmin && stats?.recentErrors && stats.recentErrors > 0 && (
+      {!isAdmin && stats?.totalPendingRejections && stats.totalPendingRejections > 0 && (
         <div className="bg-red-50 border-2 border-red-200 rounded-xl shadow-lg p-6 mb-8">
           <div className="flex items-start gap-4">
             <div className="bg-red-500 p-3 rounded-lg">
@@ -655,7 +660,7 @@ export default function Dashboard() {
                 Rejections Needing Your Attention
               </h2>
               <p className="text-red-700 mb-4">
-                You have <span className="font-bold">{stats.recentErrors} records</span> that were rejected by DBHDS and need corrections in NextGen.
+                You have <span className="font-bold">{stats.totalPendingRejections.toLocaleString()} records</span> that were rejected by DBHDS and need corrections in NextGen.
               </p>
               <div className="flex flex-wrap gap-3">
                 <Link

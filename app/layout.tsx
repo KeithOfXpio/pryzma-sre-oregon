@@ -32,16 +32,18 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-50`}
       >
         <Providers>
-          {/* Navigation Header */}
-          <NavBar />
+          <div className="flex flex-col min-h-screen">
+            {/* Navigation Header */}
+            <NavBar />
 
-          {/* Main Content */}
-          <main className="min-h-screen">
-            {children}
-          </main>
+            {/* Main Content */}
+            <main className="flex-1">
+              {children}
+            </main>
 
-          {/* Footer */}
-          <FooterBar />
+            {/* Footer */}
+            <FooterBar />
+          </div>
         </Providers>
       </body>
     </html>

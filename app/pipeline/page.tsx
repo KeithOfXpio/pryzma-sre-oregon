@@ -29,6 +29,8 @@ import {
   Clock,
 } from 'lucide-react';
 import Link from 'next/link';
+import PageHeader from '@/components/PageHeader';
+import { ArrowsRightLeftIcon } from '@heroicons/react/24/outline';
 
 // Activity log entry type
 interface ActivityLogEntry {
@@ -642,132 +644,121 @@ export default function PipelinePage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-2xl font-bold text-gray-900">
-                Transparent State Reporting Pipeline
-              </h1>
-              {/* Environment Mode Selector */}
-              <div className="relative" ref={modeDropdownRef}>
-                <button
-                  onClick={() => setShowModeDropdown(!showModeDropdown)}
-                  disabled={running || modeChanging}
-                  className={`px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity disabled:cursor-not-allowed ${
-                    environmentMode === 'preflight' ? 'bg-blue-100 text-blue-800 border-2 border-blue-300' :
-                    'bg-green-100 text-green-800 border-2 border-green-300'
-                  }`}
-                >
-                  {modeChanging ? (
-                    <RefreshCw className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <>
-                      {environmentMode === 'preflight' && '🔍 '}
-                      {environmentMode === 'production' && '🚀 '}
-                    </>
-                  )}
-                  {environmentModeLabel}
-                  <ChevronDown className="w-3 h-3 ml-1" />
-                </button>
-                {showModeDropdown && (
-                  <div className="absolute top-full left-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-200 z-50 min-w-[280px]">
-                    <div className="p-2 border-b border-gray-100">
-                      <span className="text-xs font-bold text-gray-700 uppercase">Select Mode</span>
-                    </div>
-                    <button
-                      onClick={() => changeEnvironmentMode('preflight')}
-                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 ${environmentMode === 'preflight' ? 'bg-blue-50' : ''}`}
-                    >
-                      <span className="text-xl">🔍</span>
-                      <div className="text-left">
-                        <div className="font-bold text-gray-900">Preflight Mode</div>
-                        <div className="text-xs text-gray-700">Validate only - no submission to DBHDS</div>
-                      </div>
-                      {environmentMode === 'preflight' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
-                    </button>
-                    <button
-                      onClick={() => changeEnvironmentMode('production')}
-                      className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 border-t border-gray-100 ${environmentMode === 'production' ? 'bg-green-50' : ''}`}
-                    >
-                      <span className="text-xl">🚀</span>
-                      <div className="text-left">
-                        <div className="font-bold text-gray-900">Production Mode</div>
-                        <div className="text-xs text-red-600 font-medium">Submit to DBHDS LIVE</div>
-                      </div>
-                      {environmentMode === 'production' && <CheckCircle2 className="w-5 h-5 text-green-600 ml-auto" />}
-                    </button>
-                  </div>
+      <PageHeader
+        title="Transparent State Reporting Pipeline"
+        subtitle="Full visibility into Extract → Validate → Transform → Load"
+        icon={<ArrowsRightLeftIcon className="w-6 h-6" />}
+        actions={
+          <>
+            {/* Environment Mode Selector */}
+            <div className="relative" ref={modeDropdownRef}>
+              <button
+                onClick={() => setShowModeDropdown(!showModeDropdown)}
+                disabled={running || modeChanging}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-sm font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:cursor-not-allowed ${
+                  environmentMode === 'preflight' ? 'bg-blue-100 text-blue-800 border border-blue-300' :
+                  'bg-green-100 text-green-800 border border-green-300'
+                }`}
+              >
+                {modeChanging ? (
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                ) : (
+                  <>
+                    {environmentMode === 'preflight' && <Shield className="w-3.5 h-3.5" />}
+                    {environmentMode === 'production' && <Zap className="w-3.5 h-3.5" />}
+                  </>
                 )}
-              </div>
+                {environmentModeLabel}
+                <ChevronDown className="w-3 h-3 ml-0.5" />
+              </button>
+              {showModeDropdown && (
+                <div className="absolute top-full right-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-200 z-50 min-w-[280px]">
+                  <div className="p-2 border-b border-gray-100">
+                    <span className="text-xs font-bold text-gray-700 uppercase">Select Mode</span>
+                  </div>
+                  <button
+                    onClick={() => changeEnvironmentMode('preflight')}
+                    className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 ${environmentMode === 'preflight' ? 'bg-blue-50' : ''}`}
+                  >
+                    <Shield className="w-5 h-5 text-blue-600 mt-0.5" />
+                    <div className="text-left">
+                      <div className="font-bold text-gray-900">Preflight Mode</div>
+                      <div className="text-xs text-gray-700">Validate only - no submission to DBHDS</div>
+                    </div>
+                    {environmentMode === 'preflight' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
+                  </button>
+                  <button
+                    onClick={() => changeEnvironmentMode('production')}
+                    className={`w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-50 border-t border-gray-100 ${environmentMode === 'production' ? 'bg-green-50' : ''}`}
+                  >
+                    <Zap className="w-5 h-5 text-green-600 mt-0.5" />
+                    <div className="text-left">
+                      <div className="font-bold text-gray-900">Production Mode</div>
+                      <div className="text-xs text-red-600 font-medium">Submit to DBHDS LIVE</div>
+                    </div>
+                    {environmentMode === 'production' && <CheckCircle2 className="w-5 h-5 text-green-600 ml-auto" />}
+                  </button>
+                </div>
+              )}
             </div>
-            <p className="text-gray-700 font-medium">
-              Full visibility into Extract → Validate → Transform → Load
-            </p>
-            {environmentMode === 'production' && (
-              <p className="text-sm text-red-600 mt-1 font-medium">
-                PRODUCTION - Messages will be submitted to DBHDS
-              </p>
-            )}
-            {environmentMode === 'preflight' && (
-              <p className="text-sm text-blue-600 mt-1">
-                Preflight - Validation only, no submission
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
             <button
               onClick={() => setShowScheduleModal(true)}
-              className="flex items-center gap-2 px-4 py-3 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-700 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-600 text-white rounded hover:bg-gray-700 transition-colors"
             >
-              <Clock className="w-5 h-5" />
+              <Clock className="w-3.5 h-3.5" />
               Schedule
             </button>
             <button
               onClick={runPipeline}
               disabled={running}
-              className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {running ? (
                 <>
-                  <RefreshCw className="w-5 h-5 animate-spin" />
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                   Processing...
                 </>
               ) : (
                 <>
-                  <PlayCircle className="w-5 h-5" />
+                  <PlayCircle className="w-3.5 h-3.5" />
                   Run Pipeline
                 </>
               )}
             </button>
+          </>
+        }
+      />
+
+      {/* Schedule Info Banner */}
+      {schedule && (schedule.preflightEnabled || schedule.productionEnabled) && (
+        <div className="-mt-3 mb-6 p-3 bg-white rounded-lg shadow-sm border border-gray-200">
+          <div className="flex items-center gap-6 text-sm">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-gray-600" />
+              <span className="font-medium text-gray-700">Scheduled Runs:</span>
+            </div>
+            {schedule.preflightEnabled && (
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-medium">Preflight</span>
+                <span className="text-gray-700">Daily @ {schedule.preflightTime}</span>
+              </div>
+            )}
+            {schedule.productionEnabled && (
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs font-medium">Production</span>
+                <span className="text-gray-700">Daily @ {schedule.productionTime}</span>
+              </div>
+            )}
           </div>
         </div>
+      )}
 
-        {/* Schedule Info Banner */}
-        {schedule && (schedule.preflightEnabled || schedule.productionEnabled) && (
-          <div className="mt-4 p-3 bg-gray-100 rounded-lg border border-gray-200">
-            <div className="flex items-center gap-6 text-sm">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-gray-600" />
-                <span className="font-bold text-gray-700">Scheduled Runs:</span>
-              </div>
-              {schedule.preflightEnabled && (
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-bold">Preflight</span>
-                  <span className="text-gray-700">Daily @ {schedule.preflightTime}</span>
-                </div>
-              )}
-              {schedule.productionEnabled && (
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs font-bold">Production</span>
-                  <span className="text-gray-700">Daily @ {schedule.productionTime}</span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+      {/* Mode Status */}
+      {environmentMode === 'production' && (
+        <div className="-mt-3 mb-6 px-3 py-1.5 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 font-medium">
+          PRODUCTION - Messages will be submitted to DBHDS
+        </div>
+      )}
 
       {/* ETL Status Banner */}
       <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl shadow-lg p-4 mb-6 border-2 border-indigo-200">

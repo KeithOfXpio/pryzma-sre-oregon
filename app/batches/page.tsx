@@ -17,6 +17,7 @@ import {
   CheckCheck,
   Ban,
 } from 'lucide-react';
+import PageHeader from '@/components/PageHeader';
 
 interface Batch {
   id: number;
@@ -258,23 +259,20 @@ export default function BatchesPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Batch History</h1>
-            <p className="text-gray-600 mt-1">
-              View past DBHDS submissions and validation results
-            </p>
-          </div>
+      <PageHeader
+        title="Batch History"
+        subtitle="View past submissions and validation results"
+        icon={<FileText className="w-7 h-7" />}
+        actions={
           <Link
             href="/pipeline"
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-primary text-white rounded hover:bg-primary-hover transition-colors"
           >
             <RefreshCw className="w-4 h-4" />
             Run New Batch
           </Link>
-        </div>
-      </div>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Batch List */}

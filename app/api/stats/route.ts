@@ -12,6 +12,7 @@ export async function GET() {
       totalDischarges,
       pendingRecords,
       recentErrors,
+      totalPendingRejections,
       recentBatches,
       schedulerConfig,
     ] = await Promise.all([
@@ -20,6 +21,7 @@ export async function GET() {
       statsQueries.getTotalDischarges(),
       statsQueries.getPendingRecords(),
       statsQueries.getRecentErrors(),
+      statsQueries.getTotalPendingRejections(),
       statsQueries.getRecentBatches(),
       schedulerQueries.getConfig(),
     ]);
@@ -30,6 +32,7 @@ export async function GET() {
       totalDischarges,
       pendingRecords,
       recentErrors,
+      totalPendingRejections,
       recentBatches,
       lastBatchTime: schedulerConfig?.last_run || null,
       nextBatchTime: schedulerConfig?.next_run || null,

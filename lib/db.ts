@@ -732,6 +732,13 @@ export const statsQueries = {
     `);
     return parseInt(result?.count || '0', 10);
   },
+  async getTotalPendingRejections() {
+    const result = await queryOne<{count: string}>(`
+      SELECT COUNT(*) as count FROM rejection_queue
+      WHERE status = 'pending'
+    `);
+    return parseInt(result?.count || '0', 10);
+  },
   async getRecentBatches() {
     return query('SELECT * FROM batches ORDER BY created_at DESC LIMIT 10');
   },

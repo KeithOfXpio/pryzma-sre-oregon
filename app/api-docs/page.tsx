@@ -13,6 +13,7 @@ import {
   Users,
   List,
   Bot,
+  ArrowRightLeft,
 } from 'lucide-react';
 
 interface Endpoint {
@@ -40,6 +41,238 @@ interface ApiSection {
 }
 
 const apiSections: ApiSection[] = [
+  {
+    name: 'EHR Integration',
+    description: 'External EHR system data push, submission status, and health check (API key required)',
+    icon: ArrowRightLeft,
+    iconColor: 'text-cyan-600',
+    basePath: '/api/v1',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/v1/health',
+        description: 'Health check for EHR integrations — verify SRE is up before pushing records',
+        response: {
+          description: 'System health status (no API key required)',
+          example: `{
+  "status": "healthy",
+  "version": "2.1",
+  "timestamp": "2026-03-26T12:00:00Z",
+  "database": "up",
+  "pipeline": "queued (3 pending)",
+  "last_submission": "2026-03-26T10:30:00Z",
+  "accepted_api_versions": ["v1"],
+  "db_latency_ms": 12
+}`,
+        },
+        notes: [
+          'No API key required — designed for monitoring and pre-push connectivity checks',
+          'Returns 503 with status "unhealthy" if database is down',
+          'Pipeline status shows: idle, scheduled, or queued (N pending)',
+          'Call this before each SP run to confirm SRE availability',
+        ],
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/extract',
+        description: 'Push patient records from EHR into Pryzma. Validates, stores, and returns preflight results.',
+        requestBody: {
+          description: 'Batch of patient records with API key and agency code',
+          example: `{
+  "api_key": "your-ehr-api-key",
+  "agency_code": "23A",
+  "extraction_id": "EXT-23A-20260326-080012",
+  "records": [
+    {
+      "determined_msg_type": "A01",
+      "consumer_id": "CSB-12345",
+      "visit_number": "V001",
+      "create_timestamp": "2026-03-25T08:00:00",
+      "modify_timestamp": "2026-03-26T07:30:00",
+      "first_name": "John",
+      "last_name": "Smith",
+      "date_of_birth": "19850315",
+      "gender_code": "01A",
+      "race_code": "05A",
+      "hispanic_origin_code": "05A",
+      "ssn": "123456789",
+      "street_address": "123 Main St",
+      "city": "Fairfax",
+      "state": "VA",
+      "zip_code": "22030",
+      "patient_class": "O",
+      "referral_source_code": "01A",
+      "admission_date": "20260326",
+      "zaa_employment_status": "01A",
+      "zaa_drug_type_primary": "04A",
+      "zaa_smi_sed_status": "01A",
+      "diagnoses": [
+        { "set_id": 1, "code": "F32.1", "type": "A" }
+      ],
+      "insurances": [
+        { "set_id": 1, "plan_id": "MEDICAID", "company_id": "DMAS", "insurance_type": "01A" }
+      ]
+    }
+  ]
+}`,
+        },
+        response: {
+          description: 'Per-record preflight results with acceptance/rejection status',
+          example: `{
+  "success": true,
+  "extraction_id": "EXT-23A-20260326080012",
+  "total_received": 1,
+  "accepted": 1,
+  "rejected": 0,
+  "records": [
+    {
+      "consumer_id": "CSB-12345",
+      "visit_number": "V001",
+      "status": "accepted",
+      "preflight_errors": []
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Authenticates via api_key in body or X-API-Key header against ehr_api_keys table',
+          'agency_code must match the API key\'s registered agency (e.g., "23A" for Fairfax)',
+          'Each record is validated against all active DB-driven business rules for that agency',
+          'FATAL errors cause rejection — record is NOT stored. WARNINGs are stored but flagged',
+          'Accepted records are upserted into patients, patient_visits, zaa_segments, diagnoses, insurances',
+          'A change_log entry is created for accepted records so the pipeline picks them up',
+          'Dates accepted as YYYYMMDD or YYYY-MM-DD',
+          'extraction_id supports scoped status queries later via /api/v1/submission-status',
+          'Called by NextGen SP: usp_pryzma_dbhds_extract_push',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/v1/submission-status',
+        description: 'Delta query for submission status — what was sent, accepted, or rejected by the state.',
+        requestBody: {
+          description: 'Query parameters (passed as URL params, not body)',
+          example: `// All updates since last check:
+GET /api/v1/submission-status?api_key=xxx&since=2026-03-25T16:00:00Z
+
+// Scoped to a specific push run:
+GET /api/v1/submission-status?api_key=xxx&extraction_id=EXT-23A-20260326-080012
+
+// Only rejected records:
+GET /api/v1/submission-status?api_key=xxx&status=rejected
+
+// CSV format for easy SQL consumption:
+GET /api/v1/submission-status?api_key=xxx&since=2026-03-25T00:00:00Z&format=csv`,
+        },
+        response: {
+          description: 'Submission status per record with state ACK/NAK results',
+          example: `{
+  "agency_code": "23A",
+  "record_count": 3,
+  "as_of": "2026-03-26T16:00:00Z",
+  "since": "2026-03-25T16:00:00Z",
+  "extraction_id": null,
+  "records": [
+    {
+      "consumer_id": "CSB-12345",
+      "visit_number": "V001",
+      "message_type": "A01",
+      "admission_date": "2026-03-26",
+      "discharge_date": null,
+      "status": "accepted",
+      "last_sent_at": "2026-03-26T15:00:00Z",
+      "ack_received_at": "2026-03-26T15:02:00Z",
+      "error_summary": null,
+      "open_error_count": 0,
+      "updated_since": "2026-03-26T15:02:00Z",
+      "message_control_id": "20260326150000001234",
+      "ng_create_timestamp": "2026-03-25T08:00:00",
+      "ng_modify_timestamp": "2026-03-26T07:30:00",
+      "extraction_id": "EXT-23A-20260326-080012"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Auth: api_key query param or X-API-Key header',
+          'since param enables delta sync — only records updated after that timestamp',
+          'status filter: accepted, rejected, pending, never_sent',
+          'extraction_id scopes to records from a specific push run (O(batch) not O(all))',
+          'format=csv returns CSV with headers for easy SQL Server OPENJSON/bulk processing',
+          'ng_create_timestamp and ng_modify_timestamp echo back NextGen values for change detection',
+          'Results capped at 5000 rows per request',
+          'Called by NextGen SP: usp_pryzma_results_query',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/v1/status/:consumerId/:visitNumber',
+        description: 'Full submission history for a specific patient enrollment',
+        response: {
+          description: 'Complete submission timeline with all ACK/NAK details',
+          example: `{
+  "success": true,
+  "consumer_id": "CSB-12345",
+  "visit_number": "V001",
+  "current_status": "accepted",
+  "latest_message_type": "A01",
+  "history": [
+    {
+      "message_type": "A01",
+      "message_control_id": "20260326150000001234",
+      "ack_code": "AA",
+      "ack_text": null,
+      "error_codes": null,
+      "error_segment": null,
+      "error_field": null,
+      "submitted_at": "2026-03-26T15:00:00Z",
+      "ack_received_at": "2026-03-26T15:02:00Z",
+      "created_at": "2026-03-26T15:00:00Z"
+    }
+  ],
+  "count": 1
+}`,
+        },
+        notes: [
+          'Auth: X-API-Key header required',
+          'Returns full chronological history of all submissions for this enrollment',
+          'current_status derived from latest submission: accepted, rejected, pending, no_submissions',
+          'ACK codes: AA (accepted), AE (error, retryable), AR (rejected, fatal)',
+          'Useful for investigating individual record issues in NextGen',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/v1/status',
+        description: 'Bulk submission status polling with delta support (legacy — prefer /submission-status)',
+        response: {
+          description: 'Submission statuses from hl7_messages + ack_responses',
+          example: `{
+  "success": true,
+  "statuses": [
+    {
+      "consumer_id": "CSB-12345",
+      "visit_number": "V001",
+      "message_type": "A01",
+      "message_control_id": "20260326150000001234",
+      "ack_code": "AA",
+      "ack_text": null,
+      "error_codes": null,
+      "submitted_at": "2026-03-26T15:00:00Z",
+      "ack_received_at": "2026-03-26T15:02:00Z"
+    }
+  ],
+  "count": 1
+}`,
+        },
+        notes: [
+          'Auth: X-API-Key header required',
+          'Supports ?since=<ISO timestamp> and ?limit=N (default 200, max 1000)',
+          'Prefer /api/v1/submission-status for new integrations — has extraction_id support and CSV format',
+        ],
+      },
+    ],
+  },
   {
     name: 'Pipeline',
     description: 'HL7 message generation and batch processing',
@@ -979,10 +1212,20 @@ export default function ApiDocsPage() {
       {/* Authentication Note */}
       <div className="mt-8 bg-yellow-50 rounded-xl p-6">
         <h3 className="font-bold text-yellow-900 mb-2">Authentication</h3>
-        <p className="text-sm text-yellow-800">
-          This POC deployment does not require authentication. Production deployments should implement
-          proper API key or OAuth authentication.
-        </p>
+        <div className="text-sm text-yellow-800 space-y-2">
+          <p>
+            <strong>EHR Integration APIs</strong> (<code className="bg-yellow-100 px-1 rounded">/api/v1/*</code>) require API key authentication via the <code className="bg-yellow-100 px-1 rounded">ehr_api_keys</code> table.
+            Pass the key as <code className="bg-yellow-100 px-1 rounded">api_key</code> in the request body, <code className="bg-yellow-100 px-1 rounded">?api_key=</code> query parameter, or <code className="bg-yellow-100 px-1 rounded">X-API-Key</code> header.
+            Each key is scoped to an agency code (e.g., &quot;23A&quot;).
+          </p>
+          <p>
+            <strong>Internal APIs</strong> (Pipeline, Batches, etc.) do not require authentication in this POC deployment.
+            Production deployments should add proper role-based access.
+          </p>
+          <p>
+            <strong>Exception:</strong> <code className="bg-yellow-100 px-1 rounded">/api/v1/health</code> requires no authentication — it is a connectivity check for EHR systems.
+          </p>
+        </div>
       </div>
 
       {/* Error Codes */}
@@ -1006,7 +1249,17 @@ export default function ApiDocsPage() {
               <tr>
                 <td className="px-4 py-2 font-mono">400</td>
                 <td className="px-4 py-2 text-yellow-600">Bad Request</td>
-                <td className="px-4 py-2 text-gray-600">Invalid JSON, missing required fields</td>
+                <td className="px-4 py-2 text-gray-600">Invalid JSON, missing required fields, empty records array</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2 font-mono">401</td>
+                <td className="px-4 py-2 text-orange-600">Unauthorized</td>
+                <td className="px-4 py-2 text-gray-600">Missing or invalid API key (EHR integration endpoints)</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-2 font-mono">403</td>
+                <td className="px-4 py-2 text-orange-600">Forbidden</td>
+                <td className="px-4 py-2 text-gray-600">API key valid but does not match requested agency_code</td>
               </tr>
               <tr>
                 <td className="px-4 py-2 font-mono">404</td>

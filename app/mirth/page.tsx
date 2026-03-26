@@ -15,6 +15,7 @@ import {
   Zap,
   Send,
 } from 'lucide-react';
+import PageHeader from '@/components/PageHeader';
 
 // Mirth Dashboard Types
 interface MirthChannel {
@@ -131,39 +132,32 @@ export default function MirthPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Radio className="w-10 h-10 text-orange-600" />
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Mirth Connect Dashboard</h1>
-              <p className="text-gray-900 font-medium">
-                Real-time channel monitoring and control
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
+      <PageHeader
+        title="Mirth Connect Dashboard"
+        subtitle="Real-time channel monitoring and control"
+        icon={<Radio className="w-6 h-6" />}
+        actions={
+          <>
             <button
               onClick={fetchMirthData}
               disabled={mirthLoading}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 transition-colors"
             >
-              {mirthLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              {mirthLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
               Refresh
             </button>
             <a
               href="https://localhost:8443"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-700"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-600 text-white rounded hover:bg-gray-700 transition-colors"
             >
-              <ExternalLink className="w-4 h-4" />
+              <ExternalLink className="w-3.5 h-3.5" />
               Open Mirth Admin
             </a>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {mirthLoading && !mirthData ? (
         <div className="bg-white rounded-xl shadow-lg p-12 text-center">

@@ -12,6 +12,8 @@ import {
   AlertBanner,
 } from '@/components/ui';
 import type { ButtonVariant } from '@/components/ui';
+import PageHeader from '@/components/PageHeader';
+import { ClockIcon as HeroClockIcon, CalendarDaysIcon, XMarkIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 
 /* Pending Messages — /pending
    Hold pool view with grouped messages, filtering, actions, and detail drawer.
@@ -192,6 +194,9 @@ export default function PendingDashboard() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Hold Duration modal
+  const [showHoldDuration, setShowHoldDuration] = useState(false);
+  const [holdDays, setHoldDays] = useState(3);
 
   // Close action menu on outside click
   useEffect(() => {
@@ -409,20 +414,20 @@ export default function PendingDashboard() {
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-5">
 
       {/* Page Header */}
-      <div className="flex items-center gap-3">
-        <span
-          className="w-1 h-10 rounded-full flex-shrink-0"
-          style={{ backgroundColor: brandColor }}
-        />
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-            Pending Messages
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-            HL7 messages held before submission to {agencyName}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Pending Messages"
+        subtitle={`HL7 messages held ${holdDays} day${holdDays !== 1 ? 's' : ''} before submission to ${agencyName}`}
+        icon={<HeroClockIcon className="w-6 h-6" />}
+        actions={
+          <button
+            onClick={() => setShowHoldDuration(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-800 text-white rounded hover:bg-gray-900 transition-colors"
+          >
+            <CalendarDaysIcon className="w-3.5 h-3.5" />
+            Hold Duration
+          </button>
+        }
+      />
 
       {/* Alert Banners */}
       {dbUnavailable && (
@@ -636,10 +641,6 @@ export default function PendingDashboard() {
                   {formatDate(first.record_date)}
                 </span>
 
-                <span />
-                <span />
-                <span />
-                <span />
                 <div onClick={e => e.stopPropagation()}>
                   {messageCount > 1 && (
                     <Button
@@ -651,6 +652,10 @@ export default function PendingDashboard() {
                     </Button>
                   )}
                 </div>
+                <span />
+                <span />
+                <span />
+                <span />
               </div>
 
               {/* Expanded message rows */}
@@ -1019,6 +1024,84 @@ export default function PendingDashboard() {
           </div>
         )}
       </Drawer>
+
+      {/* Hold Duration Modal */}
+      {showHoldDuration && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full overflow-hidden">
+            <div className="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <CalendarDaysIcon className="w-6 h-6 text-white" />
+                <h2 className="text-lg font-bold text-white">Hold Duration</h2>
+              </div>
+              <button
+                onClick={() => setShowHoldDuration(false)}
+                className="text-white/80 hover:text-white"
+              >
+                <XMarkIcon className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-gray-600">
+                Set the default number of days new messages are held in the pending queue before automatic release.
+              </p>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Days to Hold</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={0}
+                    max={7}
+                    value={holdDays}
+                    onChange={(e) => setHoldDays(Number(e.target.value))}
+                    className="flex-1 accent-gray-800"
+                  />
+                  <span className="text-2xl font-bold text-gray-900 w-8 text-center">{holdDays}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 flex justify-between text-xs text-gray-400 mt-1">
+                    <span>0</span>
+                    <span>1</span>
+                    <span>2</span>
+                    <span>3</span>
+                    <span>4</span>
+                    <span>5</span>
+                    <span>6</span>
+                    <span>7</span>
+                  </div>
+                  <span className="w-8" />
+                </div>
+              </div>
+
+              {holdDays === 0 && (
+                <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                  <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-amber-800">
+                    A <strong>0-day</strong> hold duration means no records will be held in the pending queue. Messages will be released for submission immediately.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setShowHoldDuration(false)}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => setShowHoldDuration(false)}
+                  className="px-4 py-2 text-sm font-medium text-white bg-gray-800 rounded hover:bg-gray-900 transition-colors"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

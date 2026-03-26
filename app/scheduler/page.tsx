@@ -22,6 +22,7 @@ import {
   FileText,
   Loader2,
 } from 'lucide-react';
+import PageHeader from '@/components/PageHeader';
 
 interface BatchSchedule {
   id: number;
@@ -213,25 +214,17 @@ export default function SchedulerPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
-              <Calendar className="w-7 h-7 text-blue-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Batch Scheduler</h1>
-              <p className="text-gray-800">
-                {schedules.length > 0
-                  ? `${schedules.filter(s => s.enabled).length} Active Schedules - ${workflowMode === 'preflight' ? 'Pre-flight Workflow' : 'Production Workflow'}`
-                  : 'DBHDS State Reporting Workflow'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
+      <PageHeader
+        title="Batch Scheduler"
+        subtitle={schedules.length > 0
+          ? `${schedules.filter(s => s.enabled).length} Active Schedules — ${workflowMode === 'preflight' ? 'Pre-flight Workflow' : 'Production Workflow'}`
+          : 'DBHDS State Reporting Workflow'}
+        icon={<Calendar className="w-7 h-7" />}
+        actions={
+          <>
             <button
               onClick={fetchSchedulerData}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-surface-muted text-[var(--text-primary)] rounded hover:bg-surface-hover transition-colors"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -239,7 +232,7 @@ export default function SchedulerPage() {
             <button
               onClick={() => runBatchNow('manual')}
               disabled={runningBatch !== null}
-              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-success text-white rounded hover:bg-success-hover disabled:opacity-50 transition-colors"
             >
               {runningBatch === 'manual' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -248,9 +241,9 @@ export default function SchedulerPage() {
               )}
               Run Batch Now
             </button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Today's Stats */}
       {stats && (

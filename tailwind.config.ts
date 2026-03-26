@@ -72,6 +72,18 @@ const config: Config = {
           surface:      "var(--accent-surface)",
         },
 
+        /* Training — learning resources */
+        training: {
+          DEFAULT:      "var(--training)",
+          hover:        "var(--training-hover)",
+        },
+
+        /* Admin — admin-level UI, settings */
+        admin: {
+          DEFAULT:      "var(--admin)",
+          hover:        "var(--admin-hover)",
+        },
+
         /* Nav */
         nav: {
           DEFAULT:      "var(--nav-bg)",
