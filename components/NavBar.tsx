@@ -4,6 +4,17 @@ import Link from 'next/link';
 import { useState } from 'react';
 import RejectionBadge from './RejectionBadge';
 import { useRole } from '@/lib/role-context';
+import {
+  PlayCircleIcon,
+  BookOpenIcon,
+  ExclamationTriangleIcon,
+  ComputerDesktopIcon,
+  ChevronDownIcon,
+  CheckIcon,
+  CogIcon,
+  UserIcon,
+} from '@heroicons/react/24/outline';
+import { CheckIcon as CheckIconSolid } from '@heroicons/react/20/solid';
 
 export default function NavBar() {
   const [operationsOpen, setOperationsOpen] = useState(false);
@@ -38,10 +49,7 @@ export default function NavBar() {
               href="/demo"
               className="px-3 py-1.5 rounded text-sm font-bold bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 transition-all flex items-center gap-1 shadow-lg"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+              <PlayCircleIcon className="w-4 h-4" />
               Demo
             </Link>
             <Link
@@ -66,9 +74,7 @@ export default function NavBar() {
               href="/training"
               className="px-3 py-1.5 rounded text-sm font-medium bg-green-600 hover:bg-green-500 transition-colors flex items-center gap-1"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-              </svg>
+              <BookOpenIcon className="w-4 h-4" />
               Training
             </Link>
 
@@ -82,9 +88,7 @@ export default function NavBar() {
               }`}
             >
               {!isAdmin && (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
+                <ExclamationTriangleIcon className="w-4 h-4" />
               )}
               {!isAdmin ? 'Your Rejections' : 'Rejections'}
               <RejectionBadge />
@@ -95,9 +99,7 @@ export default function NavBar() {
               href="/ai-monitor"
               className="px-3 py-1.5 rounded text-sm font-medium bg-purple-600 hover:bg-purple-700 transition-colors flex items-center gap-1"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
+              <ComputerDesktopIcon className="w-4 h-4" />
               {!isAdmin ? 'AI Help' : 'AI Monitor'}
             </Link>
 
@@ -109,9 +111,7 @@ export default function NavBar() {
                 className="px-3 py-1.5 rounded text-sm font-medium bg-blue-600 hover:bg-blue-500 transition-colors flex items-center gap-1"
               >
                 Operations
-                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
+                <ChevronDownIcon className="w-3 h-3" />
               </button>
               {operationsOpen && (
                 <div className="absolute right-0 mt-1 w-44 bg-white rounded-md shadow-lg z-50">
@@ -209,9 +209,7 @@ export default function NavBar() {
                 </span>
                 <span className="sm:hidden">{currentAgency.code}</span>
                 {isAdmin && availableCustomers.length > 1 && (
-                  <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
+                  <ChevronDownIcon className="w-3 h-3 flex-shrink-0" />
                 )}
               </button>
               {customerOpen && isAdmin && availableCustomers.length > 1 && (
@@ -236,9 +234,7 @@ export default function NavBar() {
                         <div className="text-xs text-gray-400">{c.agency_name} &middot; {c.state_code}</div>
                       </div>
                       {currentCustomer?.id === c.id && (
-                        <svg className="w-4 h-4 ml-auto text-blue-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                        </svg>
+                        <CheckIconSolid className="w-4 h-4 ml-auto text-blue-600 flex-shrink-0" />
                       )}
                     </button>
                   ))}
@@ -259,23 +255,16 @@ export default function NavBar() {
               >
                 {isAdmin ? (
                   <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
+                    <CogIcon className="w-4 h-4" />
                     Admin
                   </>
                 ) : (
                   <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
+                    <UserIcon className="w-4 h-4" />
                     User
                   </>
                 )}
-                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
+                <ChevronDownIcon className="w-3 h-3" />
               </button>
               {roleMenuOpen && (
                 <div className="absolute right-0 mt-1 w-56 bg-white rounded-md shadow-lg z-50">
@@ -288,18 +277,13 @@ export default function NavBar() {
                       isAdmin ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
                     }`}
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
+                    <CogIcon className="w-4 h-4" />
                     <div>
                       <div className="font-medium">Platform Admin</div>
                       <div className="text-xs text-gray-500">Xpio / NextGen view</div>
                     </div>
                     {isAdmin && (
-                      <svg className="w-4 h-4 ml-auto text-blue-600" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                      </svg>
+                      <CheckIconSolid className="w-4 h-4 ml-auto text-blue-600" />
                     )}
                   </button>
                   <button
@@ -308,17 +292,13 @@ export default function NavBar() {
                       !isAdmin ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-700'
                     }`}
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
+                    <UserIcon className="w-4 h-4" />
                     <div>
                       <div className="font-medium">End User</div>
                       <div className="text-xs text-gray-500">Fairfax CSB Staff view</div>
                     </div>
                     {!isAdmin && (
-                      <svg className="w-4 h-4 ml-auto text-green-600" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                      </svg>
+                      <CheckIconSolid className="w-4 h-4 ml-auto text-green-600" />
                     )}
                   </button>
                 </div>
