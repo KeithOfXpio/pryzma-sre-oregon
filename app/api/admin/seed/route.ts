@@ -893,9 +893,19 @@ export async function POST() {
           agency_reporting_code: '23A',
           timezone: 'America/New_York',
           agency_name: 'DBHDS',
-          config_json: { receivingApp: 'CSBDX', batchReceivingApp: 'DBHDSDX' },
+          config_json: { receivingApp: 'CSBDX', batchReceivingApp: 'DBHDSDX', brand_color: '#173b52' },
         },
       ];
+
+      // Also seed brand_color for Assets Inc. (AK) if it exists
+      try {
+        await execute(
+          `UPDATE customers SET config_json = config_json || '{"brand_color": "#7a00df"}'::jsonb WHERE code = 'assets_ak' AND (config_json->>'brand_color' IS NULL)`,
+          []
+        );
+      } catch {
+        // assets_ak may not exist yet — not an error
+      }
 
       for (const cust of customerData) {
         if (!cust.agency_id) {

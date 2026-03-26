@@ -42,11 +42,16 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Check for conflicting pipeline locks
-    const activeLocks = await pipelineLockQueries.isLocked(customerId);
-    const lockWarning = activeLocks
-      ? `Pipeline activity in progress: ${activeLocks.map(l => l.lock_name).join(', ')}. Data may be changing.`
-      : null;
+    // Check for conflicting pipeline locks (table may not exist yet)
+    let lockWarning: string | null = null;
+    try {
+      const activeLocks = await pipelineLockQueries.isLocked(customerId);
+      lockWarning = activeLocks
+        ? `Pipeline activity in progress: ${activeLocks.map(l => l.lock_name).join(', ')}. Data may be changing.`
+        : null;
+    } catch {
+      // pipeline_locks table may not exist yet — not an error
+    }
 
     // Build filters from query params
     const filters = {
@@ -65,18 +70,23 @@ export async function GET(request: NextRequest) {
       offset: params.has('offset') ? parseInt(params.get('offset')!, 10) : 0,
     };
 
-    // Fetch records and summary in parallel
-    const [listing, summary] = await Promise.all([
-      holdQueueQueries.listPending(filters),
-      holdQueueQueries.getSummary(customerId),
-    ]);
-
-    // Shape summary into a keyed object
-    const summaryCounts: Record<string, number> = {};
+    // Fetch records and summary in parallel (tables may not exist yet)
+    let listing: { records: any[]; total: number; limit: number; offset: number } = { records: [], total: 0, limit: filters.limit, offset: filters.offset };
+    let summaryCounts: Record<string, number> = {};
     let totalActive = 0;
-    for (const row of summary) {
-      summaryCounts[row.hold_status] = parseInt(row.count, 10);
-      totalActive += parseInt(row.count, 10);
+
+    try {
+      const [listResult, summaryResult] = await Promise.all([
+        holdQueueQueries.listPending(filters),
+        holdQueueQueries.getSummary(customerId),
+      ]);
+      listing = listResult;
+      for (const row of summaryResult) {
+        summaryCounts[row.hold_status] = parseInt(row.count, 10);
+        totalActive += parseInt(row.count, 10);
+      }
+    } catch {
+      // submission_hold_queue table may not exist yet — return empty results
     }
 
     return NextResponse.json({
@@ -91,8 +101,27 @@ export async function GET(request: NextRequest) {
       lock_warning: lockWarning,
     });
 
-  } catch (error) {
-    console.error('GET /api/pending error:', error);
+  } catch (error: any) {
+    console.error('GET /api/pending error:', error?.message || error);
+
+    // If the database is unreachable, return empty results instead of a 500
+    // so the UI can render its "no data" empty state
+    const isDbError = error?.code === 'ECONNREFUSED' || error?.code === 'ETIMEDOUT'
+      || error?.message?.includes('connect') || error?.message?.includes('ECONNREFUSED')
+      || error?.message?.includes('does not exist') || error?.code === '42P01';
+
+    if (isDbError) {
+      return NextResponse.json({
+        records: [],
+        total: 0,
+        limit: 50,
+        offset: 0,
+        summary: { holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 },
+        lock_warning: null,
+        db_unavailable: true,
+      });
+    }
+
     return NextResponse.json(
       { error: 'Failed to fetch pending records' },
       { status: 500 }

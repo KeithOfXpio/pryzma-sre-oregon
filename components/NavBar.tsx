@@ -9,13 +9,15 @@ export default function NavBar() {
   const [operationsOpen, setOperationsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [customerOpen, setCustomerOpen] = useState(false);
 
-  const { viewMode, setViewMode, currentAgency, isAdmin } = useRole();
+  const { viewMode, setViewMode, currentAgency, isAdmin, currentCustomer, availableCustomers, setCurrentCustomer, brandColor } = useRole();
 
   const closeAllMenus = () => {
     setOperationsOpen(false);
     setAdminOpen(false);
     setRoleMenuOpen(false);
+    setCustomerOpen(false);
   };
 
   return (
@@ -189,21 +191,60 @@ export default function NavBar() {
             )}
           </div>
 
-          {/* Right Side: Agency Badge + Role Toggle */}
+          {/* Right Side: Customer Switcher + Role Toggle */}
           <div className="flex items-center space-x-2">
-            {/* Agency Badge - Prominent in user mode */}
-            {!isAdmin ? (
-              <div className="bg-blue-600 px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1 border-2 border-blue-400">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-                {currentAgency.code} {currentAgency.name}
-              </div>
-            ) : (
-              <div className="bg-blue-800 px-2 py-1 rounded text-xs font-medium hidden sm:block">
-                {currentAgency.code}
-              </div>
-            )}
+            {/* Customer Switcher */}
+            <div className="relative">
+              <button
+                onClick={() => { setCustomerOpen(!customerOpen); setOperationsOpen(false); setAdminOpen(false); setRoleMenuOpen(false); }}
+                onBlur={() => setTimeout(() => setCustomerOpen(false), 150)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded text-sm font-medium hover:bg-white/10 transition-colors"
+              >
+                <span
+                  className="w-3 h-3 rounded-full border-2 border-white/50 flex-shrink-0"
+                  style={{ backgroundColor: brandColor }}
+                />
+                <span className="hidden sm:inline max-w-[140px] truncate">
+                  {currentCustomer?.short_name || currentCustomer?.name || currentAgency.code}
+                </span>
+                <span className="sm:hidden">{currentAgency.code}</span>
+                {isAdmin && availableCustomers.length > 1 && (
+                  <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                )}
+              </button>
+              {customerOpen && isAdmin && availableCustomers.length > 1 && (
+                <div className="absolute right-0 mt-1 w-64 bg-white rounded-md shadow-lg z-50">
+                  <div className="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 rounded-t-md">
+                    SWITCH CUSTOMER
+                  </div>
+                  {availableCustomers.map((c) => (
+                    <button
+                      key={c.id}
+                      onMouseDown={(e) => { e.preventDefault(); setCurrentCustomer(c); setCustomerOpen(false); }}
+                      className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 ${
+                        currentCustomer?.id === c.id ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
+                      }`}
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full flex-shrink-0 border border-gray-200"
+                        style={{ backgroundColor: c.config_json?.brand_color || '#1E40AF' }}
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate">{c.name}</div>
+                        <div className="text-xs text-gray-400">{c.agency_name} &middot; {c.state_code}</div>
+                      </div>
+                      {currentCustomer?.id === c.id && (
+                        <svg className="w-4 h-4 ml-auto text-blue-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                        </svg>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* Role Toggle Dropdown */}
             <div className="relative">

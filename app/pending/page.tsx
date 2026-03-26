@@ -169,7 +169,7 @@ function LoadingSpinner() {
 /* ── Main Component ── */
 
 export default function PendingDashboard() {
-  const { customerId, currentCustomer, currentAgency } = useRole();
+  const { customerId, currentCustomer, currentAgency, brandColor } = useRole();
 
   // Data
   const [records, setRecords] = useState<PendingRecord[]>([]);
@@ -178,6 +178,7 @@ export default function PendingDashboard() {
   const [lockWarning, setLockWarning] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dbUnavailable, setDbUnavailable] = useState(false);
   // Filters + pagination
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [offset, setOffset] = useState(0);
@@ -220,15 +221,30 @@ export default function PendingDashboard() {
 
     try {
       const res = await fetch(`/api/pending?${params.toString()}`);
-      if (!res.ok) throw new Error(`Failed to load pending messages (${res.status})`);
+      const data = await res.json();
 
-      const data: PendingListResponse = await res.json();
+      // Treat any failure as "no data available" — the hold queue table
+      // may not exist yet, or the database may be unreachable.  Either way,
+      // the page should render its empty state, not an error banner.
+      if (!res.ok) {
+        setRecords([]);
+        setTotal(0);
+        setSummary({ holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 });
+        setDbUnavailable(true);
+        return;
+      }
+
       setRecords(data.records);
       setTotal(data.total);
       setSummary(data.summary);
       setLockWarning(data.lock_warning ?? null);
+      setDbUnavailable(data.db_unavailable === true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load pending messages');
+      // Network-level failures (server unreachable, etc.)
+      setRecords([]);
+      setTotal(0);
+      setSummary({ holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 });
+      setDbUnavailable(true);
     } finally {
       setLoading(false);
     }
@@ -393,16 +409,25 @@ export default function PendingDashboard() {
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-5">
 
       {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-          Pending Messages
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)] mt-1">
-          HL7 messages held before submission to {agencyName}
-        </p>
+      <div className="flex items-center gap-3">
+        <span
+          className="w-1 h-10 rounded-full flex-shrink-0"
+          style={{ backgroundColor: brandColor }}
+        />
+        <div>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)]">
+            Pending Messages
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
+            HL7 messages held before submission to {agencyName}
+          </p>
+        </div>
       </div>
 
       {/* Alert Banners */}
+      {dbUnavailable && (
+        <AlertBanner variant="info" message="Database not connected. Showing empty state — no hold queue data available." />
+      )}
       {lockWarning && (
         <AlertBanner variant="warning" message={lockWarning} />
       )}
@@ -417,7 +442,7 @@ export default function PendingDashboard() {
             <div className="h-2 w-2 rounded-full bg-warning shrink-0" />
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Holding</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.holding}</p>
+              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.holding ?? 0}</p>
             </div>
           </div>
         </Card>
@@ -426,7 +451,7 @@ export default function PendingDashboard() {
             <div className="h-2 w-2 rounded-full bg-info shrink-0" />
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Awaiting Document</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.awaiting_document}</p>
+              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.awaiting_document ?? 0}</p>
             </div>
           </div>
         </Card>
@@ -435,7 +460,7 @@ export default function PendingDashboard() {
             <div className="h-2 w-2 rounded-full bg-danger shrink-0" />
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Flagged</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.flagged_for_review}</p>
+              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.flagged_for_review ?? 0}</p>
             </div>
           </div>
         </Card>
@@ -444,7 +469,7 @@ export default function PendingDashboard() {
             <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Total Active</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.total_active}</p>
+              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.total_active ?? 0}</p>
             </div>
           </div>
         </Card>

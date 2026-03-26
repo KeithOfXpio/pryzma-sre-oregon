@@ -25,7 +25,16 @@ export interface Customer {
   agency_reporting_code: string;
   timezone: string;
   active: boolean;
+  config_json?: {
+    brand_color?: string;
+    receivingApp?: string;
+    batchReceivingApp?: string;
+    [key: string]: unknown;
+  };
 }
+
+/** Default brand color when none is configured */
+const DEFAULT_BRAND_COLOR = '#1E40AF';
 
 export interface RoleContextType {
   // Existing fields (backward-compat)
@@ -34,13 +43,16 @@ export interface RoleContextType {
   setViewMode: (mode: 'admin' | 'user') => void;
   isAdmin: boolean;
 
-  // Customer fields — single Fairfax customer
+  // Customer fields
   currentCustomer: Customer | null;
   availableCustomers: Customer[];
   setCurrentCustomer: (customer: Customer) => void;
   customerId: number | null;
   agencyId: number | null;
   loading: boolean;
+
+  // Brand color from the active customer's config_json
+  brandColor: string;
 }
 
 // ── Fairfax Defaults ──
@@ -61,6 +73,7 @@ const RoleContext = createContext<RoleContextType>({
   customerId: null,
   agencyId: null,
   loading: true,
+  brandColor: DEFAULT_BRAND_COLOR,
 });
 
 // ── Provider ──
@@ -68,9 +81,10 @@ const RoleContext = createContext<RoleContextType>({
 export function RoleProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewMode] = useState<'admin' | 'user'>('admin');
   const [customer, setCustomer] = useState<Customer | null>(null);
+  const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch the Fairfax customer on mount (for dynamic id/agency_id)
+  // Fetch customers on mount
   useEffect(() => {
     let cancelled = false;
 
@@ -83,9 +97,11 @@ export function RoleProvider({ children }: { children: ReactNode }) {
 
         if (cancelled) return;
 
-        // Use the first customer (Fairfax) — this is a single-customer instance
+        // Default to Fairfax CSB if present, otherwise first customer.
         if (list.length > 0) {
-          setCustomer(list[0]);
+          const fairfax = list.find(c => c.code === 'fairfax_csb');
+          setCustomer(fairfax || list[0]);
+          setAllCustomers(list);
         }
       } catch (err) {
         console.error('Failed to load customer:', err);
@@ -99,9 +115,18 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Derive backward-compat `currentAgency` from the loaded customer
+  // agency_name comes from state_agencies table (e.g. "DBHDS"), not the customer name
   const currentAgency: Agency = customer
-    ? { code: customer.agency_reporting_code, name: customer.name }
+    ? { code: customer.agency_code, name: customer.agency_name }
     : FAIRFAX_AGENCY;
+
+  // Resolve brand color from customer's config_json
+  const brandColor = customer?.config_json?.brand_color || DEFAULT_BRAND_COLOR;
+
+  // Set CSS custom property so any component can use var(--customer-color)
+  useEffect(() => {
+    document.documentElement.style.setProperty('--customer-color', brandColor);
+  }, [brandColor]);
 
   return (
     <RoleContext.Provider
@@ -111,11 +136,12 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         setViewMode,
         isAdmin: viewMode === 'admin',
         currentCustomer: customer,
-        availableCustomers: customer ? [customer] : [],
+        availableCustomers: allCustomers,
         setCurrentCustomer: setCustomer,
         customerId: customer?.id ?? null,
         agencyId: customer?.agency_id ?? null,
         loading,
+        brandColor,
       }}
     >
       {children}

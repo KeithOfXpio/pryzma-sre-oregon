@@ -297,9 +297,13 @@ function getPool(): Pool {
     const connectionString = process.env.DATABASE_URL;
 
     if (!connectionString) {
-      console.warn('DATABASE_URL not set - using demo mode with in-memory fallback');
-      // For local dev without DB, create pool that will fail gracefully
-      _pool = new Pool({ connectionString: 'postgresql://localhost/pryzma_demo' });
+      console.warn('DATABASE_URL not set — database queries will return errors');
+      // Return a stub pool that throws immediately instead of attempting a connection.
+      // This prevents the build and dev server from hanging when no DB is configured.
+      _pool = {
+        query: () => Promise.reject(new Error('DATABASE_URL not configured')),
+        end: () => Promise.resolve(),
+      } as unknown as Pool;
     } else {
       _pool = new Pool({
         connectionString,
@@ -316,6 +320,13 @@ function getPool(): Pool {
 // Initialize schema
 async function ensureInitialized(): Promise<void> {
   if (_initialized) return;
+
+  // Skip schema initialization if no DATABASE_URL — prevents hanging on missing DB
+  if (!process.env.DATABASE_URL) {
+    console.warn('DATABASE_URL not set — skipping schema initialization');
+    _initialized = true;
+    return;
+  }
 
   const pool = getPool();
   const schemaPath = path.join(process.cwd(), 'database', 'schema-postgres.sql');
@@ -341,6 +352,9 @@ export async function initializeDatabase() {
 // Query helper - converts SQLite-style params to PostgreSQL
 export async function query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
   await ensureInitialized();
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL not configured — database unavailable');
+  }
   const pool = getPool();
   const result = await pool.query(sql, params);
   return result.rows as T[];
@@ -355,6 +369,9 @@ export async function queryOne<T = any>(sql: string, params: any[] = []): Promis
 // Execute (for inserts/updates)
 export async function execute(sql: string, params: any[] = []): Promise<QueryResult> {
   await ensureInitialized();
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL not configured — database unavailable');
+  }
   const pool = getPool();
   return pool.query(sql, params);
 }
