@@ -11,7 +11,7 @@ import {
   ComputerDesktopIcon,
   ChevronDownIcon,
   CheckIcon,
-  CogIcon,
+  Cog6ToothIcon,
   UserIcon,
 } from '@heroicons/react/24/outline';
 import { CheckIcon as CheckIconSolid } from '@heroicons/react/20/solid';
@@ -255,7 +255,7 @@ export default function NavBar() {
               >
                 {isAdmin ? (
                   <>
-                    <CogIcon className="w-4 h-4" />
+                    <Cog6ToothIcon className="w-4 h-4" />
                     Admin
                   </>
                 ) : (
@@ -277,7 +277,7 @@ export default function NavBar() {
                       isAdmin ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
                     }`}
                   >
-                    <CogIcon className="w-4 h-4" />
+                    <Cog6ToothIcon className="w-4 h-4" />
                     <div>
                       <div className="font-medium">Platform Admin</div>
                       <div className="text-xs text-gray-500">Xpio / NextGen view</div>
