@@ -124,6 +124,11 @@ export default function NavBar() {
               <span className="text-blue-900 font-bold text-lg">P</span>
             </div>
             <span className="font-bold text-base hidden sm:block">Pryzma SRE</span>
+            {currentCustomer?.agency_reporting_code && (
+              <span className="text-xs bg-blue-800 border border-blue-600 px-2 py-0.5 rounded-full hidden md:block">
+                {currentCustomer.name} ({currentCustomer.agency_reporting_code})
+              </span>
+            )}
           </Link>
 
           {/* Navigation Links */}
