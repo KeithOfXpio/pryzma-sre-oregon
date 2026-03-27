@@ -589,7 +589,7 @@ export default function NextGenSimulatorPage() {
     }
 
     return {
-      agency_code: '23A',
+      agency_code: '101A',
       records: [record],
     };
   };
@@ -753,7 +753,7 @@ export default function NextGenSimulatorPage() {
             <div className="flex items-center gap-4">
               <div className="text-xs bg-blue-800 border border-blue-600 px-3 py-1 rounded-full hidden sm:flex items-center gap-1.5">
                 <Shield className="w-3 h-3" />
-                Agency: 23A (Fairfax CSB)
+                Agency: 101A (Fairfax CSB)
               </div>
               <div className="text-[10px] text-blue-300 hidden sm:block">
                 Powered by Pryzma SRE
@@ -1064,7 +1064,7 @@ export default function NextGenSimulatorPage() {
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-blue-600" />
                   <span className="text-sm font-bold text-gray-800">Pipeline Status</span>
-                  <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-semibold">23A</span>
+                  <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-semibold">101A</span>
                 </div>
                 {pipelineExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
               </button>
