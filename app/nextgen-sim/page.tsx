@@ -19,6 +19,10 @@ import {
   ArrowUpRight,
   Zap,
   Shield,
+  Play,
+  Inbox,
+  ServerCog,
+  Save,
 } from 'lucide-react';
 
 // ============================================
@@ -272,6 +276,29 @@ interface PipelineBatch {
   file_name?: string;
 }
 
+interface SpStatus {
+  pending_outbound: number;
+  sent_outbound: number;
+  error_outbound: number;
+  unacknowledged_inbound: number;
+  last_sp_run: string | null;
+}
+
+interface FeedbackResult {
+  id: number;
+  consumer_id: string;
+  visit_number: string;
+  message_type: string;
+  submission_status: string;
+  error_field?: string;
+  error_code?: string;
+  error_message?: string;
+  severity?: string;
+  current_value?: string;
+  valid_values?: string;
+  created_at: string;
+}
+
 // ============================================
 // Helper: today in YYYYMMDD
 // ============================================
@@ -490,6 +517,15 @@ export default function NextGenSimulatorPage() {
   const [worklistExpanded, setWorklistExpanded] = useState(true);
   const [pipelineExpanded, setPipelineExpanded] = useState(true);
 
+  // SP simulation state
+  const [spStatus, setSpStatus] = useState<SpStatus | null>(null);
+  const [spRunning, setSpRunning] = useState(false);
+  const [spMessage, setSpMessage] = useState('');
+  const [spSeeding, setSpSeeding] = useState(false);
+  const [feedbackResults, setFeedbackResults] = useState<FeedbackResult[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [spExpanded, setSpExpanded] = useState(true);
+
   const formRef = useRef<HTMLDivElement>(null);
 
   const isDischarge = messageType === 'A03';
@@ -507,9 +543,98 @@ export default function NextGenSimulatorPage() {
     }
   }, []);
 
+  // Load SP status
+  const fetchSpStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sp/status');
+      if (res.ok) {
+        const data = await res.json();
+        setSpStatus(data);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Load feedback results
+  const fetchFeedback = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sp/feedback');
+      if (res.ok) {
+        const data = await res.json();
+        setFeedbackResults(data.results || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     fetchPipeline();
-  }, [fetchPipeline]);
+    fetchSpStatus();
+    fetchFeedback();
+  }, [fetchPipeline, fetchSpStatus, fetchFeedback]);
+
+  // Seed SP test data
+  const handleSpSeed = async () => {
+    setSpSeeding(true);
+    setSpMessage('');
+    try {
+      const res = await fetch('/api/sp/seed', { method: 'POST' });
+      const data = await res.json();
+      setSpMessage(data.message || `Seeded ${data.inserted} records`);
+      fetchSpStatus();
+    } catch {
+      setSpMessage('Failed to seed test data');
+    }
+    setSpSeeding(false);
+  };
+
+  // Run SP (process staging -> extract API)
+  const handleSpRun = async () => {
+    setSpRunning(true);
+    setSpMessage('');
+    try {
+      const res = await fetch('/api/sp/run', { method: 'POST' });
+      const data = await res.json();
+      setSpMessage(data.message || `Processed ${data.processed} records`);
+      fetchSpStatus();
+      fetchPipeline();
+    } catch {
+      setSpMessage('SP execution failed');
+    }
+    setSpRunning(false);
+  };
+
+  // Write feedback from pipeline results
+  const handleWriteFeedback = async () => {
+    setFeedbackLoading(true);
+    try {
+      const res = await fetch('/api/sp/feedback', { method: 'POST' });
+      const data = await res.json();
+      setSpMessage(`Feedback: ${data.accepted_written} accepted, ${data.rejected_written} rejected written to inbound`);
+      fetchFeedback();
+      fetchSpStatus();
+    } catch {
+      setSpMessage('Failed to write feedback');
+    }
+    setFeedbackLoading(false);
+  };
+
+  // Acknowledge all feedback
+  const handleAckAll = async () => {
+    try {
+      await fetch('/api/sp/feedback/ack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all: true }),
+      });
+      fetchFeedback();
+      fetchSpStatus();
+    } catch {
+      // ignore
+    }
+  };
 
   // Scroll to field on fix click
   const scrollToField = (fieldName: string) => {
@@ -594,7 +719,7 @@ export default function NextGenSimulatorPage() {
     };
   };
 
-  // Submit flow
+  // Submit flow — saves to NextGen staging table (SP simulation)
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setErrors([]);
@@ -603,78 +728,53 @@ export default function NextGenSimulatorPage() {
     setErrorFields(new Set());
 
     const initialSteps: FlowStep[] = [
-      { id: 'sp', label: 'SP Extraction', icon: <Database className="w-4 h-4" />, status: 'pending' },
-      { id: 'mirth', label: 'Mirth Channel', icon: <Send className="w-4 h-4" />, status: 'pending' },
-      { id: 'validate', label: 'Pryzma Validation', icon: <Activity className="w-4 h-4" />, status: 'pending' },
-      { id: 'pipeline', label: 'HL7 Pipeline', icon: <FileText className="w-4 h-4" />, status: 'pending' },
+      { id: 'save', label: 'NextGen Save', icon: <Save className="w-4 h-4" />, status: 'pending' },
+      { id: 'staging', label: 'Staging Table', icon: <Database className="w-4 h-4" />, status: 'pending' },
+      { id: 'sp', label: 'SP Ready', icon: <ServerCog className="w-4 h-4" />, status: 'pending' },
     ];
     setFlowSteps(initialSteps);
 
-    // Step 1: SP Extraction
+    // Step 1: Clinician saves in NextGen
+    await delay(600);
+    setFlowSteps(prev => updateStep(prev, 'save', 'active', 'Saving to NextGen EHR...'));
     await delay(800);
-    setFlowSteps(prev => updateStep(prev, 'sp', 'active', 'Executing sp_ExtractStateReporting...'));
-    await delay(1200);
     const payload = buildPayload();
-    const fieldCount = Object.keys(payload.records[0]).filter(k => (payload.records[0] as Record<string, unknown>)[k] !== undefined).length;
-    setFlowSteps(prev => updateStep(prev, 'sp', 'success', `Extracted ${fieldCount} fields for ${messageType}`));
+    setFlowSteps(prev => updateStep(prev, 'save', 'success', `${messageType} record saved`));
 
-    // Step 2: Mirth Channel
+    // Step 2: Write to staging table
     await delay(400);
-    setFlowSteps(prev => updateStep(prev, 'mirth', 'active', 'POST /api/v1/extract...'));
+    setFlowSteps(prev => updateStep(prev, 'staging', 'active', 'INSERT INTO nextgen_staging_outbound...'));
 
     try {
-      const res = await fetch('/api/v1/extract', {
+      const res = await fetch('/api/sp/save', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': 'pryzma-fairfax-demo-key-2025',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
       const data = await res.json();
-      setFlowSteps(prev => updateStep(prev, 'mirth', 'success', `HTTP ${res.status}`));
 
-      // Step 3: Validation result
-      await delay(600);
-      const firstResult = data.results?.[0];
-      if (res.ok && firstResult?.status === 'accepted') {
-        const errorCount = firstResult.preflight_errors?.length || 0;
-        setFlowSteps(prev => updateStep(prev, 'validate', 'success', errorCount > 0 ? `Accepted with ${errorCount} warning(s)` : 'All validations passed'));
+      if (res.ok && data.success) {
+        setFlowSteps(prev => updateStep(prev, 'staging', 'success', `staging_id = ${data.staging_id}`));
+        await delay(400);
+        setFlowSteps(prev => updateStep(prev, 'sp', 'success', 'Pending SP execution. Click "Run SP" to process.'));
         setSubmissionResult('accepted');
-        if (firstResult.preflight_errors?.length > 0) {
-          setWarnings(firstResult.preflight_errors.filter((e: ValidationError) => e.severity === 'WARNING'));
-        }
-
-        // Step 4: Pipeline queue
-        await delay(500);
-        setFlowSteps(prev => updateStep(prev, 'pipeline', 'success', 'Record queued for next HL7 v2.8 batch'));
-
-        // Refresh visit number for next submission
         setVisitNumber(generateVisitNumber());
+        fetchSpStatus();
       } else {
-        // Rejected
-        const allErrors = firstResult?.preflight_errors || data.errors || [];
-        const fatalErrors = allErrors.filter((e: ValidationError) => e.severity === 'FATAL' || e.severity === 'error');
-        const warnErrors = allErrors.filter((e: ValidationError) => e.severity === 'WARNING' || e.severity === 'warning');
-        setFlowSteps(prev => updateStep(prev, 'validate', 'error', data.message || `${fatalErrors.length} error(s)`));
-        setErrors(fatalErrors);
-        setWarnings(warnErrors);
+        setFlowSteps(prev => updateStep(prev, 'staging', 'error', data.error || 'Save failed'));
+        setFlowSteps(prev => updateStep(prev, 'sp', 'error', 'Blocked'));
         setSubmissionResult('rejected');
-
-        // Mark error fields
-        const fieldSet = new Set<string>();
-        allErrors.forEach((e: ValidationError) => {
-          if (e.field) fieldSet.add(e.field);
-        });
-        setErrorFields(fieldSet);
-
-        setFlowSteps(prev => updateStep(prev, 'pipeline', 'error', 'Blocked by validation errors'));
+        setErrors([{
+          field: 'staging',
+          code: 'SP-001',
+          severity: 'FATAL',
+          message: data.error || 'Failed to write to staging table',
+        }]);
       }
     } catch (err) {
-      setFlowSteps(prev => updateStep(prev, 'mirth', 'error', 'Network error'));
-      setFlowSteps(prev => updateStep(prev, 'validate', 'error', 'Unreachable'));
-      setFlowSteps(prev => updateStep(prev, 'pipeline', 'error', 'Failed'));
+      setFlowSteps(prev => updateStep(prev, 'staging', 'error', 'Network error'));
+      setFlowSteps(prev => updateStep(prev, 'sp', 'error', 'Failed'));
       setSubmissionResult('rejected');
       setErrors([{
         field: 'network',
@@ -1034,26 +1134,127 @@ export default function NextGenSimulatorPage() {
                 className="bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm px-6 py-2.5 rounded-lg shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 {isSubmitting ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Submitting...</>
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</>
                 ) : (
-                  <><Send className="w-4 h-4" /> Submit to State Reporting</>
+                  <><Save className="w-4 h-4" /> Save to NextGen (Staging)</>
                 )}
               </button>
               {submissionResult === 'accepted' && (
                 <span className="flex items-center gap-1 text-green-700 text-sm font-semibold">
-                  <CheckCircle2 className="w-4 h-4" /> Record Accepted
+                  <CheckCircle2 className="w-4 h-4" /> Saved to Staging
                 </span>
               )}
               {submissionResult === 'rejected' && (
                 <span className="flex items-center gap-1 text-red-700 text-sm font-semibold">
-                  <XCircle className="w-4 h-4" /> Record Rejected
+                  <XCircle className="w-4 h-4" /> Save Failed
                 </span>
               )}
             </div>
           </div>
 
-          {/* ======= RIGHT SIDEBAR: Pipeline + Worklist ======= */}
+          {/* ======= RIGHT SIDEBAR: SP + Pipeline + Worklist ======= */}
           <div className="space-y-4">
+
+            {/* SP Simulation Panel */}
+            <div className="bg-white rounded-lg shadow-sm border">
+              <button
+                onClick={() => setSpExpanded(!spExpanded)}
+                className="w-full flex items-center justify-between px-4 py-3 bg-indigo-50 rounded-t-lg hover:bg-indigo-100 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <ServerCog className="w-4 h-4 text-indigo-600" />
+                  <span className="text-sm font-bold text-gray-800">SP Simulation</span>
+                  {spStatus && spStatus.pending_outbound > 0 && (
+                    <span className="bg-indigo-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                      {spStatus.pending_outbound} pending
+                    </span>
+                  )}
+                </div>
+                {spExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+              </button>
+              {spExpanded && (
+                <div className="p-4">
+                  {/* Status counters */}
+                  {spStatus && (
+                    <div className="grid grid-cols-2 gap-2 mb-3">
+                      <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-center">
+                        <div className="text-lg font-bold text-yellow-700">{spStatus.pending_outbound}</div>
+                        <div className="text-[10px] text-yellow-600">Pending</div>
+                      </div>
+                      <div className="bg-green-50 border border-green-200 rounded p-2 text-center">
+                        <div className="text-lg font-bold text-green-700">{spStatus.sent_outbound}</div>
+                        <div className="text-[10px] text-green-600">Sent</div>
+                      </div>
+                      <div className="bg-red-50 border border-red-200 rounded p-2 text-center">
+                        <div className="text-lg font-bold text-red-700">{spStatus.error_outbound}</div>
+                        <div className="text-[10px] text-red-600">Errors</div>
+                      </div>
+                      <div className="bg-blue-50 border border-blue-200 rounded p-2 text-center">
+                        <div className="text-lg font-bold text-blue-700">{spStatus.unacknowledged_inbound}</div>
+                        <div className="text-[10px] text-blue-600">Feedback</div>
+                      </div>
+                    </div>
+                  )}
+                  {spStatus?.last_sp_run && (
+                    <div className="text-[10px] text-gray-500 mb-3 flex items-center gap-1">
+                      <Clock className="w-3 h-3" /> Last SP run: {new Date(spStatus.last_sp_run).toLocaleString()}
+                    </div>
+                  )}
+
+                  {/* Action buttons */}
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleSpSeed}
+                        disabled={spSeeding}
+                        className="flex-1 bg-gray-600 hover:bg-gray-700 text-white text-xs font-semibold py-2 px-3 rounded transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                      >
+                        {spSeeding ? <Loader2 className="w-3 h-3 animate-spin" /> : <Database className="w-3 h-3" />}
+                        Seed Test Data
+                      </button>
+                      <button
+                        onClick={handleSpRun}
+                        disabled={spRunning}
+                        className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold py-2 px-3 rounded transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                      >
+                        {spRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                        Run SP
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleWriteFeedback}
+                        disabled={feedbackLoading}
+                        className="flex-1 bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold py-2 px-3 rounded transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                      >
+                        {feedbackLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Inbox className="w-3 h-3" />}
+                        Write Feedback
+                      </button>
+                      <button
+                        onClick={() => { fetchSpStatus(); fetchFeedback(); }}
+                        className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 text-xs py-2 px-3 rounded transition-colors flex items-center justify-center gap-1"
+                      >
+                        <RefreshCw className="w-3 h-3" /> Refresh
+                      </button>
+                    </div>
+                  </div>
+
+                  {spMessage && (
+                    <div className="text-xs bg-indigo-50 border border-indigo-200 rounded p-2 mt-3 text-indigo-800">
+                      {spMessage}
+                    </div>
+                  )}
+
+                  {/* Flow explanation */}
+                  <div className="mt-3 pt-3 border-t text-[10px] text-gray-500 space-y-1">
+                    <div><strong>1.</strong> Save form or Seed Test Data writes to staging table</div>
+                    <div><strong>2.</strong> Run SP reads staging, POSTs to /api/v1/extract</div>
+                    <div><strong>3.</strong> Run Pipeline generates HL7 messages</div>
+                    <div><strong>4.</strong> Write Feedback pushes results back to staging inbound</div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Pipeline Status Panel */}
             <div className="bg-white rounded-lg shadow-sm border">
@@ -1136,7 +1337,7 @@ export default function NextGenSimulatorPage() {
               )}
             </div>
 
-            {/* Clinician Worklist */}
+            {/* Clinician Worklist — shows both inline errors and SP feedback */}
             <div className="bg-white rounded-lg shadow-sm border">
               <button
                 onClick={() => setWorklistExpanded(!worklistExpanded)}
@@ -1145,9 +1346,14 @@ export default function NextGenSimulatorPage() {
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-red-600" />
                   <span className="text-sm font-bold text-gray-800">Clinician Worklist</span>
-                  {errors.length > 0 && (
+                  {(errors.length + feedbackResults.filter(f => f.submission_status === 'rejected').length) > 0 && (
                     <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-                      {errors.length}
+                      {errors.length + feedbackResults.filter(f => f.submission_status === 'rejected').length}
+                    </span>
+                  )}
+                  {feedbackResults.filter(f => f.submission_status === 'accepted').length > 0 && (
+                    <span className="bg-green-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                      {feedbackResults.filter(f => f.submission_status === 'accepted').length} OK
                     </span>
                   )}
                 </div>
@@ -1155,19 +1361,10 @@ export default function NextGenSimulatorPage() {
               </button>
               {worklistExpanded && (
                 <div className="p-4">
-                  {errors.length === 0 && warnings.length === 0 ? (
-                    <div className="text-xs text-gray-500 text-center py-6">
-                      {submissionResult === 'accepted' ? (
-                        <div className="flex flex-col items-center gap-2">
-                          <CheckCircle2 className="w-8 h-8 text-green-400" />
-                          <span className="text-green-600 font-semibold">All clear! Record accepted.</span>
-                        </div>
-                      ) : (
-                        'Submit a record to see validation results here.'
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                  {/* Inline form errors */}
+                  {errors.length > 0 && (
+                    <div className="space-y-2 mb-3">
+                      <div className="text-[10px] font-bold text-gray-500 uppercase">Form Validation</div>
                       {errors.map((e, i) => (
                         <div key={`err-${i}`} className="border border-red-200 bg-red-50 rounded p-2 text-xs">
                           <div className="flex items-start justify-between">
@@ -1186,18 +1383,84 @@ export default function NextGenSimulatorPage() {
                           </button>
                         </div>
                       ))}
+                    </div>
+                  )}
+                  {warnings.length > 0 && (
+                    <div className="space-y-2 mb-3">
                       {warnings.map((w, i) => (
                         <div key={`warn-${i}`} className="border border-yellow-200 bg-yellow-50 rounded p-2 text-xs">
                           <div className="flex items-start justify-between">
                             <div>
                               <span className="font-bold text-yellow-800">{w.code || 'WARNING'}: {w.field}</span>
-                              {w.value && <span className="text-yellow-600 ml-2">= &quot;{w.value}&quot;</span>}
                             </div>
                             <span className="bg-yellow-200 text-yellow-800 px-1.5 py-0.5 rounded text-[10px] font-bold">{w.severity}</span>
                           </div>
                           <p className="text-yellow-700 mt-1">{w.message}</p>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {/* SP Feedback Results */}
+                  {feedbackResults.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="text-[10px] font-bold text-gray-500 uppercase">State Feedback (SP Inbound)</div>
+                        <button
+                          onClick={handleAckAll}
+                          className="text-[10px] text-blue-600 hover:text-blue-800 font-semibold"
+                        >
+                          Ack All
+                        </button>
+                      </div>
+                      <div className="max-h-[300px] overflow-y-auto space-y-2">
+                        {feedbackResults.map((f) => (
+                          <div
+                            key={f.id}
+                            className={`border rounded p-2 text-xs ${
+                              f.submission_status === 'accepted'
+                                ? 'border-green-200 bg-green-50'
+                                : 'border-red-200 bg-red-50'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between">
+                              <div>
+                                <span className={`font-bold ${f.submission_status === 'accepted' ? 'text-green-800' : 'text-red-800'}`}>
+                                  {f.consumer_id}
+                                </span>
+                                <span className="text-gray-500 ml-2">{f.message_type}</span>
+                              </div>
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                f.submission_status === 'accepted'
+                                  ? 'bg-green-200 text-green-800'
+                                  : 'bg-red-200 text-red-800'
+                              }`}>
+                                {f.submission_status}
+                              </span>
+                            </div>
+                            {f.error_message && (
+                              <p className="text-red-700 mt-1">{f.error_code}: {f.error_message}</p>
+                            )}
+                            {f.error_field && (
+                              <p className="text-gray-500 mt-0.5">Field: {f.error_field}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Empty state */}
+                  {errors.length === 0 && warnings.length === 0 && feedbackResults.length === 0 && (
+                    <div className="text-xs text-gray-500 text-center py-6">
+                      {submissionResult === 'accepted' ? (
+                        <div className="flex flex-col items-center gap-2">
+                          <CheckCircle2 className="w-8 h-8 text-green-400" />
+                          <span className="text-green-600 font-semibold">Record saved to staging. Run SP to process.</span>
+                        </div>
+                      ) : (
+                        'Save a record or seed test data, then run the SP to see results.'
+                      )}
                     </div>
                   )}
                 </div>
