@@ -13,10 +13,11 @@ import { NextResponse } from 'next/server';
 import { stagingQueries } from '@/lib/db';
 
 // Resolve the base URL for internal server-side fetch
+// Railway runs on PORT env var internally — use localhost with that port
 function getBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL
-    || process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
-    || 'https://pryzma-sre-demo-production.up.railway.app';
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  const port = process.env.PORT || '3000';
+  return `http://localhost:${port}`;
 }
 
 export async function POST() {
