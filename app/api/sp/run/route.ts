@@ -12,11 +12,12 @@
 import { NextResponse } from 'next/server';
 import { stagingQueries } from '@/lib/db';
 
-// Internal fetch — Railway uses PORT env var
+// Base URL for self-calls — use public URL since Railway containers
+// can't reliably call themselves via localhost
 function getBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
-  const port = process.env.PORT || '3000';
-  return `http://localhost:${port}`;
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  return 'https://pryzma-sre-demo-production.up.railway.app';
 }
 
 function transformRow(row: Record<string, unknown>): Record<string, unknown> {
