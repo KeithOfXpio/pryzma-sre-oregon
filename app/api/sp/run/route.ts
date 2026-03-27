@@ -14,7 +14,9 @@ import { stagingQueries } from '@/lib/db';
 
 // Resolve the base URL for internal server-side fetch
 function getBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  return process.env.NEXT_PUBLIC_APP_URL
+    || process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+    || 'https://pryzma-sre-demo-production.up.railway.app';
 }
 
 export async function POST() {
