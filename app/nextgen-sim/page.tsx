@@ -23,6 +23,10 @@ import {
   Inbox,
   ServerCog,
   Save,
+  Trash2,
+  Users,
+  BarChart3,
+  Wrench,
 } from 'lucide-react';
 
 // ============================================
@@ -284,6 +288,53 @@ interface SpStatus {
   last_sp_run: string | null;
 }
 
+interface VolumeTestResult {
+  total_processed?: number;
+  accepted?: number;
+  rejected_ae?: number;
+  rejected_ar?: number;
+  rejected_extract?: number;
+  feedback_written?: number;
+  duration_ms?: number;
+  by_clinician?: Record<string, { total: number; accepted: number; rejected: number }>;
+  // Seed result fields
+  inserted?: number;
+  valid?: number;
+  intentional_errors?: number;
+  // Stage results
+  stage?: string;
+  total?: number;
+  rejected?: number;
+  // Purge results
+  total_deleted?: number;
+  by_table?: Record<string, number>;
+}
+
+interface ClinicianQueueItem {
+  id: number;
+  consumer_id: string;
+  visit_number: string;
+  message_type: string;
+  error_field: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  severity: string | null;
+  acknowledged: boolean;
+  created_at: string;
+}
+
+interface ClinicianQueueData {
+  clinician_id: string;
+  summary: {
+    total_records: number;
+    accepted: number;
+    total_rejected: number;
+    pending_fixes: number;
+    acknowledged: number;
+  };
+  rejections: ClinicianQueueItem[];
+}
+
 interface FeedbackResult {
   id: number;
   consumer_id: string;
@@ -526,6 +577,19 @@ export default function NextGenSimulatorPage() {
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [spExpanded, setSpExpanded] = useState(true);
 
+  // Volume test state
+  const [volExpanded, setVolExpanded] = useState(false);
+  const [volSeeding, setVolSeeding] = useState(false);
+  const [volRunning, setVolRunning] = useState(false);
+  const [volPurging, setVolPurging] = useState(false);
+  const [volMessage, setVolMessage] = useState('');
+  const [volResult, setVolResult] = useState<VolumeTestResult | null>(null);
+  const [volStage, setVolStage] = useState<string>('');
+  const [selectedClinician, setSelectedClinician] = useState('CLIN-001');
+  const [clinicianQueue, setClinicianQueue] = useState<ClinicianQueueData | null>(null);
+  const [clinicianLoading, setClinicianLoading] = useState(false);
+  const [fixingId, setFixingId] = useState<number | null>(null);
+
   const formRef = useRef<HTMLDivElement>(null);
 
   const isDischarge = messageType === 'A03';
@@ -645,6 +709,144 @@ export default function NextGenSimulatorPage() {
       el.classList.add('ring-2', 'ring-red-500');
       setTimeout(() => el.classList.remove('ring-2', 'ring-red-500'), 3000);
     }
+  };
+
+  // ── Volume Test Handlers ──
+
+  const handleVolSeed = async () => {
+    setVolSeeding(true);
+    setVolMessage('Seeding 2000 records...');
+    setVolResult(null);
+    try {
+      const res = await fetch('/api/test/seed-volume', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setVolMessage(`Seeded ${data.inserted} records (${data.valid} valid, ${data.intentional_errors} with errors) in ${data.duration_ms}ms`);
+        setVolResult(data);
+      } else {
+        setVolMessage(`Seed failed: ${data.error}`);
+      }
+    } catch {
+      setVolMessage('Seed request failed');
+    }
+    setVolSeeding(false);
+    fetchSpStatus();
+  };
+
+  const handleVolRun = async (stage?: string) => {
+    setVolRunning(true);
+    const stageLabel = stage || 'all stages';
+    setVolMessage(`Running volume test (${stageLabel})...`);
+    setVolStage(stage || '');
+    setVolResult(null);
+    try {
+      const url = stage ? `/api/test/run-volume?stage=${stage}` : '/api/test/run-volume';
+      const res = await fetch(url, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setVolResult(data);
+        if (stage === 'extract') {
+          setVolMessage(`Extract: ${data.accepted} accepted, ${data.rejected} rejected in ${data.duration_ms}ms`);
+        } else if (stage === 'pipeline') {
+          setVolMessage(`Pipeline: ${data.accepted} accepted, ${data.rejected_ae} AE, ${data.rejected_ar} AR in ${data.duration_ms}ms`);
+        } else if (stage === 'feedback') {
+          setVolMessage(`Feedback: ${data.accepted_written} accepted, ${data.rejected_written} rejected written in ${data.duration_ms}ms`);
+        } else {
+          setVolMessage(`Volume test complete: ${data.accepted} accepted, ${data.rejected_extract} rejected in ${data.duration_ms}ms`);
+        }
+      } else {
+        setVolMessage(`Volume test failed: ${data.error}`);
+      }
+    } catch {
+      setVolMessage('Volume test request failed');
+    }
+    setVolRunning(false);
+    fetchSpStatus();
+  };
+
+  const handleVolPurge = async () => {
+    if (!confirm('Delete all test records (VOL-, T101A, NGTEST, 101A-TEST)?')) return;
+    setVolPurging(true);
+    setVolMessage('Purging test data...');
+    setVolResult(null);
+    try {
+      const res = await fetch('/api/test/purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setVolMessage(`Purged ${data.total_deleted} records across ${Object.keys(data.by_table).length} tables`);
+        setVolResult(data);
+      } else {
+        setVolMessage(`Purge failed: ${data.error}`);
+      }
+    } catch {
+      setVolMessage('Purge request failed');
+    }
+    setVolPurging(false);
+    fetchSpStatus();
+  };
+
+  const fetchClinicianQueue = useCallback(async (clinician?: string) => {
+    const clin = clinician || selectedClinician;
+    setClinicianLoading(true);
+    try {
+      const res = await fetch(`/api/test/clinician-queue?clinician=${clin}`);
+      if (res.ok) {
+        const data = await res.json();
+        setClinicianQueue(data);
+      }
+    } catch {
+      // ignore
+    }
+    setClinicianLoading(false);
+  }, [selectedClinician]);
+
+  const handleClinicianChange = (clin: string) => {
+    setSelectedClinician(clin);
+    fetchClinicianQueue(clin);
+  };
+
+  const handleFixRecord = async (item: ClinicianQueueItem) => {
+    if (!item.error_field) return;
+    setFixingId(item.id);
+
+    // Determine a valid fix value based on the error field
+    let newValue = '04A'; // default good value
+    if (item.error_field === 'race_code') newValue = '04A';
+    else if (item.error_field === 'education_level') newValue = '14A';
+    else if (item.error_field === 'type_of_residence') newValue = '01A';
+    else if (item.error_field === 'drug_type_primary') newValue = '02A';
+    else if (item.error_field === 'employment_status') newValue = '01A';
+    else if (item.error_field === 'consumer_id') {
+      // Truncate to 10 chars
+      newValue = item.consumer_id.substring(0, 9);
+    }
+
+    try {
+      const res = await fetch('/api/test/fix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          consumer_id: item.consumer_id,
+          field_name: item.error_field,
+          new_value: newValue,
+          clinician_id: selectedClinician,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setVolMessage(`Fixed ${item.consumer_id}.${item.error_field} = "${newValue}"`);
+        fetchClinicianQueue();
+      } else {
+        setVolMessage(`Fix failed: ${data.error}`);
+      }
+    } catch {
+      setVolMessage('Fix request failed');
+    }
+    setFixingId(null);
   };
 
   // Build payload matching ExtractRequest format
@@ -1251,6 +1453,223 @@ export default function NextGenSimulatorPage() {
                     <div><strong>2.</strong> Run SP reads staging, POSTs to /api/v1/extract</div>
                     <div><strong>3.</strong> Run Pipeline generates HL7 messages</div>
                     <div><strong>4.</strong> Write Feedback pushes results back to staging inbound</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Volume Test Panel */}
+            <div className="bg-white rounded-lg shadow-sm border">
+              <button
+                onClick={() => setVolExpanded(!volExpanded)}
+                className="w-full flex items-center justify-between px-4 py-3 bg-purple-50 rounded-t-lg hover:bg-purple-100 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-purple-600" />
+                  <span className="text-sm font-bold text-gray-800">Volume Test</span>
+                  <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-semibold">2000 records</span>
+                </div>
+                {volExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+              </button>
+              {volExpanded && (
+                <div className="p-4 space-y-3">
+                  {/* Action buttons */}
+                  <div className="space-y-2">
+                    <button
+                      onClick={handleVolSeed}
+                      disabled={volSeeding}
+                      className="w-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold py-2 px-3 rounded transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                    >
+                      {volSeeding ? <Loader2 className="w-3 h-3 animate-spin" /> : <Database className="w-3 h-3" />}
+                      Seed 2000 Records
+                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleVolRun()}
+                        disabled={volRunning}
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold py-2 px-3 rounded transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                      >
+                        {volRunning && !volStage ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                        Run All
+                      </button>
+                      <button
+                        onClick={handleVolPurge}
+                        disabled={volPurging}
+                        className="flex-1 bg-red-500 hover:bg-red-600 text-white text-xs font-semibold py-2 px-3 rounded transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+                      >
+                        {volPurging ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                        Purge Test Data
+                      </button>
+                    </div>
+                    {/* Stage buttons */}
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => handleVolRun('extract')}
+                        disabled={volRunning}
+                        className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white text-[10px] font-semibold py-1.5 px-2 rounded transition-colors disabled:opacity-50"
+                      >
+                        {volRunning && volStage === 'extract' ? '...' : 'Extract'}
+                      </button>
+                      <button
+                        onClick={() => handleVolRun('pipeline')}
+                        disabled={volRunning}
+                        className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white text-[10px] font-semibold py-1.5 px-2 rounded transition-colors disabled:opacity-50"
+                      >
+                        {volRunning && volStage === 'pipeline' ? '...' : 'Pipeline'}
+                      </button>
+                      <button
+                        onClick={() => handleVolRun('feedback')}
+                        disabled={volRunning}
+                        className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white text-[10px] font-semibold py-1.5 px-2 rounded transition-colors disabled:opacity-50"
+                      >
+                        {volRunning && volStage === 'feedback' ? '...' : 'Feedback'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Status message */}
+                  {volMessage && (
+                    <div className="text-xs bg-purple-50 border border-purple-200 rounded p-2 text-purple-800">
+                      {volMessage}
+                    </div>
+                  )}
+
+                  {/* Results summary */}
+                  {volResult && volResult.by_clinician && (
+                    <div className="border rounded p-2 bg-gray-50">
+                      <div className="text-[10px] font-bold text-gray-500 uppercase mb-1">Results by Clinician</div>
+                      <div className="space-y-1">
+                        {Object.entries(volResult.by_clinician).map(([clin, stats]) => (
+                          <div key={clin} className="flex items-center justify-between text-[10px]">
+                            <span className="font-semibold text-gray-700">{clin}</span>
+                            <div className="flex gap-2">
+                              <span className="text-green-600">{stats.accepted} OK</span>
+                              <span className="text-red-600">{stats.rejected} ERR</span>
+                              <span className="text-gray-500">{stats.total} total</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {volResult && volResult.by_table && (
+                    <div className="border rounded p-2 bg-gray-50">
+                      <div className="text-[10px] font-bold text-gray-500 uppercase mb-1">Purge Results</div>
+                      <div className="space-y-0.5">
+                        {Object.entries(volResult.by_table).filter(([, c]) => c > 0).map(([table, count]) => (
+                          <div key={table} className="flex items-center justify-between text-[10px]">
+                            <span className="text-gray-600">{table}</span>
+                            <span className="font-semibold text-red-600">{count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Clinician Queue */}
+                  <div className="border-t pt-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Users className="w-3.5 h-3.5 text-purple-600" />
+                      <span className="text-xs font-bold text-gray-700">Clinician Queue</span>
+                    </div>
+                    <div className="flex gap-2 mb-2">
+                      <select
+                        value={selectedClinician}
+                        onChange={(e) => handleClinicianChange(e.target.value)}
+                        className="flex-1 text-xs border border-gray-300 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                      >
+                        {['CLIN-001', 'CLIN-002', 'CLIN-003', 'CLIN-004', 'CLIN-005'].map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => fetchClinicianQueue()}
+                        disabled={clinicianLoading}
+                        className="bg-purple-100 hover:bg-purple-200 text-purple-700 text-xs py-1.5 px-3 rounded transition-colors disabled:opacity-50 flex items-center gap-1"
+                      >
+                        {clinicianLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                        Load
+                      </button>
+                    </div>
+
+                    {clinicianQueue && (
+                      <>
+                        <div className="grid grid-cols-3 gap-1 mb-2">
+                          <div className="bg-green-50 border border-green-200 rounded p-1.5 text-center">
+                            <div className="text-sm font-bold text-green-700">{clinicianQueue.summary.accepted}</div>
+                            <div className="text-[9px] text-green-600">Accepted</div>
+                          </div>
+                          <div className="bg-red-50 border border-red-200 rounded p-1.5 text-center">
+                            <div className="text-sm font-bold text-red-700">{clinicianQueue.summary.pending_fixes}</div>
+                            <div className="text-[9px] text-red-600">Pending Fix</div>
+                          </div>
+                          <div className="bg-gray-50 border border-gray-200 rounded p-1.5 text-center">
+                            <div className="text-sm font-bold text-gray-700">{clinicianQueue.summary.acknowledged}</div>
+                            <div className="text-[9px] text-gray-600">Fixed</div>
+                          </div>
+                        </div>
+
+                        {clinicianQueue.rejections.length > 0 && (
+                          <div className="max-h-[250px] overflow-y-auto space-y-1.5">
+                            {clinicianQueue.rejections.slice(0, 20).map((item) => (
+                              <div
+                                key={item.id}
+                                className={`border rounded p-2 text-[10px] ${
+                                  item.acknowledged
+                                    ? 'border-gray-200 bg-gray-50 opacity-60'
+                                    : 'border-red-200 bg-red-50'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-gray-800">{item.consumer_id}</span>
+                                  <span className={`px-1 py-0.5 rounded text-[9px] font-bold ${
+                                    item.acknowledged ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                                  }`}>
+                                    {item.acknowledged ? 'FIXED' : item.severity || 'ERROR'}
+                                  </span>
+                                </div>
+                                {item.error_field && (
+                                  <div className="text-gray-600 mt-0.5">
+                                    Field: <span className="font-semibold">{item.error_field}</span>
+                                  </div>
+                                )}
+                                {item.error_message && (
+                                  <div className="text-red-600 mt-0.5 truncate" title={item.error_message}>
+                                    {item.error_message.substring(0, 80)}{item.error_message.length > 80 ? '...' : ''}
+                                  </div>
+                                )}
+                                {!item.acknowledged && item.error_field && (
+                                  <button
+                                    onClick={() => handleFixRecord(item)}
+                                    disabled={fixingId === item.id}
+                                    className="mt-1 bg-green-500 hover:bg-green-600 text-white text-[9px] font-semibold py-0.5 px-2 rounded transition-colors disabled:opacity-50 flex items-center gap-0.5"
+                                  >
+                                    {fixingId === item.id ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Wrench className="w-2.5 h-2.5" />}
+                                    Auto-Fix
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                            {clinicianQueue.rejections.length > 20 && (
+                              <div className="text-[10px] text-gray-500 text-center py-1">
+                                + {clinicianQueue.rejections.length - 20} more...
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {clinicianQueue.rejections.length === 0 && (
+                          <div className="text-[10px] text-gray-500 text-center py-2">No rejections for this clinician</div>
+                        )}
+                      </>
+                    )}
+
+                    {!clinicianQueue && (
+                      <div className="text-[10px] text-gray-500 text-center py-2">
+                        Click &quot;Load&quot; to view clinician queue
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
