@@ -57,9 +57,10 @@ export interface RoleContextType {
 
 // ── Fairfax Defaults ──
 
+// Default placeholder — real values come from DB via /api/customers
 const FAIRFAX_AGENCY: Agency = {
-  code: '23A',
-  name: 'Fairfax-Falls Church CSB',
+  code: '',
+  name: '',
 };
 
 const RoleContext = createContext<RoleContextType>({
