@@ -1,256 +1,210 @@
 # Fairfax State Reporting — Architecture Schematic
 
-## Context for NotebookLM
+## Context
 
-Create a whiteboard-ready architecture schematic for the Pryzma State Reporting Engine (Fairfax VA / DBHDS). This is for Damon and Simon at NextGen to iterate on.
+Whiteboard-ready architecture schematic for Damon and Simon at NextGen to iterate on. Fairfax-Falls Church CSB must submit behavioral health data to Virginia DBHDS via HL7 v2.8. Pryzma SRE is the middleware between NextGen and the state.
 
-## The Problem Being Solved
-
-Fairfax-Falls Church CSB uses NextGen EHR. They must submit behavioral health data to Virginia DBHDS (Department of Behavioral Health and Developmental Services) via HL7 v2.8 ADT messages. Pryzma SRE is the middleware that validates, transforms, and submits data to the state.
-
-## Architecture (Design by Contract)
+## Three Systems, Clear Boundaries
 
 ```
-NextGen Internal Systems
-  ├── Person / Demographics
-  ├── Programs / Encounters
-  ├── UDF Templates (State Reporting)
-  ├── Diagnoses
-  └── Insurance
-        │
-        ▼
-┌─────────────────────────────────────┐
-│  NextGen API Layer (THEY OWN THIS)  │
-│                                     │
-│  Contract: defined payload schema   │
-│  - Patient demographics             │
-│  - Visit/episode data               │
-│  - Behavioral health fields (ZAA)   │
-│  - Diagnoses (DG1)                  │
-│  - Insurance (IN1)                  │
-│  - Services (PR1)                   │
-│                                     │
-│  Trigger: on clinical event or      │
-│  scheduled (weekly full book)       │
-└──────────────┬──────────────────────┘
+┌─────────────────────────────────┐
+│         NextGen EHR             │
+│                                 │
+│  Clinicians enter data:         │
+│  - Patient demographics         │
+│  - Program enrollment/discharge │
+│  - Diagnoses                    │
+│  - Substance use assessments    │
+│  - Insurance                    │
+│  - Services / encounters        │
+│                                 │
+│  NextGen sends base clinical    │
+│  values via API (NOT HL7).      │
+│  No conversion, no mapping —    │
+│  just the data as collected.    │
+│                                 │
+│  Delivery: W3C webhook to       │
+│  Pryzma when data is ready.     │
+└──────────────┬──────────────────┘
                │
-               │  Two delivery options:
-               │
-    ┌──────────┼──────────────┐
-    │          │              │
-    ▼          ▼              ▼
-  W3C       Mirth         Direct
- Webhook   Channel       API Push
-    │          │              │
-    └──────────┼──────────────┘
+               │  JSON payload (base clinical values)
                │
                ▼
-┌─────────────────────────────────────┐
-│     Pryzma SRE (WE OWN THIS)       │
-│                                     │
-│  POST /api/v1/extract               │
-│  - Accepts the contract payload     │
-│  - Validates against DBHDS rules    │
-│  - Stores in Pryzma DB              │
-│  - Computes data hash (change det.) │
-│  - Tracks submission status          │
-│                                     │
-│  POST /api/pipeline                 │
-│  - Builds HL7 v2.8 ADT messages    │
-│  - MSH, EVN, PID, PV1, ZAA, ZBB   │
-│  - DG1, IN1, PR1 segments          │
-│  - Submits to DBHDS API            │
-│  - Chunked at 15 msgs per call     │
-│                                     │
-│  POST /api/webhook/dbhds            │
-│  - Receives ACK/NAK from DBHDS     │
-│  - Updates submission status         │
-│  - Populates rejection queue         │
-│                                     │
-│  Feedback Loop:                     │
-│  - Errors → NextGen API (push back) │
-│  - Or → Mirth → NextGen feedback    │
-│  - Clinician sees in worklist       │
-│  - Fix in NextGen → next cycle      │
-└──────────────┬──────────────────────┘
+┌─────────────────────────────────┐
+│         Pryzma SRE              │
+│                                 │
+│  1. Receives clinical data      │
+│  2. Maps to DBHDS code tables   │
+│     (gender → 01A, race → 04A)  │
+│  3. Validates against 70+       │
+│     DBHDS business rules        │
+│  4. Converts to HL7 v2.8 ADT   │
+│     (MSH, PID, PV1, ZAA, etc.) │
+│  5. Submits to DBHDS API        │
+│  6. Receives ACK/NAK            │
+│  7. Routes errors back to       │
+│     NextGen via API/webhook     │
+│                                 │
+│  All HL7 conversion and state   │
+│  mapping happens HERE, not in   │
+│  NextGen.                       │
+└──────────────┬──────────────────┘
+               │
+               │  HL7 v2.8 ADT messages
                │
                ▼
-┌─────────────────────────────────────┐
-│      DBHDS (STATE OWNS THIS)        │
-│                                     │
-│  - Receives HL7 v2.8 ADT           │
-│  - Validates against EDW rules      │
-│  - Returns AA/AE/AR per message     │
-│  - Webhook notification when done   │
-│  - Auth: Cognito OAuth2             │
-│  - Test code: 101A                  │
-│  - Production code: 23A             │
-└─────────────────────────────────────┘
+┌─────────────────────────────────┐
+│         Virginia DBHDS          │
+│                                 │
+│  Receives HL7, validates,       │
+│  returns AA/AE/AR per message.  │
+│  Webhook notifies Pryzma when   │
+│  results are ready.             │
+└─────────────────────────────────┘
 ```
 
-## The Contract Boundary
+## What NextGen Sends (the API Contract)
 
-This is the key concept for Damon/Simon. The CONTRACT is the payload schema between NextGen and Pryzma:
+NextGen sends **base clinical values** — no HL7, no state codes, no mapping. Just the data as the clinician entered it.
 
 ```json
 {
-  "agency_code": "101A",
   "records": [{
-    // PID - Patient
-    "consumer_id": "...",
-    "first_name": "...",
-    "last_name": "...",
-    "date_of_birth": "YYYYMMDD",
-    "gender_code": "01A",
-    "race_code": "04A",
-    ...
+    "consumer_id": "12345",
+    "first_name": "Sarah",
+    "last_name": "Johnson",
+    "date_of_birth": "1992-03-15",
+    "gender": "Female",
+    "race": "White",
+    "hispanic_origin": "Not Hispanic",
+    "ssn": "567891234",
+    "address": "200 Oak St",
+    "city": "Fairfax",
+    "state": "VA",
+    "zip": "22030",
+    "county": "Fairfax",
+    "phone": "703-555-1234",
 
-    // PV1 - Visit
-    "visit_number": "...",
-    "admission_date": "YYYYMMDD",
-    "discharge_date": "YYYYMMDD",
-    "message_type": "A01|A03|A05|A08",
-    ...
+    "program": "Adult MH Outpatient",
+    "enrollment_date": "2026-03-01",
+    "discharge_date": null,
+    "discharge_reason": null,
+    "referral_source": "Self",
 
-    // ZAA - Behavioral Health (60 fields)
-    "zaa_type_of_residence": "01B",
-    "zaa_employment_status": "01A",
-    "zaa_drug_type_primary": "02A",
-    ...
+    "diagnoses": ["F33.1", "F41.1"],
+    "primary_substance": "Alcohol",
+    "substance_frequency": "Daily",
+    "substance_route": "Oral",
+    "age_first_use": 16,
 
-    // DG1 - Diagnoses
-    "diagnoses": [{"code": "F10.20", ...}],
+    "insurance_plan": "VA Medicaid",
+    "insurance_type": "Medicaid",
 
-    // IN1 - Insurance
-    "insurances": [{"plan_id": "...", ...}],
-
-    // PR1 - Services
-    "services": [{"code": "90834", ...}]
+    "services": [
+      {"code": "90834", "date": "2026-03-15", "modifier": "F2"}
+    ]
   }]
 }
 ```
 
-NextGen is responsible for:
-1. Collecting data from clinicians (templates, forms)
-2. Mapping internal fields to the contract schema
-3. Delivering the payload on schedule or on event
-4. Consuming feedback (rejected records, errors)
+**Pryzma does the conversion:**
+- "Female" → `02A` (DBHDS gender code)
+- "White" → `05B` (DBHDS race code)
+- "Fairfax" → `059` (FIPS county code)
+- "Adult MH Outpatient" → `MOT` (client transaction type)
+- "Alcohol" → `02A` (DBHDS drug type)
+- Builds HL7 segments: MSH, EVN, PID, PV1, ZAA (60 fields), DG1, IN1, PR1
 
-Pryzma is responsible for:
-1. Validating against state business rules
-2. Transforming to HL7 v2.8 format
-3. Submitting to DBHDS
-4. Processing ACK/NAK responses
-5. Routing errors back to NextGen
+NextGen never touches HL7. They just send what the clinician entered.
 
-## Feedback Loop (Errors Back to NextGen)
+## What NextGen Receives Back (Errors)
 
-```
-DBHDS rejects record
-        │
-        ▼
-Pryzma parses ACK/NAK
-        │
-        ▼
-Rejection queue populated
-  - consumer_id
-  - field_name
-  - error_message
-  - severity (fatal/warning)
-        │
-        ▼
-Push to NextGen via:
-  Option A: NextGen Enterprise API (direct)
-  Option B: Mirth → feedback table → NextGen reads
-  Option C: W3C Webhook to NextGen endpoint
-        │
-        ▼
-Clinician sees error in NextGen worklist
-        │
-        ▼
-Clinician fixes data in NextGen
-        │
-        ▼
-NextGen API fires on next cycle
-        │
-        ▼
-Pryzma detects hash change → marks as "fixed"
-        │
-        ▼
-Corrections-only file generated (only fixed records)
-        │
-        ▼
-Submit to DBHDS → accepted
+When DBHDS rejects a record, Pryzma translates the error and sends it back to NextGen in plain terms:
+
+```json
+{
+  "consumer_id": "12345",
+  "status": "rejected",
+  "errors": [
+    {
+      "field": "county",
+      "submitted_value": "Fairfax City",
+      "message": "County must be a valid FIPS code. Did you mean Fairfax County (059)?",
+      "severity": "fatal",
+      "fix_type": "admin"
+    },
+    {
+      "field": "primary_substance",
+      "submitted_value": null,
+      "message": "Primary substance is required for SUD clients",
+      "severity": "fatal",
+      "fix_type": "clinical"
+    }
+  ]
+}
 ```
 
-## Submission Cadence — Event-Driven + 4x Daily Batching
+NextGen routes `fix_type: "admin"` to office staff and `fix_type: "clinical"` to the clinician's worklist.
 
-DBHDS processes submissions continuously. Fairfax generates up to **3,000 messages per day**.
-
-### Event Triggers in NextGen
-
-These clinical events should fire the webhook to Pryzma:
-
-| Event | ADT Type | Trigger |
-|-------|----------|---------|
-| Note signed on eligible encounter (CPT/HCPCS/NSC) | A01 or A08 | Clinician signs/completes note |
-| Program enrollment created | A01 | Client enrolled in a program |
-| Program status changed | A08 | Any data update on active client |
-| Discharge form completed | A03 | Client discharged from program |
-| Preadmission screening completed | A05 | Pre-admit assessment done |
-
-### Flow: Event → Queue → Batch → Submit
+## The Full Cycle
 
 ```
-Throughout the day:
-  NextGen clinical event fires
-        │
-        ▼
-  NextGen webhook → Pryzma /api/v1/extract
-        │
-        ▼
-  Pryzma validates + stores (queued, status = "pending")
-
-4x daily pipeline runs (e.g. 7am, 11am, 3pm, 7pm):
-  1. Pryzma collects all pending + fixed records
-  2. Runs preflight validation
-  3. Generates HL7 batch
-  4. Submits to DBHDS API (chunked, 15 per call)
-  5. DBHDS returns ACK/NAK per message
-  6. Webhook notification → Pryzma /api/webhook/dbhds
-  7. Pryzma routes errors back to NextGen via API/webhook
-  8. Clinicians fix → NextGen fires event → queued for next batch
-
-Between pipeline runs:
-  - Records accumulate in Pryzma (validated, ready)
-  - Clinicians can fix rejected records anytime
-  - Fixes queued for next batch automatically
+1. Clinician enters data in NextGen
+         │
+         ▼
+2. NextGen fires webhook → Pryzma receives clinical data
+         │
+         ▼
+3. Pryzma maps values to DBHDS codes + validates
+         │
+         ▼
+4. Pryzma builds HL7 v2.8 and submits to DBHDS (4x daily batches)
+         │
+         ▼
+5. DBHDS returns ACK (accepted) or NAK (rejected) per record
+         │
+         ▼
+6. Pryzma translates errors to plain English
+         │
+         ▼
+7. Pryzma sends errors back to NextGen via API/webhook
+         │
+         ▼
+8. Clinician/admin sees error in NextGen worklist, fixes data
+         │
+         ▼
+9. NextGen fires webhook with corrected data → back to step 2
+         │
+         ▼
+10. Pryzma detects data changed, sends only the correction to DBHDS
 ```
 
-### State Reporting Deadlines
-- **New admission (A01):** within 7 days of enrollment
-- **Status update (A08):** minimum every 90 days (4x daily covers this automatically)
-- **Discharge (A03):** within 30 days of discharge
-- **Discharged clients:** continue reporting for 21 days after discharge, then drop off
+## Event Triggers in NextGen
 
-### Volume
+These clinical events should fire the webhook:
 
-- **~3,000 messages per day** (Fairfax production estimate)
-- **4 pipeline runs per day** = ~750 messages per batch
-- **15 messages per DBHDS API chunk** = ~50 chunks per batch
-- **~4-8 minutes per batch** at 5 sec/chunk
-- **Auth token:** 15-minute validity, auto-refresh mid-batch
-- **Refresh token:** 90-day rotation (DBHDS Cognito)
-- **Test agency code:** 101A
-- **Production agency code:** 23A
+| Event | What Happened | What Pryzma Does |
+|-------|--------------|-----------------|
+| Note signed on eligible encounter | Clinician completed a visit | Queue for next batch |
+| Program enrollment created | New client admitted | Queue as new admission |
+| Program status changed | Data updated on active client | Queue as update |
+| Discharge form completed | Client leaving program | Queue as discharge |
+| Preadmission screening done | Pre-admit assessment | Queue as pre-admit |
+
+## Submission Cadence
+
+- **~3,000 records per day** (Fairfax production estimate)
+- **4 pipeline runs per day** (7am, 11am, 3pm, 7pm)
+- **~750 records per batch**
+- **~4-8 minutes per batch** (15 per DBHDS API call)
+- **New admissions:** captured within hours (meets 7-day requirement)
+- **90-day updates:** automatic (every active client submitted regularly)
+- **Discharged clients:** reported for 21 days after discharge, then dropped
 
 ## Questions for Damon/Simon
 
-1. Does NextGen have event hooks on note signing and program status changes, or only scheduled batch export?
-2. They want webhook (push to Pryzma) — confirmed. What's the event payload format they prefer?
-3. How does NextGen want to receive feedback — webhook callback, REST API poll, or Mirth channel?
-4. What's the contract versioning strategy — how do we handle payload schema changes over time?
-5. Can NextGen fire per-event webhooks at the volume needed (~3K/day), or should they batch and fire once with a manifest?
-3. How does NextGen want to receive feedback — API callback, Mirth, or webhook?
-4. What's the contract versioning strategy — how do we handle payload schema changes?
-5. Does NextGen have an existing webhook/event infrastructure, or is this new?
+1. What's the webhook payload format NextGen prefers to send?
+2. Can NextGen fire per-event webhooks (~3K/day), or batch and fire once with a manifest?
+3. How does NextGen want to receive error feedback — webhook callback or API they poll?
+4. Does NextGen have the Enterprise API available for us to push errors back to clinician worklists?
+5. What's the contract versioning plan — how do we handle schema changes over time?
