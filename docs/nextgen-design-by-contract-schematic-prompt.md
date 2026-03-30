@@ -146,6 +146,113 @@ When DBHDS rejects a record, Pryzma translates the error and sends it back to Ne
 
 NextGen routes `fix_type: "admin"` to office staff and `fix_type: "clinical"` to the clinician's worklist.
 
+## NextGen Enterprise API — Tasking Endpoint (Confirmed)
+
+The NextGen Enterprise API (v8.4.0) has a **Tasking** category with full CRUD for clinician tasks. This is how Pryzma pushes state reporting errors directly to the clinician's workspace inside NextGen EHR.
+
+**Source:** NextGen API Developer Portal → Enterprise API → Tasking (verified 2026-03-30)
+
+### Create Task: `POST /users/{userId}/tasks`
+
+Creates a task on a specific user's worklist inside NextGen EHR.
+
+**Request body:**
+```json
+{
+  "priority": "High",
+  "subject": "State Reporting Error — Patient Johnson, Sarah (F10.20)",
+  "description": "DBHDS rejected record: County code 'Fairfax City' is not valid. Use FIPS code 059 (Fairfax County). Fix in Patient Demographics > Address > County.",
+  "dueDate": "2026-04-02T00:00:00Z",
+  "personId": "18f6b4bc-58e8-47a7-932a-9bfb0a5f20ff",
+  "encounterId": "2e739e56-ec72-495b-9d24-ab7216da3023",
+  "type": "EHR",
+  "itemType": "StateReportingFix",
+  "itemId": "rejection-queue-id-123",
+  "itemDescription": "DBHDS Error: PID.11.4 County FIPS invalid",
+  "assignedUserIds": [42],
+  "assignedGroupIds": [],
+  "assignedCategoryIds": []
+}
+```
+
+**Schema fields:**
+
+| Field | Type | Purpose |
+|-------|------|---------|
+| `priority` | string | "High", "Normal", "Low" — fatal errors = High |
+| `subject` | string | One-line summary shown in worklist |
+| `description` | string | Full error detail with fix instructions |
+| `dueDate` | datetime | When the fix is needed by |
+| `personId` | UUID | NextGen person ID for the patient |
+| `encounterId` | UUID | Link to the specific encounter (optional) |
+| `type` | string | "EHR" for clinical tasks |
+| `itemType` | string | Custom label (e.g., "StateReportingFix") |
+| `itemId` | string | Our rejection_queue ID for tracking |
+| `itemDescription` | string | Technical error code/detail |
+| `assignedUserIds` | int[] | NextGen user ID(s) for the clinician |
+| `assignedGroupIds` | int[] | Assign to a group instead of individual |
+| `assignedCategoryIds` | UUID[] | Task categories |
+
+### Other Tasking Endpoints
+
+| Method | Endpoint | Use |
+|--------|----------|-----|
+| `GET /users/{userId}/tasks` | List all tasks for a clinician | Check what's pending |
+| `GET /users/{userId}/tasks/{taskId}` | Get task detail | Check if fix was done |
+| `PUT /users/{userId}/tasks/{taskId}` | Update task | Mark resolved after resubmission accepted |
+| `DELETE /users/{userId}/tasks/{taskId}` | Remove task | Clean up after fix confirmed |
+| `POST /users/{userId}/tasks/{taskId}/comments` | Add comment | Add resubmission result as comment |
+| `GET /users/{userId}/tasks/{taskId}/assignees` | Get assignees | Check who owns the fix |
+| `PUT /users/{userId}/tasks/{taskId}/assignees/{id}` | Reassign | Route admin vs clinical fixes |
+
+### Flow: Error → Task → Fix → Resubmit
+
+```
+DBHDS rejects record (AE/AR)
+        │
+        ▼
+Pryzma parses ACK/NAK, creates rejection_queue entry
+        │
+        ▼
+Pryzma calls POST /users/{clinicianId}/tasks
+  - subject: "State Reporting Error — Patient Name"
+  - description: plain English fix instructions
+  - priority: High (fatal) or Normal (warning)
+  - personId: NextGen patient UUID
+  - assignedUserIds: [clinician who entered the data]
+        │
+        ▼
+Clinician sees task in NextGen EHR worklist
+        │
+        ▼
+Clinician opens patient record, fixes the data
+        │
+        ▼
+NextGen webhook fires (data changed)
+        │
+        ▼
+Pryzma receives updated data, detects hash change
+        │
+        ▼
+Pryzma marks record as "fixed", includes in next batch
+        │
+        ▼
+DBHDS accepts corrected record (AA)
+        │
+        ▼
+Pryzma calls PUT /users/{clinicianId}/tasks/{taskId}
+  - marks task as resolved
+  - OR adds comment: "Resubmitted and accepted by DBHDS"
+```
+
+### Authentication
+
+Uses NextGen Enterprise API OAuth2 GSA (Global Service Account) flow:
+- `POST /nge-api/token` with client_id + client_secret
+- Returns access_token (Bearer)
+- Token used for all /users/{userId}/tasks calls
+- Our credentials are already configured (NEXTGEN_CLIENT_ID, NEXTGEN_CLIENT_SECRET)
+
 ## The Full Cycle
 
 ```
