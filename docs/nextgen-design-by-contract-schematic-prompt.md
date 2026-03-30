@@ -1,32 +1,14 @@
-# NextGen Design by Contract — Architecture Schematic
+# Fairfax State Reporting — Architecture Schematic
 
 ## Context for NotebookLM
 
-Create a whiteboard-ready architecture schematic for the Pryzma State Reporting Engine (Fairfax VA / DBHDS). This is for Damon and Simon at NextGen to iterate on. The architecture is changing from stored-procedure-based data extraction to API-based "design by contract."
+Create a whiteboard-ready architecture schematic for the Pryzma State Reporting Engine (Fairfax VA / DBHDS). This is for Damon and Simon at NextGen to iterate on.
 
 ## The Problem Being Solved
 
 Fairfax-Falls Church CSB uses NextGen EHR. They must submit behavioral health data to Virginia DBHDS (Department of Behavioral Health and Developmental Services) via HL7 v2.8 ADT messages. Pryzma SRE is the middleware that validates, transforms, and submits data to the state.
 
-## Old Architecture (SP-Based)
-
-```
-NextGen SQL Server
-  └── T-SQL Stored Procedure (we maintain)
-        └── Reads from UDF tables, Person, Demographics, Programs
-              └── Writes to Mirth staging table
-                    └── Mirth Integration Engine
-                          └── POSTs to Pryzma /api/v1/extract
-                                └── Pryzma validates, builds HL7, submits to DBHDS
-```
-
-Problems:
-- SP breaks when NextGen upgrades or changes schema
-- We maintain code running on THEIR database server
-- No contract — we're coupled to internal table structures
-- Schema changes are invisible until the SP fails
-
-## New Architecture (Design by Contract)
+## Architecture (Design by Contract)
 
 ```
 NextGen Internal Systems
