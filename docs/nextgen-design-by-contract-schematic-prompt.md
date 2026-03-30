@@ -201,42 +201,74 @@ Corrections-only file generated (only fixed records)
 Submit to DBHDS → accepted
 ```
 
-## Weekly Submission Cycle
+## Submission Cadence — Event-Driven + 4x Daily Batching
+
+DBHDS processes submissions continuously. Fairfax generates up to **3,000 messages per day**.
+
+### Event Triggers in NextGen
+
+These clinical events should fire the webhook to Pryzma:
+
+| Event | ADT Type | Trigger |
+|-------|----------|---------|
+| Note signed on eligible encounter (CPT/HCPCS/NSC) | A01 or A08 | Clinician signs/completes note |
+| Program enrollment created | A01 | Client enrolled in a program |
+| Program status changed | A08 | Any data update on active client |
+| Discharge form completed | A03 | Client discharged from program |
+| Preadmission screening completed | A05 | Pre-admit assessment done |
+
+### Flow: Event → Queue → Batch → Submit
 
 ```
-Monday (or chosen day):
-  1. NextGen API extracts full active caseload
-  2. Includes: all active clients + discharged in last 21 days
-  3. Pushes to Pryzma via webhook/Mirth
-  4. Pryzma runs preflight validation
-  5. Generates HL7 batch file
-  6. Submits to DBHDS (chunked, 15 per call)
-  7. DBHDS processes, returns ACK/NAK
-  8. Pryzma routes errors back to NextGen
-  9. Clinicians fix throughout the week
-  10. Next Monday: cycle repeats with corrections included
+Throughout the day:
+  NextGen clinical event fires
+        │
+        ▼
+  NextGen webhook → Pryzma /api/v1/extract
+        │
+        ▼
+  Pryzma validates + stores (queued, status = "pending")
 
-Covers:
-  - 90-day update requirement (weekly > 90 days)
-  - 7-day new admission requirement (weekly cycle)
-  - Discharge reporting (21-day tail)
+4x daily pipeline runs (e.g. 7am, 11am, 3pm, 7pm):
+  1. Pryzma collects all pending + fixed records
+  2. Runs preflight validation
+  3. Generates HL7 batch
+  4. Submits to DBHDS API (chunked, 15 per call)
+  5. DBHDS returns ACK/NAK per message
+  6. Webhook notification → Pryzma /api/webhook/dbhds
+  7. Pryzma routes errors back to NextGen via API/webhook
+  8. Clinicians fix → NextGen fires event → queued for next batch
+
+Between pipeline runs:
+  - Records accumulate in Pryzma (validated, ready)
+  - Clinicians can fix rejected records anytime
+  - Fixes queued for next batch automatically
 ```
 
-## Key Numbers
+### State Reporting Deadlines
+- **New admission (A01):** within 7 days of enrollment
+- **Status update (A08):** minimum every 90 days (4x daily covers this automatically)
+- **Discharge (A03):** within 30 days of discharge
+- **Discharged clients:** continue reporting for 21 days after discharge, then drop off
 
-- ~5000 messages per daily batch (production estimate)
-- 15 messages per DBHDS API chunk
-- ~334 chunks per batch
-- ~30 minutes for full batch submission
-- Auth token: 15-minute validity, auto-refresh
-- Refresh token: 90-day rotation (DBHDS Cognito)
-- Test agency code: 101A
-- Production agency code: 23A
+### Volume
+
+- **~3,000 messages per day** (Fairfax production estimate)
+- **4 pipeline runs per day** = ~750 messages per batch
+- **15 messages per DBHDS API chunk** = ~50 chunks per batch
+- **~4-8 minutes per batch** at 5 sec/chunk
+- **Auth token:** 15-minute validity, auto-refresh mid-batch
+- **Refresh token:** 90-day rotation (DBHDS Cognito)
+- **Test agency code:** 101A
+- **Production agency code:** 23A
 
 ## Questions for Damon/Simon
 
-1. What triggers the NextGen API — clinical event (save/sign) or scheduled batch?
-2. Does NextGen want to push (webhook to Pryzma) or should Pryzma pull (call NextGen API)?
+1. Does NextGen have event hooks on note signing and program status changes, or only scheduled batch export?
+2. They want webhook (push to Pryzma) — confirmed. What's the event payload format they prefer?
+3. How does NextGen want to receive feedback — webhook callback, REST API poll, or Mirth channel?
+4. What's the contract versioning strategy — how do we handle payload schema changes over time?
+5. Can NextGen fire per-event webhooks at the volume needed (~3K/day), or should they batch and fire once with a manifest?
 3. How does NextGen want to receive feedback — API callback, Mirth, or webhook?
 4. What's the contract versioning strategy — how do we handle payload schema changes?
 5. Does NextGen have an existing webhook/event infrastructure, or is this new?
