@@ -78,14 +78,15 @@ export async function POST(request: NextRequest) {
 
         // If rejected, add to rejection queue
         if (ack_code === 'AR' || ack_code === 'AE') {
-          const msg = await query(
+          const msgResult = await query(
             'SELECT id, batch_id, patient_id, visit_id FROM hl7_messages WHERE message_control_id = $1',
             [message_control_id]
           );
-          const hl7Msg = msg.rows[0];
+          const hl7Msg = (msgResult as any).rows?.[0];
 
           if (hl7Msg && errors) {
-            for (const err of (Array.isArray(errors) ? errors : [errors])) {
+            const errorList: any[] = Array.isArray(errors) ? errors : [errors];
+            for (const err of errorList) {
               await query(`
                 INSERT INTO rejection_queue (
                   message_id, batch_id, patient_id, visit_id,
