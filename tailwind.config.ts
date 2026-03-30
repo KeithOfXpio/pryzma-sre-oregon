@@ -6,6 +6,14 @@ const config: Config = {
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
+  safelist: [
+    /* NavBar menuAccent() builds these dynamically — Tailwind cannot detect them */
+    'text-orange-700', 'hover:bg-orange-50', 'hover:text-orange-900',
+    'text-amber-700',  'hover:bg-amber-50',  'hover:text-amber-900',
+    'text-blue-700',   'hover:bg-blue-50',   'hover:text-blue-900',
+    'text-purple-700', 'hover:bg-purple-50', 'hover:text-purple-900',
+    'text-indigo-700', 'hover:bg-indigo-50', 'hover:text-indigo-900',
+  ],
   theme: {
     extend: {
       colors: {
