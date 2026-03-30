@@ -63,6 +63,108 @@ Whiteboard-ready architecture schematic for Damon and Simon at NextGen to iterat
 └─────────────────────────────────┘
 ```
 
+## Webhook Architecture (W3C-Style HTTP Callbacks)
+
+Three webhook flows in the system. All use standard HTTP POST with JSON payload, signature verification, and acknowledgment response.
+
+### Webhook 1: NextGen → Pryzma (Data Ready)
+
+NextGen fires this when clinical data is ready to send (event-driven or scheduled batch).
+
+**NextGen sends:**
+```
+POST https://pryzma-sre.example.com/api/v1/extract
+Headers:
+  Content-Type: application/json
+  X-API-Key: [shared secret]
+  X-Webhook-Event: data_ready
+  X-Webhook-Timestamp: 2026-03-30T15:00:00Z
+  X-Webhook-Signature: sha256=[HMAC of body]
+```
+
+**Pryzma responds:**
+```json
+{
+  "received": true,
+  "records_accepted": 47,
+  "records_rejected": 3,
+  "next_pipeline_run": "2026-03-30T15:30:00Z"
+}
+```
+
+### Webhook 2: DBHDS → Pryzma (Results Ready)
+
+DBHDS fires this when ACK/NAK results are available after processing our HL7 submission.
+
+**DBHDS sends:**
+```
+POST https://pryzma-sre.example.com/api/webhook/dbhds
+Headers:
+  Content-Type: application/json
+  X-Webhook-Secret: [shared secret]
+  X-Webhook-Event: submission_processed
+```
+```json
+{
+  "event": "submission_processed",
+  "batch_id": "BATCH-20260330-407956",
+  "message_control_id": "202603301500000001",
+  "ack_code": "AR",
+  "errors": [
+    {
+      "segment": "PID",
+      "field": "PID.11.4",
+      "code": "PID-1104",
+      "message": "FIPS value must be from the lookup table",
+      "severity": "fatal"
+    }
+  ]
+}
+```
+
+**Pryzma responds:**
+```json
+{ "received": true, "processed": true }
+```
+
+### Webhook 3: Pryzma → NextGen (Errors to Fix)
+
+Pryzma pushes errors to clinician worklist via NextGen Enterprise API Tasking endpoint (not a webhook per se, but part of the callback chain).
+
+```
+POST https://nge-api.nextgen.com/nge-api/api/users/{userId}/tasks
+Headers:
+  Authorization: Bearer [OAuth2 access_token]
+  Content-Type: application/json
+```
+
+See Tasking API section below for full payload detail.
+
+### Webhook Security
+
+| Aspect | Implementation |
+|--------|---------------|
+| Authentication | Shared secret in header (X-API-Key or X-Webhook-Secret) |
+| Integrity | HMAC-SHA256 signature of request body |
+| Timestamp | X-Webhook-Timestamp to prevent replay attacks |
+| Idempotency | Webhook ID in header — Pryzma deduplicates |
+| Retry | Sender retries on non-200 response (3 attempts, exponential backoff) |
+| Acknowledgment | Always return 200 to prevent retry storms, even if processing fails internally |
+
+### DBHDS API Rate Limits (from DBHDS connectivity documentation)
+
+Per-call batch limits with 45-second timeout:
+
+| Message Complexity | Max per API Call | Our Profile |
+|-------------------|-----------------|-------------|
+| Simple (no repeating segments) | 30 messages | — |
+| **Normal (3-5 repeating: DG1, IN1, PR1)** | **15-20 messages** | **This is us** |
+| Heavy (50+ repeating) | 5-10 messages | — |
+
+- Can invoke API multiple times concurrently
+- If batch exceeds 45s timeout, messages still process but ACKs go to SFTP outbound instead
+- **Our chunk size: 15 messages per call** (per DBHDS recommendation for our complexity)
+
 ## What NextGen Sends (the API Contract)
 
 NextGen sends **base clinical values** — no HL7, no state codes, no mapping. Just the data as the clinician entered it.
