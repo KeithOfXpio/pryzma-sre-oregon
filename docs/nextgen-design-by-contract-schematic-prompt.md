@@ -410,10 +410,89 @@ These clinical events should fire the webhook:
 - **90-day updates:** automatic (every active client submitted regularly)
 - **Discharged clients:** reported for 21 days after discharge, then dropped
 
+## Fairfax-Falls Church CSB — Client Profile
+
+- **Organization:** Fairfax-Falls Church Community Services Board (CSB)
+- **State:** Virginia
+- **State Agency:** DBHDS (Department of Behavioral Health and Developmental Services)
+- **EHR:** NextGen Enterprise
+- **Services:** Mental health, substance use disorder, co-occurring, crisis, preadmission screening
+- **Active Caseload:** ~5,000+ clients
+- **Daily Message Volume:** ~3,000 HL7 ADT messages
+- **Submission Format:** HL7 v2.8 ADT (A01 Admission, A03 Discharge, A05 Pre-Admit, A08 Update)
+- **HL7 Segments:** MSH, EVN, PID, PV1, ZAA (60 behavioral health fields), ZBB (preadmission), DG1, IN1, PR1
+- **Test Agency Code:** 101A (isolates from Credible EHR traffic)
+- **Production Agency Code:** 23A
+
+## Code Table Mapping (Pryzma Converts)
+
+NextGen sends plain clinical values. Pryzma maps to DBHDS state codes:
+
+| Clinical Value (from NextGen) | DBHDS Code (Pryzma converts) | Field |
+|-------------------------------|------------------------------|-------|
+| "Male" | 01A | Gender (PID.8) |
+| "Female" | 02A | Gender (PID.8) |
+| "Black/African American" | 04A | Race (PID.10) |
+| "White" | 05B | Race (PID.10) |
+| "Not Hispanic" | 98A | Hispanic Origin (PID.22) |
+| "Fairfax County" | 059 | County FIPS (PID.11.9) |
+| "Alcohol" | 02A | Drug Type Primary (ZAA.6) |
+| "Heroin" | 05A | Drug Type Primary (ZAA.6) |
+| "Methamphetamine" | 10A | Drug Type Primary (ZAA.6) |
+| "MH Outpatient" | MOT | Client Transaction Type (ZAA.22) |
+| "Drug/Alcohol Program" | DAP | Client Transaction Type (ZAA.22) |
+| "Discharge" | D | Discharge Client Tran Type (ZAA.23) |
+| "Grade 12" | 12A | Education Level (ZAA.3) |
+| 24 code tables total | 502 validated values | All mapped by Pryzma |
+
+## Correction Cycle — Change Detection
+
+When DBHDS rejects a record and the clinician fixes it:
+
+1. **Hash Detection:** Pryzma computes SHA256 hash of all key fields (demographics, BH data, diagnoses, substances) at time of submission
+2. **Rejection Stored:** DBHDS error saved with the hash at time of rejection
+3. **SP Re-Extracts:** NextGen webhook fires with updated data
+4. **Hash Comparison:** New hash ≠ rejected hash → record marked as "fixed"
+5. **Corrections-Only File:** Next pipeline run generates a batch containing ONLY fixed records — never re-sends already-accepted records
+6. **New Batch Number:** Each correction file gets a unique batch number per DBHDS spec
+
+**Status Tracking per Client:**
+```
+pending → submitted → accepted (done — in DBHDS, not resubmitted)
+                    → rejected → [clinician fixes] → fixed → submitted → accepted
+```
+
+## UAT Test Results (101A Agency Code)
+
+All 12 DBHDS UAT scenarios + 8 additional tests passed with 101A test code:
+
+| Category | Tests | Result |
+|----------|-------|--------|
+| Auth (Cognito token exchange) | 2 | PASS |
+| A01 Admission (fully populated) | 1 | AA — Accepted |
+| A08 Update (address, employment change) | 1 | AA — Accepted |
+| A03 Discharge (CDC code D, discharge status) | 1 | AA — Accepted |
+| PR1 + IN1 (services, insurance dates) | 3 | AA — Accepted |
+| ZAA.53-60 (v2.2 fields, WHODAS domains) | 2 | AA — Accepted |
+| A05 + ZBB (preadmission screening) | 3 | AA — Accepted |
+| Error capture (intentional bad data) | 2 | AE — Captured correctly |
+| Delete transactions (entered in error) | 3 | AA — Accepted |
+| CDC round-trip (enroll MOT → discharge D) | 2 | AA — Accepted |
+| **Total** | **20** | **20/20 PASS** |
+
+## Volume Testing
+
+- **200 records extracted** via batched API calls — all processed successfully
+- **3.5 seconds per record** on Railway demo tier (estimated 0.5s on AWS production)
+- **Projected production:** 3,000 records/day in 4 batches of 750, ~4-8 minutes per batch
+- **DBHDS chunking:** 15 messages per API call, ~50 chunks per batch
+- **Infrastructure:** Railway for demo/sandbox, AWS (RDS + ECS) for production
+
 ## Questions for Damon/Simon
 
 1. What's the webhook payload format NextGen prefers to send?
 2. Can NextGen fire per-event webhooks (~3K/day), or batch and fire once with a manifest?
 3. How does NextGen want to receive error feedback — webhook callback or API they poll?
-4. Does NextGen have the Enterprise API available for us to push errors back to clinician worklists?
-5. What's the contract versioning plan — how do we handle schema changes over time?
+4. Tasking API (`POST /users/{userId}/tasks`) confirmed in Enterprise API v8.4.0 — can we use it for state reporting error routing?
+5. What's the contract versioning plan — how do we handle payload schema changes over time?
+6. Does NextGen have event hooks on note signing and program status changes for real-time webhook triggers?

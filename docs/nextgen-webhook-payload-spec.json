@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NextGen → Pryzma State Reporting Webhook Payload",
+  "description": "Contract specification for NextGen EHR to deliver clinical data to Pryzma SRE via webhook. NextGen sends base clinical values — Pryzma handles all DBHDS code mapping and HL7 v2.8 conversion.",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["agency_code", "records"],
+  "properties": {
+    "agency_code": {
+      "type": "string",
+      "description": "CSB agency reporting code. Test: 101A, Production: 23A",
+      "example": "101A"
+    },
+    "records": {
+      "type": "array",
+      "description": "One or more patient records to process",
+      "items": {
+        "type": "object",
+        "required": ["determined_msg_type", "consumer_id", "visit_number", "first_name", "last_name"],
+        "properties": {
+          "determined_msg_type": {
+            "type": "string",
+            "enum": ["A01", "A03", "A05", "A08"],
+            "description": "A01=Admission, A03=Discharge, A05=Pre-Admit, A08=Update"
+          },
+
+          "___PATIENT_DEMOGRAPHICS_PID___": {},
+          "consumer_id": { "type": "string", "maxLength": 10, "description": "Unique patient ID assigned by CSB. Max 10 alphanumeric chars." },
+          "first_name": { "type": "string", "maxLength": 50 },
+          "last_name": { "type": "string", "maxLength": 50 },
+          "middle_name": { "type": "string", "maxLength": 50 },
+          "date_of_birth": { "type": "string", "pattern": "^\\d{8}$", "description": "YYYYMMDD format" },
+          "gender_code": { "type": "string", "description": "Clinical value. Pryzma maps: Male→01A, Female→02A, Unknown→97A, Not Collected→98A" },
+          "race_code": { "type": "string", "description": "Clinical value. Pryzma maps to DBHDS race codes (04A=Black, 05B=White, etc.)" },
+          "hispanic_origin_code": { "type": "string", "description": "Clinical value. Pryzma maps to DBHDS codes (01A-04A, 97A, 98A)" },
+          "military_status": { "type": "string", "description": "Clinical value. Pryzma maps to DBHDS military codes" },
+          "ssn": { "type": "string", "pattern": "^\\d{9}$", "description": "9 digits, no dashes. Cannot start with 000, 666, or 900-999" },
+          "street_address": { "type": "string", "maxLength": 200 },
+          "city": { "type": "string", "maxLength": 100 },
+          "state": { "type": "string", "maxLength": 2, "default": "VA" },
+          "zip_code": { "type": "string", "maxLength": 10 },
+          "county_fips": { "type": "string", "maxLength": 5, "description": "3-digit FIPS county code (e.g., 059 for Fairfax County)" },
+          "phone": { "type": "string", "maxLength": 20 },
+          "email": { "type": "string", "maxLength": 200 },
+
+          "___VISIT_EPISODE_PV1___": {},
+          "visit_number": { "type": "string", "description": "Unique visit/enrollment ID" },
+          "patient_class": { "type": "string", "enum": ["O", "I", "P"], "description": "O=Outpatient, I=Inpatient, P=Pre-Admit" },
+          "referral_source_code": { "type": "string", "description": "Clinical value. Pryzma maps to DBHDS referral source codes" },
+          "admission_date": { "type": "string", "pattern": "^\\d{8}$", "description": "YYYYMMDD. Required for A01." },
+          "discharge_date": { "type": "string", "pattern": "^\\d{8}$", "description": "YYYYMMDD. Required for A03." },
+          "discharge_status": { "type": "string", "description": "Clinical value. Required for A03. Pryzma maps to lkpDischargeStatus" },
+
+          "___BEHAVIORAL_HEALTH_ZAA_CORE___": {},
+          "zaa_type_of_residence": { "type": "string", "description": "Required A01/A03. Pryzma maps to DBHDS residence codes" },
+          "zaa_school_attendance": { "type": "string", "description": "Required A01/A03. Use 96A if N/A" },
+          "zaa_education_level": { "type": "string", "description": "Required A01/A03. Must include letter suffix (e.g., 12A not 12)" },
+          "zaa_employment_status": { "type": "string", "description": "Required A01/A03" },
+          "zaa_prior_episodes": { "type": "string", "description": "Required A01/A03. 00A=None" },
+          "zaa_drug_type_primary": { "type": "string", "description": "Required A01/A03. 01A=None, 02A=Alcohol, 05A=Heroin, 10A=Meth" },
+          "zaa_method_primary": { "type": "string", "description": "Required A01/A03. 96A=N/A" },
+          "zaa_frequency_primary": { "type": "string", "description": "Required A01/A03. 96A=N/A" },
+          "zaa_age_first_use_primary": { "type": "string", "description": "Required A01/A03. 00-98 or 96A/97A/98A" },
+          "zaa_drug_type_secondary": { "type": "string", "description": "Required A01/A03. Use 01A for None" },
+          "zaa_method_secondary": { "type": "string", "description": "Required A01/A03. Use 96A for N/A" },
+          "zaa_frequency_secondary": { "type": "string", "description": "Required A01/A03. Use 96A for N/A" },
+          "zaa_age_first_use_secondary": { "type": "string", "description": "Required A01/A03. Use 96A for N/A" },
+          "zaa_drug_type_tertiary": { "type": "string", "description": "Required A01/A03. Use 01A for None" },
+          "zaa_method_tertiary": { "type": "string", "description": "Required A01/A03. Use 96A for N/A" },
+          "zaa_frequency_tertiary": { "type": "string", "description": "Required A01/A03. Use 96A for N/A" },
+          "zaa_age_first_use_tertiary": { "type": "string", "description": "Required A01/A03. Use 96A for N/A" },
+          "zaa_arrests_prior_30": { "type": "string", "description": "Required A01/A03. Two-digit number 00-99" },
+          "zaa_social_connectedness": { "type": "string", "description": "Required A01/A03" },
+          "zaa_smi_sed_status": { "type": "string", "description": "Required A01/A03" },
+          "zaa_system_transaction_type": { "type": "string", "enum": ["A", "C", "D"], "description": "A=Add, C=Change, D=Delete" },
+          "zaa_client_transaction_type": { "type": "string", "description": "Required A01/A03. MOT=MH Outpatient, DAP=Drug/Alcohol, MHI=MH Inpatient" },
+          "zaa_discharge_client_tran_type": { "type": "string", "description": "Required A03. D=Discharge, E=Error, U=Update" },
+          "zaa_first_available_appt": { "type": "string", "pattern": "^\\d{8}$", "description": "Optional. YYYYMMDD" },
+          "zaa_female_with_dependents": { "type": "string", "description": "Required A01/A03. 96A=N/A if not female" },
+          "zaa_independent_living": { "type": "string", "description": "Required A01/A03" },
+          "zaa_pregnant_status": { "type": "string", "description": "Required A01/A03. 96A=N/A if male" },
+          "zaa_gender_identity": { "type": "string", "description": "Required A01/A03" },
+
+          "___ZAA_ASSESSMENTS_29_52___": {},
+          "zaa_columbia_date": { "type": "string", "description": "Optional. YYYYMMDD" },
+          "zaa_columbia_value": { "type": "string", "description": "Optional. Assessment score" },
+          "zaa_bmi_date": { "type": "string" },
+          "zaa_bmi_value": { "type": "string" },
+          "zaa_bmi_followup_date": { "type": "string" },
+          "zaa_bmi_followup_value": { "type": "string" },
+          "zaa_phq9_date": { "type": "string" },
+          "zaa_phq9_value": { "type": "string" },
+          "zaa_sda_date": { "type": "string" },
+          "zaa_sda_value": { "type": "string" },
+          "zaa_first_appt_offered_date": { "type": "string" },
+          "zaa_first_appt_offered_value": { "type": "string" },
+          "zaa_primary_care_date": { "type": "string" },
+          "zaa_primary_care_value": { "type": "string" },
+          "zaa_antipsychotic_date": { "type": "string" },
+          "zaa_antipsychotic_value": { "type": "string" },
+          "zaa_metabolic_date": { "type": "string" },
+          "zaa_metabolic_value": { "type": "string" },
+          "zaa_dla20_date": { "type": "string" },
+          "zaa_dla20_value": { "type": "string" },
+          "zaa_referral_dest_date": { "type": "string" },
+          "zaa_referral_dest_value": { "type": "string" },
+          "zaa_tuberculosis_date": { "type": "string" },
+          "zaa_tuberculosis_value": { "type": "string" },
+
+          "___ZAA_V22_EXPANSION_53_60___": {},
+          "zaa_iv_drug_user": { "type": "string", "description": "Optional" },
+          "zaa_interim_services": { "type": "string", "description": "Optional" },
+          "zaa_housing_stability": { "type": "string", "description": "Optional" },
+          "zaa_allowed_to_contact": { "type": "string", "description": "Optional" },
+          "zaa_first_episode_psychosis_date": { "type": "string", "description": "Optional. YYYYMMDD" },
+          "zaa_crisis_referral_timestamp": { "type": "string", "description": "Optional. YYYYMMDDhhmmss. Required for crisis clients" },
+          "zaa_whodas_date": { "type": "string", "description": "Optional. YYYYMMDD" },
+          "zaa_whodas_cognition": { "type": "string", "description": "Domain score. Pryzma joins 6 scores with ^ separator" },
+          "zaa_whodas_mobility": { "type": "string" },
+          "zaa_whodas_self_care": { "type": "string" },
+          "zaa_whodas_getting_along": { "type": "string" },
+          "zaa_whodas_life_activities": { "type": "string" },
+          "zaa_whodas_participation": { "type": "string" },
+
+          "___PREADMISSION_ZBB_A05_ONLY___": {},
+          "zbb_screening_date": { "type": "string", "description": "Required for A05. YYYYMMDD" },
+          "zbb_screening_location": { "type": "string", "description": "Required for A05" },
+          "zbb_referral_source": { "type": "string" },
+          "zbb_evaluating_csb": { "type": "string" },
+          "zbb_csb_of_residence": { "type": "string" },
+          "zbb_csb_contacted": { "type": "string" },
+          "zbb_reach_contacted": { "type": "string" },
+          "zbb_eco": { "type": "string" },
+          "zbb_disposition": { "type": "string" },
+          "zbb_currently_in_treatment": { "type": "string" },
+          "zbb_history_of_treatment": { "type": "string" },
+          "zbb_prescreener_diagnosis": { "type": "string" },
+          "zbb_prescreener_diagnosis_type": { "type": "string" },
+          "zbb_symptoms": { "type": "string" },
+          "zbb_capacity": { "type": "string" },
+          "zbb_preadmission_transaction_type": { "type": "string", "enum": ["A", "C", "D"] },
+
+          "___DIAGNOSES_DG1___": {},
+          "diagnoses": {
+            "type": "array",
+            "description": "One or more ICD-10 diagnoses. First is primary.",
+            "items": {
+              "type": "object",
+              "required": ["set_id", "code"],
+              "properties": {
+                "set_id": { "type": "integer", "description": "Sequence number starting at 1" },
+                "code": { "type": "string", "description": "ICD-10 code (e.g., F10.20, F33.1)" },
+                "start_date": { "type": "string", "pattern": "^\\d{8}$", "description": "YYYYMMDD" },
+                "end_date": { "type": "string", "pattern": "^\\d{8}$" },
+                "type": { "type": "string", "enum": ["A", "D"], "description": "A=Admitting, D=Delete (entered in error)" }
+              }
+            }
+          },
+
+          "___INSURANCE_IN1___": {},
+          "insurances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["set_id", "plan_id", "company_id"],
+              "properties": {
+                "set_id": { "type": "integer" },
+                "plan_id": { "type": "string", "description": "Insurance plan identifier" },
+                "company_id": { "type": "string", "description": "Insurance company identifier" },
+                "insurance_type": { "type": "string", "description": "Clinical value. Pryzma maps to DBHDS codes" },
+                "plan_effective_date": { "type": "string", "pattern": "^\\d{8}$" },
+                "plan_expiration_date": { "type": "string", "pattern": "^\\d{8}$" },
+                "medicaid_number": { "type": "string", "description": "Required if Medicaid" }
+              }
+            }
+          },
+
+          "___SERVICES_PR1___": {},
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["set_id", "code", "date"],
+              "properties": {
+                "set_id": { "type": "integer" },
+                "code": { "type": "string", "description": "CPT, HCPCS, or nonstandard VCode (e.g., V0009, 90834)" },
+                "date": { "type": "string", "pattern": "^\\d{8}$" },
+                "modifiers": { "type": "string", "description": "F2=Face-to-Face, NF=Non-Face-to-Face, GT=Telehealth" },
+                "associated_diagnosis": { "type": "string", "description": "ICD-10 code linked to this service" },
+                "service_location": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
