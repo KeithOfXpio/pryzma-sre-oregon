@@ -13,14 +13,19 @@ import { holdQueueQueries, pipelineLockQueries } from '@/lib/db';
 //
 // Query params:
 //   customer_id (required)  — from useRole() context
+//   view                    — 'grouped' for server-side patient grouping (default: 'grouped')
 //   status                  — holding, awaiting_document, flagged_for_review, manually_released, auto_released
 //   message_type            — A01, A03, A05, A08
 //   date_from / date_to     — service date range (YYYY-MM-DD)
 //   expiring_within_days    — 0 (today), 2, 7
-//   validation              — passed, failed
+//   validation              — passed, failed, warnings_only
 //   document_gate           — locked, pending
 //   search                  — text search across patient name, consumer ID, message control ID
+//   sort_by                 — patient_name, consumer_id, date, hold_until, error_count, batch, message_count, status
+//   sort_dir                — asc, desc (default: asc)
+//   sort2_by / sort2_dir    — secondary sort (Shift+click column header)
 //   limit / offset          — pagination (defaults: 50 / 0)
+//   patient_id              — when set, returns individual messages for this patient (group expand)
 
 export async function GET(request: NextRequest) {
   try {
@@ -66,57 +71,109 @@ export async function GET(request: NextRequest) {
       validation_status: params.get('validation') || undefined,
       document_gate: params.get('document_gate') || undefined,
       search: params.get('search') || undefined,
+      sort_by: params.get('sort_by') || undefined,
+      sort_dir: (params.get('sort_dir') as 'asc' | 'desc') || undefined,
+      sort2_by: params.get('sort2_by') || undefined,
+      sort2_dir: (params.get('sort2_dir') as 'asc' | 'desc') || undefined,
       limit: params.has('limit') ? parseInt(params.get('limit')!, 10) : 50,
       offset: params.has('offset') ? parseInt(params.get('offset')!, 10) : 0,
     };
 
-    // Fetch records and summary in parallel (tables may not exist yet)
-    let listing: { records: any[]; total: number; limit: number; offset: number } = { records: [], total: 0, limit: filters.limit, offset: filters.offset };
+    const MESSAGE_TYPE_LABELS: Record<string, string> = {
+      A01: 'Admit', A03: 'Discharge', A05: 'Pre-Admit', A08: 'Update',
+    };
+
+    // ── Group expand mode: return individual messages for a patient ──
+    const expandPatientId = params.get('patient_id');
+    if (expandPatientId) {
+      try {
+        const messages = await holdQueueQueries.getGroupMessages(
+          parseInt(expandPatientId, 10),
+          customerId
+        );
+        const mapped = messages.map((r: any) => ({
+          ...r,
+          patient_name: `${r.last_name || ''}, ${r.first_name || ''}`.trim().replace(/^,\s*/, ''),
+          message_type_label: MESSAGE_TYPE_LABELS[r.message_type] || r.message_type,
+          validation_status: r.validation_passed ? 'passed' : 'failed',
+          document_gate: r.document_locked_at ? 'present' : (r.document_required ? 'pending' : 'not_required'),
+          preflight_batch_id: r.preflight_batch_id || null,
+          preflight_id: r.preflight_id || null,
+          preflight_error_count: parseInt(r.preflight_error_count || '0', 10),
+        }));
+        return NextResponse.json({ messages: mapped });
+      } catch {
+        return NextResponse.json({ messages: [] });
+      }
+    }
+
+    // ── Default: grouped mode ──
     let summaryCounts: Record<string, number> = {};
     let totalActive = 0;
 
+    // Status priority map for display
+    const STATUS_PRIORITY: Record<number, string> = {
+      1: 'awaiting_document',
+      2: 'flagged_for_review',
+      3: 'holding',
+      4: 'manually_released',
+    };
+
     try {
-      const [listResult, summaryResult] = await Promise.all([
-        holdQueueQueries.listPending(filters),
+      const [groupResult, summaryResult] = await Promise.all([
+        holdQueueQueries.listGrouped(filters),
         holdQueueQueries.getSummary(customerId),
       ]);
-      listing = listResult;
+
       for (const row of summaryResult) {
         summaryCounts[row.hold_status] = parseInt(row.count, 10);
         totalActive += parseInt(row.count, 10);
       }
-    } catch {
+
+      const mappedGroups = groupResult.groups.map((g: any) => ({
+        patient_id: g.patient_id,
+        patient_name: `${g.last_name || ''}, ${g.first_name || ''}`.trim().replace(/^,\s*/, ''),
+        consumer_id: g.consumer_id,
+        message_count: parseInt(g.message_count || '0', 10),
+        earliest_date: g.earliest_date,
+        latest_date: g.latest_date,
+        earliest_hold_until: g.earliest_hold_until,
+        latest_hold_until: g.latest_hold_until,
+        worst_status: STATUS_PRIORITY[parseInt(g.status_priority || '3', 10)] || 'holding',
+        error_count: parseInt(g.error_count || '0', 10),
+        warning_count: parseInt(g.warning_count || '0', 10),
+        doc_pending_count: parseInt(g.doc_pending_count || '0', 10),
+        preflight_batch_id: g.preflight_batch_id || null,
+        preflight_id: g.preflight_id || null,
+        primary_message_type: g.primary_message_type || 'A01',
+        primary_message_type_label: MESSAGE_TYPE_LABELS[g.primary_message_type] || g.primary_message_type,
+      }));
+
+      return NextResponse.json({
+        groups: mappedGroups,
+        total_groups: groupResult.total_groups,
+        total_messages: groupResult.total_messages,
+        limit: groupResult.limit,
+        offset: groupResult.offset,
+        summary: {
+          ...summaryCounts,
+          total_active: totalActive,
+        },
+        lock_warning: lockWarning,
+      });
+    } catch (e: any) {
       // submission_hold_queue table may not exist yet — return empty results
+      console.error('listGrouped error:', e?.message);
+      return NextResponse.json({
+        groups: [],
+        total_groups: 0,
+        total_messages: 0,
+        limit: filters.limit,
+        offset: filters.offset,
+        summary: { holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 },
+        lock_warning: lockWarning,
+      });
     }
-
-    // Map raw DB rows to UI-friendly shape
-    const MESSAGE_TYPE_LABELS: Record<string, string> = {
-      A01: 'Admit', A03: 'Discharge', A05: 'Pre-Admit', A08: 'Update',
-    };
-    const mappedRecords = listing.records.map((r: any) => ({
-      ...r,
-      patient_name: `${r.last_name || ''}, ${r.first_name || ''}`.trim().replace(/^,\s*/, ''),
-      message_type_label: MESSAGE_TYPE_LABELS[r.message_type] || r.message_type,
-      validation_status: r.validation_passed ? 'passed' : 'failed',
-      /* document_gate — derived field, not stored in DB.
-       * Computed from two real columns:
-       *   document_locked_at (timestamp) present -> 'present'  (supporting doc attached)
-       *   document_required (bool) true but not locked -> 'pending' (awaiting upload)
-       *   document_required false -> 'not_required' */
-      document_gate: r.document_locked_at ? 'present' : (r.document_required ? 'pending' : 'not_required'),
-    }));
-
-    return NextResponse.json({
-      records: mappedRecords,
-      total: listing.total,
-      limit: listing.limit,
-      offset: listing.offset,
-      summary: {
-        ...summaryCounts,
-        total_active: totalActive,
-      },
-      lock_warning: lockWarning,
-    });
 
   } catch (error: any) {
     console.error('GET /api/pending error:', error?.message || error);
@@ -129,8 +186,9 @@ export async function GET(request: NextRequest) {
 
     if (isDbError) {
       return NextResponse.json({
-        records: [],
-        total: 0,
+        groups: [],
+        total_groups: 0,
+        total_messages: 0,
         limit: 50,
         offset: 0,
         summary: { holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 },

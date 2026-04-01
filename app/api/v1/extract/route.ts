@@ -742,7 +742,8 @@ export async function POST(request: Request) {
         visit_number: rec.visit_number,
         status: 'accepted',
         preflight_errors: preflightErrors, // still include warnings
-      });
+        _visit_id: visitId, // internal: used by post-extract preflight trigger
+      } as RecordResult & { _visit_id: number });
     }
 
     // 5. Log the extraction
@@ -755,6 +756,30 @@ export async function POST(request: Request) {
       accepted_records: acceptedCount,
       rejected_records: rejectedCount,
     });
+
+    // 6. Trigger preflight for accepted records (fire-and-forget).
+    // Preflight validates and populates the hold queue so records flow into Pending.
+    if (acceptedCount > 0) {
+      const acceptedVisitIds = recordResults
+        .filter(r => r.status === 'accepted')
+        .map(r => (r as any)._visit_id)
+        .filter(Boolean);
+
+      if (acceptedVisitIds.length > 0) {
+        // Fire-and-forget: don't block the extract response
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.DASHBOARD_URL || 'http://localhost:3000';
+        fetch(`${appUrl}/api/pipeline/preflight`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            visitIds: acceptedVisitIds,
+            customer_id: customer.id,
+            generateFile: true,
+            sendNotifications: false, // notifications handled by scheduled sweep
+          }),
+        }).catch(err => console.error('Post-extract preflight trigger failed:', err));
+      }
+    }
 
     return NextResponse.json({
       success: true,

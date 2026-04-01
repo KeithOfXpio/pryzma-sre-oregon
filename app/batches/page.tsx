@@ -18,6 +18,7 @@ import {
   Ban,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
+import { StatusBadge } from '@/components/ui';
 
 interface Batch {
   id: number;
@@ -202,19 +203,9 @@ export default function BatchesPage() {
     }
   };
 
-  const getStatusBadge = (status: Batch['status']) => {
-    const styles = {
-      completed: 'bg-green-100 text-green-800',
-      failed: 'bg-red-100 text-red-800',
-      processing: 'bg-yellow-100 text-yellow-800',
-      pending: 'bg-gray-100 text-gray-800',
-    };
-    return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status]}`}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </span>
-    );
-  };
+  const getStatusBadge = (status: Batch['status']) => (
+    <StatusBadge status={status} fill />
+  );
 
   const getMessageStatusIcon = (status: string, ackCode?: string | null) => {
     if (ackCode === 'AA') {

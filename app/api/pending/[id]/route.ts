@@ -1,5 +1,6 @@
 // Pending Hold Queue Detail API
 // GET /api/pending/[id] — Full message detail for the side drawer
+// Includes preflight error breakdown when preflight_batch_id is present.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { holdQueueQueries } from '@/lib/db';
@@ -28,7 +29,20 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ record });
+    // Fetch preflight error details if this record has a preflight linkage
+    let preflightErrors: any[] = [];
+    if (record.preflight_batch_id && record.visit_id) {
+      try {
+        preflightErrors = await holdQueueQueries.getPreflightErrors(
+          record.preflight_batch_id,
+          record.visit_id
+        );
+      } catch {
+        // preflight_error_status table may not exist — not fatal
+      }
+    }
+
+    return NextResponse.json({ record, preflightErrors });
 
   } catch (error) {
     console.error(`GET /api/pending/${(await params).id} error:`, error);

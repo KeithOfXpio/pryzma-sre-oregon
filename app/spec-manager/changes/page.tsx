@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -23,6 +23,7 @@ import {
   Download,
   FileSpreadsheet,
 } from 'lucide-react';
+import { StatusBadge } from '@/components/ui';
 
 interface Change {
   id: number;
@@ -273,44 +274,13 @@ export default function ChangesPage() {
   };
 
   const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'detected':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-bold">
-            <Clock className="w-3 h-3" /> New
-          </span>
-        );
-      case 'reviewed':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">
-            <CheckCircle2 className="w-3 h-3" /> Reviewed
-          </span>
-        );
-      case 'implemented':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
-            <Wrench className="w-3 h-3" /> Implemented
-          </span>
-        );
-      case 'nextgen_flagged':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-xs font-bold">
-            <ExternalLink className="w-3 h-3" /> NextGen
-          </span>
-        );
-      case 'dismissed':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-bold">
-            Dismissed
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2 py-1 bg-gray-100 text-gray-800 rounded-full text-xs font-bold">
-            {status}
-          </span>
-        );
-    }
+    const icons: Record<string, ReactNode> = {
+      detected: <Clock className="w-3 h-3" />,
+      reviewed: <CheckCircle2 className="w-3 h-3" />,
+      implemented: <Wrench className="w-3 h-3" />,
+      nextgen_flagged: <ExternalLink className="w-3 h-3" />,
+    };
+    return <StatusBadge status={status} icon={icons[status]} fill />;
   };
 
   const getCategoryBadge = (category: string | null) => {

@@ -1,7 +1,7 @@
 // Pryzma SRE - Pre-flight Validation API
 // Part of the two-phase batch workflow (11am preflight -> 3pm submission)
 import { NextRequest, NextResponse } from 'next/server';
-import { query, queryOne, execute, runTransaction, agencyQueries, customerQueries } from '@/lib/db';
+import { query, queryOne, execute, runTransaction, agencyQueries, customerQueries, holdQueueQueries } from '@/lib/db';
 import {
   validateRecordForAgency,
   RecordToValidate,
@@ -134,6 +134,8 @@ export async function POST(request: NextRequest) {
     // Resolve customer and agency — default to Fairfax CSB for backward compat
     let agencyId: number;
     let agencyCode: string;
+    let resolvedCustomerId: number;
+    let holdDurationDays: number;
     if (customer_id) {
       const customer = await customerQueries.getById(customer_id);
       if (!customer) {
@@ -141,11 +143,15 @@ export async function POST(request: NextRequest) {
       }
       agencyId = customer.agency_id;
       agencyCode = customer.agency_code;
+      resolvedCustomerId = customer.id;
+      holdDurationDays = customer.config_json?.holdDurationDays ?? 3;
     } else {
       const defaultCustomer = await customerQueries.getByCode('fairfax_csb');
       if (defaultCustomer) {
         agencyId = defaultCustomer.agency_id;
         agencyCode = defaultCustomer.agency_code;
+        resolvedCustomerId = defaultCustomer.id;
+        holdDurationDays = defaultCustomer.config_json?.holdDurationDays ?? 3;
       } else {
         return NextResponse.json(
           { success: false, error: 'No active customer found. Provide customer_id in the request or ensure at least one customer is seeded.' },
@@ -267,15 +273,25 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Validate each record
+    // Validate each record — track per-record results for hold queue population
     const validRecords: PatientRecord[] = [];
     const preflightErrors: PreflightError[] = [];
     let fatalCount = 0;
     let warningCount = 0;
 
+    // Per-record validation results for hold queue insertion
+    interface RecordValidationResult {
+      record: PatientRecord;
+      passed: boolean;
+      errors: Array<{ code: string; field: string; message: string; severity: string }>;
+    }
+    const recordResults: RecordValidationResult[] = [];
+
     for (const record of records) {
       const validationRecord = await toValidationRecord(record, agencyCode);
       const result = await validateRecordForAgency(validationRecord, agencyId);
+
+      const recordErrors: RecordValidationResult['errors'] = [];
 
       if (result.valid) {
         validRecords.push(record);
@@ -284,6 +300,7 @@ export async function POST(request: NextRequest) {
       // Collect errors
       for (const error of result.errors) {
         fatalCount++;
+        recordErrors.push({ code: error.code, field: error.field, message: error.message, severity: 'FATAL' });
         preflightErrors.push({
           patient_id: record.patient_id,
           consumer_id: record.consumer_id,
@@ -297,7 +314,7 @@ export async function POST(request: NextRequest) {
           current_value: error.currentValue,
           valid_values: error.validValues || [],
           priority: 'FATAL',
-          message_type: record.message_type,  // A01, A03, A05, A08
+          message_type: record.message_type,
           error_source: 'preflight',
         });
       }
@@ -305,6 +322,7 @@ export async function POST(request: NextRequest) {
       // Collect warnings
       for (const warning of result.warnings) {
         warningCount++;
+        recordErrors.push({ code: warning.code, field: warning.field, message: warning.message, severity: 'WARNING' });
         preflightErrors.push({
           patient_id: record.patient_id,
           consumer_id: record.consumer_id,
@@ -318,10 +336,54 @@ export async function POST(request: NextRequest) {
           current_value: warning.currentValue,
           valid_values: warning.validValues || [],
           priority: 'WARNING',
-          message_type: record.message_type,  // A01, A03, A05, A08
+          message_type: record.message_type,
           error_source: 'preflight',
         });
       }
+
+      // Check for missing locked encounter document (A01 admissions require one).
+      // A missing document indicates a non-valid clinical record even though
+      // it isn't technically required by the HL7 spec.
+      const documentRequired = record.message_type === 'A01';
+      let recordPassed = result.valid;
+      if (documentRequired) {
+        const docError = {
+          code: 'DOC-MISSING',
+          field: 'encounter_document',
+          message: 'Missing locked encounter document — clinical record incomplete',
+          severity: 'FATAL',
+        };
+        recordErrors.push(docError);
+        preflightErrors.push({
+          patient_id: record.patient_id,
+          consumer_id: record.consumer_id,
+          patient_name: `${record.last_name}, ${record.first_name}`,
+          visit_id: record.visit_id,
+          visit_number: record.visit_number,
+          error_code: 'DOC-MISSING',
+          error_field: 'encounter_document',
+          error_segment: 'PV1',
+          error_message: 'Missing locked encounter document — clinical record incomplete',
+          current_value: 'Not present',
+          valid_values: ['Locked encounter document required for admission records'],
+          priority: 'FATAL',
+          message_type: record.message_type,
+          error_source: 'preflight',
+        });
+        fatalCount++;
+        // Remove from validRecords if it was added (passed validation but missing doc)
+        if (result.valid) {
+          const idx = validRecords.indexOf(record);
+          if (idx !== -1) validRecords.splice(idx, 1);
+        }
+        recordPassed = false;
+      }
+
+      recordResults.push({
+        record,
+        passed: recordPassed,
+        errors: recordErrors,
+      });
     }
 
     // Generate fix file if there are errors
@@ -383,6 +445,30 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // ── Populate submission hold queue ──
+      // Every validated record enters the hold queue (clean or with errors).
+      // The hold duration comes from the customer's config_json.holdDurationDays.
+      const holdUntil = new Date(now.getTime() + holdDurationDays * 24 * 60 * 60 * 1000);
+
+      for (const { record, passed, errors: recErrors } of recordResults) {
+        const recordDate = record.admission_date
+          ? new Date(String(record.admission_date)).toISOString().slice(0, 10)
+          : now.toISOString().slice(0, 10);
+
+        await holdQueueQueries.insert({
+          patient_id: record.patient_id,
+          visit_id: record.visit_id,
+          customer_id: resolvedCustomerId,
+          hold_until: holdUntil.toISOString(),
+          record_date: recordDate,
+          validation_passed: passed,
+          validation_errors_json: recErrors.length > 0 ? recErrors : null,
+          document_required: record.message_type === 'A01',
+          message_type: record.message_type,
+          preflight_batch_id: preflightBatchId,
+        });
+      }
+
       // Create notification records if notifications enabled
       if (sendNotifications && preflightErrors.length > 0) {
         // Email notification
@@ -428,6 +514,8 @@ export async function POST(request: NextRequest) {
           }
         : null,
       notificationsQueued: sendNotifications && preflightErrors.length > 0,
+      holdQueueEntries: recordResults.length,
+      holdDurationDays,
     });
   } catch (error) {
     console.error('Error running pre-flight validation:', error);

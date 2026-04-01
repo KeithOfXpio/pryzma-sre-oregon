@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   FileText,
@@ -17,6 +17,7 @@ import {
   Zap,
   AlertTriangle,
 } from 'lucide-react';
+import { StatusBadge } from '@/components/ui';
 
 interface Document {
   id: number;
@@ -135,44 +136,13 @@ export default function DocumentsPage() {
   );
 
   const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'active':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
-            <CheckCircle2 className="w-3 h-3" /> Active
-          </span>
-        );
-      case 'pending':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-bold">
-            <Clock className="w-3 h-3" /> Pending
-          </span>
-        );
-      case 'processing':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">
-            <Sparkles className="w-3 h-3" /> Processing
-          </span>
-        );
-      case 'analyzed':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-bold">
-            <Zap className="w-3 h-3" /> Analyzed
-          </span>
-        );
-      case 'archived':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-bold">
-            Archived
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2 py-1 bg-gray-100 text-gray-800 rounded-full text-xs font-bold">
-            {status}
-          </span>
-        );
-    }
+    const icons: Record<string, ReactNode> = {
+      active: <CheckCircle2 className="w-3 h-3" />,
+      pending: <Clock className="w-3 h-3" />,
+      processing: <Sparkles className="w-3 h-3" />,
+      analyzed: <Zap className="w-3 h-3" />,
+    };
+    return <StatusBadge status={status} icon={icons[status]} fill />;
   };
 
   const getTypeLabel = (type: string) => {

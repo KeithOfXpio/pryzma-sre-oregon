@@ -13,6 +13,8 @@ const config: Config = {
     'text-blue-700',   'hover:bg-blue-50',   'hover:text-blue-900',
     'text-purple-700', 'hover:bg-purple-50', 'hover:text-purple-900',
     'text-indigo-700', 'hover:bg-indigo-50', 'hover:text-indigo-900',
+    /* Pending page — left-border validation indicators */
+    'border-l-green-500', 'border-l-red-500', 'border-l-amber-500', 'border-l-blue-500',
   ],
   theme: {
     extend: {
