@@ -102,6 +102,94 @@ If any lookup fails, the API returns an explicit error (404/400/500) — never s
 
 **Data direction:** NextGen pushes TO Pryzma. Pryzma can push errors BACK to NextGen (configurable via `NEXTGEN_PUSH_ENABLED`).
 
+### NextGen Enterprise API Reference
+
+Authentication: OAuth2 via GSA (Client Credentials) — see `lib/nextgen-auth.ts`.
+Base URL: `NEXTGEN_API_BASE_URL` (e.g., `https://nge-api.nextgen.com/nge-api/api`).
+
+#### Tasking APIs (`POST /users/{userId}/tasks`)
+
+Used to push validation/rejection errors back to clinicians as actionable tasks in NextGen.
+
+```
+POST   /users/{userId}/tasks                          — Create task
+GET    /users/{userId}/tasks                          — List user's tasks
+GET    /users/{userId}/tasks/{taskId}                 — Get task detail
+PUT    /users/{userId}/tasks/{taskId}                 — Update task
+DELETE /users/{userId}/tasks/{taskId}                 — Delete task
+GET    /users/{userId}/tasks/{taskId}/assignees       — List task assignees
+GET    /users/{userId}/tasks/{taskId}/assignees/{id}  — Get assignee detail
+PUT    /users/{userId}/tasks/{taskId}/assignees/{id}  — Update assignee
+POST   /users/{userId}/tasks/{taskId}/comments        — Add comment to task
+GET    /users/{userId}/task-sets                      — List task sets
+GET    /users/{userId}/task-sets/{setId}/tasks        — List tasks in set
+GET    /users/{userId}/tasks/favorite-assignees       — List favorite assignees
+```
+
+**Create Task request body:**
+```json
+{
+  "Priority": "Normal",
+  "Subject": "State Reporting: 3 errors for Allen, Amanda (VOL-1280)",
+  "Description": "Errors requiring correction before DBHDS submission...",
+  "DueDate": "2026-04-03T19:00:00.000Z",
+  "Type": "Data Correction",
+  "ItemType": "State Reporting",
+  "PersonId": "27f4d66e-0041-4fe7-bafc-d85d9e33cd52",
+  "EncounterId": "60ca093c-61b8-4331-a921-7e9d9c8273b9",
+  "AssignedUserIds": [4827],
+  "AssignedGroupIds": [],
+  "AssignedCategoryIds": []
+}
+```
+
+Key fields:
+- `PersonId` (UUID) — from NextGen `person.person_id`, stored as `patients.ng_person_id`
+- `EncounterId` (UUID) — from NextGen `patient_encounters.enc_id`, stored as `patient_visits.ng_encounter_id`
+- `AssignedUserIds` (int[]) — target staff, from `user_mstr.user_id` via `patients.ng_modified_by`
+
+#### Users API (`GET /users`)
+
+OData-enabled endpoint for syncing staff user data into `nextgen_users` lookup table.
+
+```
+GET /users?$filter=...&$top=...&$skip=...&$orderby=...&$count=true
+```
+
+Query parameters (OData):
+- `$top` (int) — page size
+- `$skip` (int) — offset
+- `$filter` (string) — OData filter expression
+- `$orderby` (string) — sort expression
+- `$inlinecount` (string) — include total count
+- `$count` (boolean) — return count only
+
+**Pryzma sync strategy:** Daily scheduled sync pulls all active users. Maps to `nextgen_users` table.
+
+### NextGen Database Tables (Source Reference)
+
+These NextGen SQL Server tables are the source for data Pryzma stores. Column names here are the authoritative NextGen schema — referenced in migration 018 and throughout the codebase.
+
+| NextGen Table | Column | Type | Pryzma Column | Purpose |
+|---------------|--------|------|---------------|---------|
+| `person` | `person_id` | UNIQUEIDENTIFIER | `patients.ng_person_id` | Global patient UUID |
+| `person` | `created_by` | INT | `patients.ng_created_by` | FK → user_mstr.user_id |
+| `person` | `modify_by` | INT | `patients.ng_modified_by` | FK → user_mstr.user_id |
+| `person` | `create_timestamp` | DATETIME | `patients.ng_create_timestamp` | Record creation time |
+| `person` | `modify_timestamp` | DATETIME | `patients.ng_modify_timestamp` | Last modification time |
+| `patient_encounters` | `enc_id` | UNIQUEIDENTIFIER | `patient_visits.ng_encounter_id` | Global encounter UUID |
+| `patient_encounters` | `created_by` | INT | `patient_visits.ng_created_by` | FK → user_mstr.user_id |
+| `patient_encounters` | `modify_by` | INT | `patient_visits.ng_modified_by` | FK → user_mstr.user_id |
+| `patient_encounters` | `create_timestamp` | DATETIME | `patient_visits.ng_create_timestamp` | Record creation time |
+| `patient_encounters` | `modify_timestamp` | DATETIME | `patient_visits.ng_modify_timestamp` | Last modification time |
+| `user_mstr` | `user_id` | INT | `nextgen_users.ng_user_id` | Staff identifier (PK) |
+| `user_mstr` | `first_name` | VARCHAR | `nextgen_users.first_name` | Staff first name |
+| `user_mstr` | `last_name` | VARCHAR | `nextgen_users.last_name` | Staff last name |
+| `user_mstr` | `mi` | VARCHAR | `nextgen_users.mi` | Middle initial |
+| `user_mstr` | `deact_user_ind` | CHAR(1) | `nextgen_users.active` | Y=inactive, N=active |
+
+**Note:** NextGen uses `modify_by` (not `modified_by`) and `deact_user_ind` where Y=deactivated.
+
 ### Submission Format Abstraction
 
 ```typescript
@@ -127,6 +215,8 @@ getSubmissionBuilder("akaims_csv") → AkaimsBuilder
 | DBHDS | Pryzma | HL7 ACK files | Return accept/reject |
 | AI Analyzer | Claude API | HTTPS | Get fix suggestions |
 | Pryzma | NextGen | HTTPS | Push errors back (optional) |
+| Pryzma | NextGen Task API | HTTPS POST | Push validation errors as clinician tasks |
+| Pryzma | NextGen Users API | HTTPS GET | Sync staff user directory (daily OData query) |
 
 ---
 
@@ -219,8 +309,8 @@ required_by_agency, notes, active, created_at
 
 | Table | Purpose |
 |-------|---------|
-| `patients` | Demographics (consumer_id, name, DOB, gender, SSN, address) |
-| `patient_visits` | Admission/discharge records per patient |
+| `patients` | Demographics (consumer_id, name, DOB, gender, SSN, address) + NextGen GUIDs (ng_person_id, ng_created_by, ng_modified_by) |
+| `patient_visits` | Admission/discharge records per patient + NextGen GUIDs (ng_encounter_id, ng_created_by, ng_modified_by) |
 | `zaa_segments` | Custom behavioral health data (54 columns: core ZAA.1-28, assessments ZAA.29-52, v2.1 extensions ZAA.53-60) |
 | `diagnoses` | ICD-10 codes per visit |
 | `insurances` | Coverage information per patient |
@@ -229,6 +319,9 @@ required_by_agency, notes, active, created_at
 | `rejection_queue` | Failed records with AI fix suggestions |
 | `preflight_batches` | Pre-submission validation runs |
 | `ai_audit_log` | All AI interactions for compliance |
+| `nextgen_users` | Cached NextGen user_mstr records (user_id, first/last name, mi, active). Synced daily via GET /users |
+| `nextgen_tasks` | Outbound task tracking — one per patient, error snapshot, status lifecycle, retry tracking |
+| `nextgen_task_config` | Per-customer settings for NextGen task push-back (enabled, priority, due date offset, group/category IDs) |
 
 ---
 
@@ -505,6 +598,7 @@ npm run build  # Must pass before pushing
 | `migrations/003_multi_agency_tables.sql` | customers, validation_rules, submission_configs |
 | `migrations/005_metadata_architecture.sql` | field_catalog, ehr_field_mappings, agency_field_mappings (~320 rows) |
 | `migrations/006_validation_key_column.sql` | Adds validation_key bridge column to field_catalog (~70 mappings) |
+| `migrations/018_nextgen_task_infrastructure.sql` | NextGen task push-back: ng_person_id/ng_encounter_id columns, nextgen_users, nextgen_tasks, nextgen_task_config |
 
 ---
 

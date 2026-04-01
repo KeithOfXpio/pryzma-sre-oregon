@@ -2123,6 +2123,222 @@ export const holdQueueQueries = {
   },
 
   /**
+   * List held messages grouped by patient for the Pending UI.
+   * Returns one row per patient with aggregate stats (message count, error count, etc.).
+   */
+  async listGrouped(filters: {
+    customer_id: number;
+    hold_status?: string;
+    message_type?: string;
+    date_from?: string;
+    date_to?: string;
+    hold_expiring_within_days?: number;
+    validation_status?: string;
+    document_gate?: string;
+    search?: string;
+    sort_by?: string;
+    sort_dir?: 'asc' | 'desc';
+    sort2_by?: string;
+    sort2_dir?: 'asc' | 'desc';
+    limit?: number;
+    offset?: number;
+  }) {
+    const conditions: string[] = ['shq.customer_id = $1'];
+    const params: any[] = [filters.customer_id];
+    let paramIndex = 2;
+
+    if (filters.hold_status) {
+      conditions.push(`shq.hold_status = $${paramIndex}`);
+      params.push(filters.hold_status);
+      paramIndex++;
+    } else {
+      conditions.push(`shq.hold_status NOT IN ('submitted', 'cancelled')`);
+    }
+
+    if (filters.message_type) {
+      conditions.push(`m.message_type = $${paramIndex}`);
+      params.push(filters.message_type);
+      paramIndex++;
+    }
+
+    if (filters.date_from) {
+      conditions.push(`shq.record_date >= $${paramIndex}`);
+      params.push(filters.date_from);
+      paramIndex++;
+    }
+
+    if (filters.date_to) {
+      conditions.push(`shq.record_date <= $${paramIndex}`);
+      params.push(filters.date_to);
+      paramIndex++;
+    }
+
+    if (filters.hold_expiring_within_days !== undefined) {
+      conditions.push(`shq.hold_until <= NOW() + INTERVAL '1 day' * $${paramIndex}`);
+      params.push(filters.hold_expiring_within_days);
+      paramIndex++;
+    }
+
+    if (filters.validation_status === 'passed') {
+      conditions.push('shq.validation_passed = TRUE');
+    } else if (filters.validation_status === 'failed') {
+      conditions.push('shq.validation_passed = FALSE');
+    }
+
+    if (filters.document_gate === 'locked') {
+      conditions.push('(shq.document_required = FALSE OR shq.document_locked_at IS NOT NULL)');
+    } else if (filters.document_gate === 'pending') {
+      conditions.push('shq.document_required = TRUE AND shq.document_locked_at IS NULL');
+    }
+
+    if (filters.search) {
+      conditions.push(`(
+        p.consumer_id ILIKE $${paramIndex}
+        OR p.first_name ILIKE $${paramIndex}
+        OR p.last_name ILIKE $${paramIndex}
+        OR m.message_control_id ILIKE $${paramIndex}
+      )`);
+      params.push(`%${filters.search}%`);
+      paramIndex++;
+    }
+
+    const limit = filters.limit || 50;
+    const offset = filters.offset || 0;
+
+    // Sort mapping
+    const SORT_MAP: Record<string, string> = {
+      patient_name: 'p.last_name',
+      consumer_id: 'p.consumer_id',
+      date: 'MIN(shq.record_date)',
+      hold_until: 'MIN(shq.hold_until)',
+      error_count: 'SUM(CASE WHEN shq.validation_passed = FALSE THEN 1 ELSE 0 END)',
+      message_count: 'COUNT(*)',
+      status: 'MIN(status_priority)',
+    };
+
+    let orderClause = 'p.last_name ASC, p.first_name ASC';
+    if (filters.sort_by && SORT_MAP[filters.sort_by]) {
+      const dir1 = filters.sort_dir === 'desc' ? 'DESC' : 'ASC';
+      orderClause = `${SORT_MAP[filters.sort_by]} ${dir1}`;
+      if (filters.sort2_by && SORT_MAP[filters.sort2_by]) {
+        const dir2 = filters.sort2_dir === 'desc' ? 'DESC' : 'ASC';
+        orderClause += `, ${SORT_MAP[filters.sort2_by]} ${dir2}`;
+      }
+    }
+
+    const whereClause = conditions.join(' AND ');
+
+    const groups = await query(`
+      SELECT
+        p.id AS patient_id,
+        p.first_name,
+        p.last_name,
+        p.consumer_id,
+        COUNT(*) AS message_count,
+        MIN(shq.record_date) AS earliest_date,
+        MAX(shq.record_date) AS latest_date,
+        MIN(shq.hold_until) AS earliest_hold_until,
+        MAX(shq.hold_until) AS latest_hold_until,
+        SUM(CASE WHEN shq.validation_passed = FALSE THEN 1 ELSE 0 END) AS error_count,
+        SUM(CASE WHEN shq.validation_passed = TRUE AND shq.validation_errors_json IS NOT NULL
+            AND shq.validation_errors_json::text != '[]' AND shq.validation_errors_json::text != 'null'
+            THEN 1 ELSE 0 END) AS warning_count,
+        SUM(CASE WHEN shq.document_required = TRUE AND shq.document_locked_at IS NULL THEN 1 ELSE 0 END) AS doc_pending_count,
+        MIN(CASE shq.hold_status
+          WHEN 'awaiting_document' THEN 1
+          WHEN 'flagged_for_review' THEN 2
+          WHEN 'holding' THEN 3
+          WHEN 'manually_released' THEN 4
+          ELSE 5
+        END) AS status_priority,
+        MAX(shq.preflight_batch_id) AS preflight_batch_id,
+        (ARRAY_AGG(m.message_type ORDER BY m.message_type))[1] AS primary_message_type
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      WHERE ${whereClause}
+      GROUP BY p.id, p.first_name, p.last_name, p.consumer_id
+      ORDER BY ${orderClause}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `, [...params, limit, offset]);
+
+    // Total distinct patients for pagination
+    const countResult = await queryOne<{ count: string }>(`
+      SELECT COUNT(DISTINCT p.id) AS count
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      WHERE ${whereClause}
+    `, params);
+
+    // Total messages (across all groups, not just this page)
+    const msgCountResult = await queryOne<{ count: string }>(`
+      SELECT COUNT(*) AS count
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      WHERE ${whereClause}
+    `, params);
+
+    return {
+      groups,
+      total_groups: parseInt(countResult?.count || '0', 10),
+      total_messages: parseInt(msgCountResult?.count || '0', 10),
+      limit,
+      offset,
+    };
+  },
+
+  /**
+   * Get individual messages for a specific patient (group expand).
+   * Returns all held messages for the given patient + customer.
+   */
+  async getGroupMessages(patientId: number, customerId: number) {
+    return query(`
+      SELECT
+        shq.id,
+        shq.message_id,
+        shq.patient_id,
+        shq.visit_id,
+        shq.customer_id,
+        shq.hold_status,
+        shq.entered_hold_at,
+        shq.hold_until,
+        shq.released_at,
+        shq.release_type,
+        shq.validation_passed,
+        shq.validation_errors_json,
+        shq.document_required,
+        shq.document_locked_at,
+        shq.flag_reason,
+        shq.flagged_at,
+        shq.flagged_by,
+        shq.extend_count,
+        shq.record_date,
+        shq.preflight_batch_id,
+        shq.created_at,
+        shq.updated_at,
+        p.consumer_id,
+        p.first_name,
+        p.last_name,
+        m.message_control_id,
+        m.message_type,
+        m.status AS message_status,
+        pv.visit_number,
+        pv.admission_date,
+        pv.discharge_date
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN hl7_messages m ON shq.message_id = m.id
+      JOIN patient_visits pv ON shq.visit_id = pv.id
+      WHERE shq.patient_id = $1
+        AND shq.customer_id = $2
+        AND shq.hold_status NOT IN ('submitted', 'cancelled')
+      ORDER BY m.message_type, shq.record_date DESC
+    `, [patientId, customerId]);
+  },
+
+  /**
    * Summary counts for the Pending UI header (grouped by status).
    */
   async getSummary(customerId: number) {

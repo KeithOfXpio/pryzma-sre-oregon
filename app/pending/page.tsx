@@ -40,14 +40,14 @@ import {
   Button,
   Card,
   StatusBadge,
-  ConfirmDialog,
+  InteractionModal,
   Drawer,
   Pagination,
   AlertBanner,
 } from '@/components/ui';
 import type { ButtonVariant } from '@/components/ui';
 import PageHeader from '@/components/PageHeader';
-import { ClockIcon as HeroClockIcon, CalendarDaysIcon, XMarkIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { ClockIcon as HeroClockIcon, CalendarDaysIcon, ExclamationTriangleIcon, BellAlertIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 
 /* ── Types ── */
 
@@ -336,6 +336,16 @@ export default function PendingDashboard() {
   const [showHoldDuration, setShowHoldDuration] = useState(false);
   const [holdDays, setHoldDays] = useState(3);
 
+  // Notification modal
+  const [notifyModal, setNotifyModal] = useState<{
+    mode: 'batch' | 'single';
+    patientGroup?: PatientGroup;
+    record?: PendingRecord;
+  } | null>(null);
+  const [notifyMessage, setNotifyMessage] = useState('');
+  const [notifyLoading, setNotifyLoading] = useState(false);
+  const [notifyError, setNotifyError] = useState<string | null>(null);
+
   // Close action menu on outside click
   useEffect(() => {
     if (openMenuId === null) return;
@@ -600,6 +610,60 @@ export default function PendingDashboard() {
     setFlagReason('');
   }
 
+  // Notification handlers
+  function openBatchNotify() {
+    setNotifyMessage('');
+    setNotifyError(null);
+    setNotifyModal({ mode: 'batch' });
+  }
+
+  function openSingleNotify(group: PatientGroup) {
+    setNotifyMessage('');
+    setNotifyError(null);
+    setNotifyModal({ mode: 'single', patientGroup: group });
+  }
+
+  function openRecordNotify(record: PendingRecord) {
+    setNotifyMessage('');
+    setNotifyError(null);
+    setNotifyModal({ mode: 'single', record });
+  }
+
+  async function executeNotify() {
+    if (!notifyModal || !customerId) return;
+    setNotifyLoading(true);
+    setNotifyError(null);
+
+    try {
+      const body: Record<string, unknown> = {
+        customer_id: customerId,
+        custom_message: notifyMessage.trim() || undefined,
+      };
+
+      if (notifyModal.mode === 'single') {
+        body.patient_id = notifyModal.patientGroup?.patient_id || notifyModal.record?.patient_id;
+      }
+
+      const res = await fetch('/api/pending/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Notification failed (${res.status})`);
+      }
+
+      setNotifyModal(null);
+      setNotifyMessage('');
+    } catch (err) {
+      setNotifyError(err instanceof Error ? err.message : 'Notification failed');
+    } finally {
+      setNotifyLoading(false);
+    }
+  }
+
   const agencyName = currentCustomer?.agency_name || currentAgency.name || 'the state agency';
 
   /* ── Render ── */
@@ -612,13 +676,23 @@ export default function PendingDashboard() {
         subtitle={`HL7 messages held ${holdDays} day${holdDays !== 1 ? 's' : ''} before submission to ${agencyName}`}
         icon={<HeroClockIcon className="w-6 h-6" />}
         actions={
-          <button
-            onClick={() => setShowHoldDuration(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-800 text-white rounded hover:bg-gray-900 transition-colors"
-          >
-            <CalendarDaysIcon className="w-3.5 h-3.5" />
-            Hold Duration
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={openBatchNotify}
+              disabled={totalMessages === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <BellAlertIcon className="w-3.5 h-3.5" />
+              Notify Users
+            </button>
+            <button
+              onClick={() => setShowHoldDuration(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-800 text-white rounded hover:bg-gray-900 transition-colors"
+            >
+              <CalendarDaysIcon className="w-3.5 h-3.5" />
+              Hold Duration
+            </button>
+          </div>
         }
       />
 
@@ -1032,6 +1106,13 @@ export default function PendingDashboard() {
                         >
                           Flag for Review
                         </button>
+                        <hr className="my-1 border-border" />
+                        <button
+                          className="w-full text-left px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 transition-colors"
+                          onClick={() => { setOpenMenuId(null); openRecordNotify(record); }}
+                        >
+                          Notify User
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1039,15 +1120,25 @@ export default function PendingDashboard() {
               ))}
 
               {/* Release All button for expanded groups with 2+ messages */}
-              {isExpanded && !isLoadingMessages && messages.length >= 2 && (
-                <div className="px-8 py-2 bg-surface-muted/30 border-t border-border/50 flex justify-end">
+              {isExpanded && !isLoadingMessages && messages.length >= 1 && (
+                <div className="px-8 py-2 bg-surface-muted/30 border-t border-border/50 flex justify-end gap-2">
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={(e) => { e.stopPropagation(); openGroupRelease(group); }}
+                    onClick={(e) => { e.stopPropagation(); openSingleNotify(group); }}
                   >
-                    Release All ({messages.length})
+                    <BellAlertIcon className="w-3.5 h-3.5 mr-1 inline" />
+                    Notify
                   </Button>
+                  {messages.length >= 2 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={(e) => { e.stopPropagation(); openGroupRelease(group); }}
+                    >
+                      Release All ({messages.length})
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -1065,9 +1156,9 @@ export default function PendingDashboard() {
         />
       )}
 
-      {/* Confirm Dialog */}
+      {/* Action Confirm Dialog */}
       {actionDialog && (
-        <ConfirmDialog
+        <InteractionModal
           open={!!actionDialog}
           onClose={closeActionDialog}
           onConfirm={executeAction}
@@ -1173,7 +1264,7 @@ export default function PendingDashboard() {
               These messages will be included in the next submission batch.
             </p>
           )}
-        </ConfirmDialog>
+        </InteractionModal>
       )}
 
       {/* Detail Drawer */}
@@ -1468,6 +1559,14 @@ export default function PendingDashboard() {
                 Extend Hold
               </Button>
               <Button
+                variant="primary"
+                size="sm"
+                onClick={() => { setDrawerOpen(false); openRecordNotify(selectedRecord); }}
+              >
+                <BellAlertIcon className="w-3.5 h-3.5 mr-1 inline" />
+                Notify
+              </Button>
+              <Button
                 variant="danger"
                 size="sm"
                 onClick={() => { setDrawerOpen(false); openAction('flag', selectedRecord); }}
@@ -1480,82 +1579,117 @@ export default function PendingDashboard() {
       </Drawer>
 
       {/* Hold Duration Modal */}
-      {showHoldDuration && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full overflow-hidden">
-            <div className="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <CalendarDaysIcon className="w-6 h-6 text-white" />
-                <h2 className="text-lg font-bold text-white">Hold Duration</h2>
-              </div>
-              <button
-                onClick={() => setShowHoldDuration(false)}
-                className="text-white/80 hover:text-white"
-              >
-                <XMarkIcon className="w-5 h-5" />
-              </button>
+      <InteractionModal
+        open={showHoldDuration}
+        onClose={() => setShowHoldDuration(false)}
+        onConfirm={() => setShowHoldDuration(false)}
+        title="Hold Duration"
+        icon={<CalendarDaysIcon className="w-5 h-5" />}
+        confirmLabel="Save"
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-secondary)]">
+            Set the default number of days new messages are held in the pending queue before automatic release.
+          </p>
+
+          <div>
+            <label className="block text-sm font-medium text-[var(--text-primary)] mb-2">Days to Hold</label>
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={7}
+                value={holdDays}
+                onChange={(e) => setHoldDays(Number(e.target.value))}
+                className="flex-1 accent-gray-800"
+              />
+              <span className="text-2xl font-bold text-[var(--text-primary)] w-8 text-center">{holdDays}</span>
             </div>
-
-            <div className="p-6 space-y-4">
-              <p className="text-sm text-gray-600">
-                Set the default number of days new messages are held in the pending queue before automatic release.
-              </p>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Days to Hold</label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={0}
-                    max={7}
-                    value={holdDays}
-                    onChange={(e) => setHoldDays(Number(e.target.value))}
-                    className="flex-1 accent-gray-800"
-                  />
-                  <span className="text-2xl font-bold text-gray-900 w-8 text-center">{holdDays}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 flex justify-between text-xs text-gray-400 mt-1">
-                    <span>0</span>
-                    <span>1</span>
-                    <span>2</span>
-                    <span>3</span>
-                    <span>4</span>
-                    <span>5</span>
-                    <span>6</span>
-                    <span>7</span>
-                  </div>
-                  <span className="w-8" />
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="flex-1 flex justify-between text-xs text-[var(--text-muted)] mt-1">
+                <span>0</span>
+                <span>1</span>
+                <span>2</span>
+                <span>3</span>
+                <span>4</span>
+                <span>5</span>
+                <span>6</span>
+                <span>7</span>
               </div>
-
-              {holdDays === 0 && (
-                <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                  <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-amber-800">
-                    A <strong>0-day</strong> hold duration means no records will be held in the pending queue. Messages will be released for submission immediately.
-                  </p>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setShowHoldDuration(false)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => setShowHoldDuration(false)}
-                  className="px-4 py-2 text-sm font-medium text-white bg-gray-800 rounded hover:bg-gray-900 transition-colors"
-                >
-                  Save
-                </button>
-              </div>
+              <span className="w-8" />
             </div>
           </div>
+
+          {holdDays === 0 && (
+            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-800">
+                A <strong>0-day</strong> hold duration means no records will be held in the pending queue. Messages will be released for submission immediately.
+              </p>
+            </div>
+          )}
         </div>
-      )}
+      </InteractionModal>
+
+      {/* Notification Modal */}
+      <InteractionModal
+        open={!!notifyModal}
+        onClose={() => { setNotifyModal(null); setNotifyMessage(''); setNotifyError(null); }}
+        onConfirm={executeNotify}
+        title={notifyModal?.mode === 'batch' ? 'Notify All Users' : `Notify User — ${notifyModal?.patientGroup?.patient_name || notifyModal?.record?.patient_name || ''}`}
+        icon={<BellAlertIcon className="w-5 h-5" />}
+        confirmLabel={notifyModal?.mode === 'batch' ? 'Send All Notifications' : 'Send Notification'}
+        confirmVariant="primary"
+        confirmIcon={<PaperAirplaneIcon className="w-4 h-4" />}
+        maxWidth="max-w-lg"
+        loading={notifyLoading}
+        error={notifyError}
+      >
+        <div className="space-y-4">
+          {notifyModal?.mode === 'batch' ? (
+            <>
+              <p className="text-sm text-[var(--text-secondary)]">
+                Send task notifications to NextGen users for all <strong>{totalMessages}</strong> pending messages
+                across <strong>{totalGroups}</strong> patient groups.
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                One task per patient will be created in NextGen, assigned to the clinician who last modified the record.
+                Patients who already have an active notification will be skipped.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Send a task notification to the NextGen clinician responsible for{' '}
+              <strong>{notifyModal?.patientGroup?.patient_name || notifyModal?.record?.patient_name}</strong>
+              {notifyModal?.patientGroup?.consumer_id && ` (${notifyModal.patientGroup.consumer_id})`}
+              {notifyModal?.record?.consumer_id && ` (${notifyModal.record.consumer_id})`}.
+            </p>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Custom Message <span className="text-[var(--text-muted)]">(optional)</span>
+            </label>
+            <textarea
+              value={notifyMessage}
+              onChange={e => setNotifyMessage(e.target.value)}
+              rows={3}
+              placeholder="Add context for the clinician — e.g., which fields need correction, supporting documents needed..."
+              className="w-full px-3 py-2 text-sm rounded-md border border-border bg-surface text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-focus resize-none"
+            />
+          </div>
+
+          {notifyModal?.patientGroup && (notifyModal.patientGroup.error_count > 0 || notifyModal.patientGroup.warning_count > 0) && (
+            <div className="text-xs text-[var(--text-muted)] bg-surface-muted rounded-md p-2">
+              The notification will include: {notifyModal.patientGroup.error_count > 0 && `${notifyModal.patientGroup.error_count} error${notifyModal.patientGroup.error_count !== 1 ? 's' : ''}`}
+              {notifyModal.patientGroup.error_count > 0 && notifyModal.patientGroup.warning_count > 0 && ', '}
+              {notifyModal.patientGroup.warning_count > 0 && `${notifyModal.patientGroup.warning_count} warning${notifyModal.patientGroup.warning_count !== 1 ? 's' : ''}`}
+              {' '}from pre-flight validation.
+            </div>
+          )}
+        </div>
+      </InteractionModal>
     </div>
   );
 }
