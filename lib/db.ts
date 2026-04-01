@@ -538,9 +538,32 @@ export const visitQueries = {
 // Batch Operations
 // ============================================
 
+const DEFAULT_BATCH_PAGE_SIZE = 50;
+const MAX_BATCH_PAGE_SIZE = 500;
+
 export const batchQueries = {
-  async getAll() {
-    return query('SELECT * FROM batches ORDER BY created_at DESC LIMIT 50');
+  async getAll(options?: { limit?: number; offset?: number }) {
+    const limit = Math.min(options?.limit ?? DEFAULT_BATCH_PAGE_SIZE, MAX_BATCH_PAGE_SIZE);
+    const offset = options?.offset ?? 0;
+    const [batches, countResult] = await Promise.all([
+      query(`
+        SELECT b.*,
+          COALESCE(msg.nak_rejected_count, 0)::int AS nak_rejected_count,
+          COALESCE(msg.nak_accepted_count, 0)::int AS nak_accepted_count
+        FROM batches b
+        LEFT JOIN (
+          SELECT batch_id,
+            COUNT(*) FILTER (WHERE status = 'rejected') AS nak_rejected_count,
+            COUNT(*) FILTER (WHERE status = 'accepted') AS nak_accepted_count
+          FROM hl7_messages
+          GROUP BY batch_id
+        ) msg ON msg.batch_id = b.id
+        ORDER BY b.created_at DESC
+        LIMIT $1 OFFSET $2
+      `, [limit, offset]),
+      queryOne<{ count: string }>('SELECT COUNT(*) AS count FROM batches'),
+    ]);
+    return { batches, total: parseInt(countResult?.count ?? '0', 10), limit, offset };
   },
   async getById(id: number) {
     return queryOne('SELECT * FROM batches WHERE id = $1', [id]);
@@ -667,6 +690,17 @@ export const rejectionQueueQueries = {
         status = 'fixed', fixed_value = $1, fixed_by = $2, fixed_at = NOW(), updated_at = NOW()
       WHERE id = $3`,
       [data.fixed_value, data.fixed_by, data.id]
+    );
+  },
+  async undoAction(id: number) {
+    return execute(
+      `UPDATE rejection_queue SET
+        status = 'pending',
+        fixed_value = NULL, fixed_by = NULL, fixed_at = NULL,
+        dismissed_reason = NULL, dismissed_by = NULL, dismissed_at = NULL,
+        updated_at = NOW()
+      WHERE id = $1`,
+      [id]
     );
   },
   async markDismissed(data: RejectionDismissData) {

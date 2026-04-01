@@ -15,7 +15,6 @@ import {
   Code,
   ChevronDown,
   ChevronRight,
-  Eye,
   Radio,
   Activity,
   Play,
@@ -30,6 +29,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import PageHeader from '@/components/PageHeader';
+import { Button, InteractionModal, Pagination, SearchInput, matchesSearch } from '@/components/ui';
 import { ArrowsRightLeftIcon } from '@heroicons/react/24/outline';
 
 // Activity log entry type
@@ -182,6 +182,9 @@ export default function PipelinePage() {
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [expandedRecords, setExpandedRecords] = useState<Set<number>>(new Set());
   const [selectedTab, setSelectedTab] = useState<'extract' | 'validate' | 'transform' | 'hl7' | 'mirth'>('extract');
+  const TAB_PAGE_SIZE = 25;
+  const [tabPageOffset, setTabPageOffset] = useState(0);
+  const [tabSearch, setTabSearch] = useState('');
   const [mirthData, setMirthData] = useState<MirthDashboard | null>(null);
   const [mirthLoading, setMirthLoading] = useState(false);
   const [mirthActionLoading, setMirthActionLoading] = useState<string | null>(null);
@@ -646,7 +649,7 @@ export default function PipelinePage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <PageHeader
         title="Transparent State Reporting Pipeline"
-        subtitle="Full visibility into Extract → Validate → Transform → Load"
+        subtitle="Full visibility into Extract → Validate → Transform → Load (ETL)"
         icon={<ArrowsRightLeftIcon className="w-6 h-6" />}
         actions={
           <>
@@ -767,7 +770,7 @@ export default function PipelinePage() {
             <div className="flex items-center gap-3">
               <Database className="w-6 h-6 text-indigo-600" />
               <div>
-                <div className="font-bold text-gray-900">NextGen ETL Status</div>
+                <div className="font-bold text-gray-900">NextGen Pipeline Status</div>
                 <div className="text-xs text-gray-600 flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   {etlStatus?.lastScan
@@ -809,13 +812,6 @@ export default function PipelinePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/nextgen-sim"
-              className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white font-bold rounded-lg hover:bg-orange-600 transition-colors"
-            >
-              <ExternalLink className="w-4 h-4" />
-              NextGen Sim
-            </Link>
             <button
               onClick={runEtlScan}
               disabled={etlScanning || running}
@@ -829,7 +825,7 @@ export default function PipelinePage() {
               ) : (
                 <>
                   <Search className="w-4 h-4" />
-                  ETL Scan
+                  Scan for Changes
                 </>
               )}
             </button>
@@ -986,8 +982,17 @@ export default function PipelinePage() {
             </div>
           </div>
 
-          {/* Tab Navigation */}
+          {/* Search + Tab Navigation */}
           <div className="bg-white rounded-xl shadow-lg overflow-hidden mb-6">
+            {/* Search bar */}
+            <div className="px-6 pt-5 pb-3">
+              <SearchInput
+                value={tabSearch}
+                onChange={(v) => { setTabSearch(v); setTabPageOffset(0); }}
+                placeholder='Search by patient name, consumer ID, message type, or keyword (e.g. "error", "warning")...'
+              />
+            </div>
+
             <div className="flex border-b-2 border-gray-200">
               {[
                 { id: 'extract', label: 'EXTRACTED DATA', icon: Database },
@@ -999,7 +1004,7 @@ export default function PipelinePage() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setSelectedTab(tab.id as typeof selectedTab)}
+                    onClick={() => { setSelectedTab(tab.id as typeof selectedTab); setTabPageOffset(0); }}
                     className={`flex-1 flex items-center justify-center gap-2 py-4 font-bold text-sm transition-colors ${
                       selectedTab === tab.id
                         ? 'bg-blue-600 text-white'
@@ -1015,14 +1020,29 @@ export default function PipelinePage() {
 
             <div className="p-6">
               {/* Extract Tab */}
-              {selectedTab === 'extract' && (
+              {selectedTab === 'extract' && (() => {
+                const q = tabSearch.trim();
+                const filteredExtract = q
+                  ? result.extractedRecords.filter(r =>
+                      matchesSearch(q, [r.consumer_id, r.first_name, r.last_name, r.message_type])
+                    )
+                  : result.extractedRecords;
+                return (
                 <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-4">
-                    Raw Data Extracted from Database ({result.extractedRecords.length} records)
-                  </h3>
-                  <div className="space-y-4">
-                    {result.extractedRecords.map((record) => (
-                      <div key={record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-gray-900">
+                      Raw Data Extracted from Database ({filteredExtract.length}{q ? ` of ${result.extractedRecords.length}` : ''} records)
+                    </h3>
+                    <Link href="/pending">
+                      <Button variant="primary" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
+                        View All Patients
+                      </Button>
+                    </Link>
+                  </div>
+                  <Pagination total={filteredExtract.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
+                  <div className="space-y-4 mt-4" key={`extract-${q}`}>
+                    {filteredExtract.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((record, idx) => (
+                      <div key={`${record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <button
                           onClick={() => toggleRecord(record.patient_id)}
                           className="w-full flex items-center justify-between p-4 bg-gray-100 hover:bg-gray-200 text-left"
@@ -1080,19 +1100,51 @@ export default function PipelinePage() {
                         )}
                       </div>
                     ))}
+                    {filteredExtract.length === 0 && q && (
+                      <div className="text-center text-gray-800 py-8">
+                        No records match your search
+                      </div>
+                    )}
                   </div>
+                  <Pagination total={filteredExtract.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                 </div>
-              )}
+                );
+              })()}
 
               {/* Validate Tab */}
-              {selectedTab === 'validate' && (
+              {selectedTab === 'validate' && (() => {
+                const q = tabSearch.trim();
+                const qLower = q.toLowerCase();
+                const isErrorSearch = ['error', 'fail', 'reject', 'fatal'].includes(qLower);
+                const isWarningSearch = qLower === 'warning';
+                const filteredValidate = q
+                  ? result.processedRecords.filter(p =>
+                      isErrorSearch ? !p.isValid :
+                      isWarningSearch ? p.validationChecks.some(c => !c.passed && c.severity === 'WARNING') :
+                      matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type])
+                    )
+                  : result.processedRecords;
+                return (
                 <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-4">
-                    Validation Rules Applied to Each Record
-                  </h3>
-                  <div className="space-y-6">
-                    {result.processedRecords.map((processed) => (
-                      <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-gray-900">
+                      Validation Rules Applied to Each Record{q ? ` (${filteredValidate.length} of ${result.processedRecords.length})` : ''}
+                    </h3>
+                    <Link href="/rejections">
+                      <Button variant="danger" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
+                        View Rejection Queue
+                      </Button>
+                    </Link>
+                  </div>
+                  {isErrorSearch && filteredValidate.length === 0 && (
+                    <div className="text-center py-6 text-green-700 font-medium bg-green-50 rounded-lg border border-green-200 mb-4">
+                      No validation errors found — all records passed.
+                    </div>
+                  )}
+                  <Pagination total={filteredValidate.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
+                  <div className="space-y-6 mt-4">
+                    {filteredValidate.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed, idx) => (
+                      <div key={`${processed.record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className={`p-4 flex items-center justify-between ${
                           processed.isValid ? 'bg-green-100' : 'bg-red-100'
                         }`}>
@@ -1160,27 +1212,51 @@ export default function PipelinePage() {
                       </div>
                     ))}
                   </div>
+                  <Pagination total={filteredValidate.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                 </div>
-              )}
+                );
+              })()}
 
               {/* Transform Tab */}
-              {selectedTab === 'transform' && (
+              {selectedTab === 'transform' && (() => {
+                const q = tabSearch.trim();
+                const validRecords = result.processedRecords.filter(p => p.isValid);
+                const filteredTransform = q
+                  ? validRecords.filter(p => {
+                      // Match on patient fields first
+                      if (matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name])) return true;
+                      // Also match on field/segment names within mappings
+                      const mappingFields = p.transformMappings.flatMap((m: { source_field: string; hl7_segment: string; hl7_field: string }) =>
+                        [m.source_field, m.hl7_segment, m.hl7_field]
+                      );
+                      return matchesSearch(q, mappingFields);
+                    })
+                  : validRecords;
+                return (
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-bold text-gray-900">
-                      Field-by-Field Transform Mapping (Database → HL7)
-                    </h3>
-                    <div className="flex items-center gap-4">
-                      <span className="flex items-center gap-2 text-sm">
-                        <span className="w-4 h-4 bg-amber-400 rounded"></span>
-                        <span className="font-medium text-gray-900">V2.1 NEW</span>
-                      </span>
-                      <span className="text-sm text-gray-600">Hover Source Value for NextGen location</span>
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">
+                        Field-by-Field Transform Mapping (Database → HL7){q ? ` (${filteredTransform.length} of ${validRecords.length})` : ''}
+                      </h3>
+                      <div className="flex items-center gap-4 mt-1">
+                        <span className="flex items-center gap-2 text-sm">
+                          <span className="w-4 h-4 bg-amber-400 rounded"></span>
+                          <span className="font-medium text-gray-900">V2.1 NEW</span>
+                        </span>
+                        <span className="text-sm text-gray-600">Hover Source Value for NextGen location</span>
+                      </div>
                     </div>
+                    <Link href="/field-lineage">
+                      <Button variant="outline" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
+                        View Field Lineage
+                      </Button>
+                    </Link>
                   </div>
-                  <div className="space-y-6">
-                    {result.processedRecords.filter(p => p.isValid).map((processed) => (
-                      <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                  <Pagination total={filteredTransform.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
+                  <div className="space-y-6 mt-4">
+                    {filteredTransform.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed, idx) => (
+                      <div key={`${processed.record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="p-4 bg-purple-200">
                           <span className="font-bold text-gray-900 text-lg">
                             {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
@@ -1249,21 +1325,38 @@ export default function PipelinePage() {
                         </div>
                       </div>
                     ))}
-                    {result.processedRecords.filter(p => p.isValid).length === 0 && (
+                    {filteredTransform.length === 0 && (
                       <div className="text-center text-gray-800 py-8">
-                        No valid records to transform
+                        {q ? 'No records match your search' : 'No valid records to transform'}
                       </div>
                     )}
                   </div>
+                  <Pagination total={filteredTransform.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                 </div>
-              )}
+                );
+              })()}
 
               {/* HL7 Output Tab */}
-              {selectedTab === 'hl7' && (
+              {selectedTab === 'hl7' && (() => {
+                const q = tabSearch.trim();
+                const hl7Records = result.processedRecords.filter(p => p.isValid && p.hl7Message);
+                const filteredHl7 = q
+                  ? hl7Records.filter(p =>
+                      matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type])
+                    )
+                  : hl7Records;
+                return (
                 <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-4">
-                    Generated HL7 v2.8 Messages
-                  </h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-gray-900">
+                      Generated HL7 v2.8 Messages{q ? ` (${filteredHl7.length} of ${hl7Records.length})` : ''}
+                    </h3>
+                    <Link href="/batches">
+                      <Button variant="success" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
+                        View Batch History
+                      </Button>
+                    </Link>
+                  </div>
                   {result.hl7FilePath && (
                     <div className="mb-4 p-3 bg-green-100 border-2 border-green-300 rounded-lg">
                       <span className="font-bold text-green-800">
@@ -1271,9 +1364,10 @@ export default function PipelinePage() {
                       </span>
                     </div>
                   )}
-                  <div className="space-y-6">
-                    {result.processedRecords.filter(p => p.isValid && p.hl7Message).map((processed) => (
-                      <div key={processed.record.patient_id} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                  <Pagination total={filteredHl7.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
+                  <div className="space-y-6 mt-4">
+                    {filteredHl7.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed, idx) => (
+                      <div key={`${processed.record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="p-4 bg-gray-800 text-white flex items-center justify-between">
                           <span className="font-bold">
                             {processed.record.consumer_id} - ADT^{processed.record.message_type}
@@ -1299,14 +1393,16 @@ export default function PipelinePage() {
                         </div>
                       </div>
                     ))}
-                    {result.processedRecords.filter(p => p.isValid && p.hl7Message).length === 0 && (
+                    {filteredHl7.length === 0 && (
                       <div className="text-center text-gray-800 py-8">
-                        No valid records generated HL7 messages
+                        {q ? 'No records match your search' : 'No valid records generated HL7 messages'}
                       </div>
                     )}
                   </div>
+                  <Pagination total={filteredHl7.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                 </div>
-              )}
+                );
+              })()}
 
               {/* Mirth Tab */}
               {selectedTab === 'mirth' && (
@@ -1504,36 +1600,11 @@ export default function PipelinePage() {
         </>
       )}
 
-      {/* Initial State */}
+      {/* Initial State — empty prompt when pipeline hasn't run yet */}
       {!result && !running && selectedTab !== 'mirth' && (
-        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <Eye className="w-16 h-16 mx-auto text-gray-600 mb-4" />
-          <h2 className="text-xl font-bold text-gray-900 mb-2">Full Transparency Pipeline</h2>
-          <p className="text-gray-900 mb-6">
-            Click &ldquo;Run Pipeline&rdquo; to see every step of the ETL process with full visibility into:
-          </p>
-          <div className="grid grid-cols-4 gap-4 max-w-3xl mx-auto">
-            <div className="p-4 bg-blue-50 rounded-lg">
-              <Database className="w-8 h-8 mx-auto text-blue-600 mb-2" />
-              <div className="font-bold text-gray-900">EXTRACT</div>
-              <div className="text-sm text-gray-900">Raw data from DB</div>
-            </div>
-            <div className="p-4 bg-yellow-50 rounded-lg">
-              <Shield className="w-8 h-8 mx-auto text-yellow-600 mb-2" />
-              <div className="font-bold text-gray-900">VALIDATE</div>
-              <div className="text-sm text-gray-900">Each rule checked</div>
-            </div>
-            <div className="p-4 bg-purple-50 rounded-lg">
-              <Code className="w-8 h-8 mx-auto text-purple-600 mb-2" />
-              <div className="font-bold text-gray-900">TRANSFORM</div>
-              <div className="text-sm text-gray-900">Field mappings</div>
-            </div>
-            <div className="p-4 bg-green-50 rounded-lg">
-              <FileText className="w-8 h-8 mx-auto text-green-600 mb-2" />
-              <div className="font-bold text-gray-900">LOAD</div>
-              <div className="text-sm text-gray-900">HL7 output</div>
-            </div>
-          </div>
+        <div className="bg-white rounded-xl shadow-lg p-12 text-center text-gray-500">
+          <PlayCircle className="w-12 h-12 mx-auto mb-3 opacity-40" />
+          <p className="text-sm">Click <span className="font-semibold">Run Pipeline</span> or <span className="font-semibold">Scan for Changes</span> to begin.</p>
         </div>
       )}
 
@@ -1737,291 +1808,244 @@ export default function PipelinePage() {
       )}
 
       {/* ETL Scan Results Modal */}
-      {showScanModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Database className="w-6 h-6 text-white" />
-                <h2 className="text-xl font-bold text-white">NextGen Database Scan</h2>
-              </div>
-              <button
-                onClick={() => setShowScanModal(false)}
-                className="text-white/80 hover:text-white"
-              >
-                <XCircle className="w-6 h-6" />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-auto p-6">
-              {etlScanning && !scanResults ? (
-                <div className="text-center py-8">
-                  <RefreshCw className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
-                  <p className="text-lg font-bold text-gray-900 mb-2">Scanning NextGen Database...</p>
-                  <p className="text-gray-600">Querying tables for changes since last sync</p>
-                </div>
-              ) : scanResults ? (
-                <div className="space-y-6">
-                  {/* Summary */}
-                  <div className={`rounded-lg p-4 ${scanResults?.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
-                    <div className="flex items-center gap-3 mb-2">
-                      {scanResults?.success ? (
-                        <CheckCircle2 className="w-6 h-6 text-green-600" />
-                      ) : (
-                        <XCircle className="w-6 h-6 text-red-600" />
-                      )}
-                      <span className="font-bold text-lg text-gray-900">{scanResults?.message}</span>
-                    </div>
-                    <div className="flex items-center gap-6 text-sm text-gray-700">
-                      <span>Duration: {scanResults?.durationMs}ms</span>
-                      {scanResults?.scanDetails && (
-                        <span>Tables scanned: {scanResults?.scanDetails?.tablesScanned}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Message Type Breakdown */}
-                  {(scanResults?.recordsDetected ?? 0) > 0 && (
-                    <div className="grid grid-cols-3 gap-4">
-                      <div className="bg-blue-100 rounded-lg p-4 text-center">
-                        <div className="text-3xl font-bold text-blue-700">{scanResults?.a01Count}</div>
-                        <div className="text-sm font-medium text-blue-700">A01 Admissions</div>
-                      </div>
-                      <div className="bg-orange-100 rounded-lg p-4 text-center">
-                        <div className="text-3xl font-bold text-orange-700">{scanResults?.a03Count}</div>
-                        <div className="text-sm font-medium text-orange-700">A03 Discharges</div>
-                      </div>
-                      <div className="bg-purple-100 rounded-lg p-4 text-center">
-                        <div className="text-3xl font-bold text-purple-700">{scanResults?.a08Count}</div>
-                        <div className="text-sm font-medium text-purple-700">A08 Updates</div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tables Scanned */}
-                  {scanResults?.scanDetails?.tables && (
-                    <div>
-                      <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-                        <Database className="w-5 h-5 text-gray-600" />
-                        Tables Scanned
-                      </h3>
-                      <div className="border border-gray-200 rounded-lg overflow-hidden">
-                        <table className="w-full text-sm">
-                          <thead className="bg-gray-100">
-                            <tr>
-                              <th className="text-left p-3 font-bold text-gray-900">Table</th>
-                              <th className="text-right p-3 font-bold text-gray-900">Records</th>
-                              <th className="text-right p-3 font-bold text-gray-900">Changes</th>
-                              <th className="text-right p-3 font-bold text-gray-900">Time</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-200">
-                            {scanResults?.scanDetails?.tables?.map((table, idx) => (
-                              <tr key={idx} className={table.changes > 0 ? 'bg-yellow-50' : ''}>
-                                <td className="p-3">
-                                  <div className="font-mono text-xs text-gray-700">{table.table}</div>
-                                </td>
-                                <td className="p-3 text-right text-gray-700">{table.records.toLocaleString()}</td>
-                                <td className="p-3 text-right">
-                                  {table.changes > 0 ? (
-                                    <span className="font-bold text-orange-600">{table.changes}</span>
-                                  ) : (
-                                    <span className="text-gray-600">0</span>
-                                  )}
-                                </td>
-                                <td className="p-3 text-right text-gray-700">{table.duration}ms</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Changed Records */}
-                  {scanResults?.scanDetails?.changedRecords && (scanResults?.scanDetails?.changedRecords?.length ?? 0) > 0 && (
-                    <div>
-                      <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-                        <FileText className="w-5 h-5 text-gray-600" />
-                        Records Requiring Submission ({scanResults?.scanDetails?.changedRecords?.length})
-                      </h3>
-                      <div className="border border-gray-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">
-                        <table className="w-full text-sm">
-                          <thead className="bg-gray-100 sticky top-0">
-                            <tr>
-                              <th className="text-left p-3 font-bold text-gray-900">Patient ID</th>
-                              <th className="text-center p-3 font-bold text-gray-900">Type</th>
-                              <th className="text-left p-3 font-bold text-gray-900">Reason</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-200">
-                            {scanResults?.scanDetails?.changedRecords?.map((record, idx) => (
-                              <tr key={idx}>
-                                <td className="p-3 font-mono text-gray-700">{record.id}</td>
-                                <td className="p-3 text-center">
-                                  <span className={`px-2 py-1 rounded text-xs font-bold ${
-                                    record.type === 'A01' ? 'bg-blue-100 text-blue-700' :
-                                    record.type === 'A03' ? 'bg-orange-100 text-orange-700' :
-                                    'bg-purple-100 text-purple-700'
-                                  }`}>
-                                    {record.type}
-                                  </span>
-                                </td>
-                                <td className="p-3 text-gray-700">{record.reason}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-
-            {/* Footer */}
-            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50 flex justify-end gap-3">
-              <button
-                onClick={() => setShowScanModal(false)}
-                className="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300"
-              >
-                Close
-              </button>
-              {(scanResults?.recordsDetected ?? 0) > 0 && (
-                <button
-                  onClick={() => {
-                    setShowScanModal(false);
-                    runPipeline();
-                  }}
-                  className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 flex items-center gap-2"
-                >
-                  <Play className="w-4 h-4" />
-                  Process {scanResults?.recordsDetected} Records
-                </button>
-              )}
-            </div>
+      <InteractionModal
+        open={showScanModal}
+        onClose={() => setShowScanModal(false)}
+        onConfirm={(scanResults?.recordsDetected ?? 0) > 0 ? () => {
+          setShowScanModal(false);
+          runPipeline();
+        } : undefined}
+        title="NextGen Database Scan"
+        icon={<Database className="w-5 h-5" />}
+        maxWidth="max-w-4xl"
+        bodyClassName="flex-1 overflow-auto p-6"
+        cancelLabel="Close"
+        confirmLabel={`Process ${scanResults?.recordsDetected ?? 0} Records`}
+        confirmVariant="primary"
+        confirmIcon={<Play className="w-4 h-4" />}
+      >
+        {etlScanning && !scanResults ? (
+          <div className="text-center py-8">
+            <RefreshCw className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
+            <p className="text-lg font-bold text-gray-900 mb-2">Scanning NextGen Database...</p>
+            <p className="text-gray-600">Querying tables for changes since last sync</p>
           </div>
-        </div>
-      )}
+        ) : scanResults ? (
+          <div className="space-y-6">
+            {/* Summary */}
+            <div className={`rounded-lg p-4 ${scanResults?.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+              <div className="flex items-center gap-3 mb-2">
+                {scanResults?.success ? (
+                  <CheckCircle2 className="w-6 h-6 text-green-600" />
+                ) : (
+                  <XCircle className="w-6 h-6 text-red-600" />
+                )}
+                <span className="font-bold text-lg text-gray-900">{scanResults?.message}</span>
+              </div>
+              <div className="flex items-center gap-6 text-sm text-gray-700">
+                <span>Duration: {scanResults?.durationMs}ms</span>
+                {scanResults?.scanDetails && (
+                  <span>Tables scanned: {scanResults?.scanDetails?.tablesScanned}</span>
+                )}
+              </div>
+            </div>
+
+            {/* Message Type Breakdown */}
+            {(scanResults?.recordsDetected ?? 0) > 0 && (
+              <div className="grid grid-cols-3 gap-4">
+                <div className="bg-blue-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-blue-700">{scanResults?.a01Count}</div>
+                  <div className="text-sm font-medium text-blue-700">A01 Admissions</div>
+                </div>
+                <div className="bg-orange-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-orange-700">{scanResults?.a03Count}</div>
+                  <div className="text-sm font-medium text-orange-700">A03 Discharges</div>
+                </div>
+                <div className="bg-purple-100 rounded-lg p-4 text-center">
+                  <div className="text-3xl font-bold text-purple-700">{scanResults?.a08Count}</div>
+                  <div className="text-sm font-medium text-purple-700">A08 Updates</div>
+                </div>
+              </div>
+            )}
+
+            {/* Tables Scanned */}
+            {scanResults?.scanDetails?.tables && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <Database className="w-5 h-5 text-gray-600" />
+                  Tables Scanned
+                </h3>
+                <div className="border border-gray-200 rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-100">
+                      <tr>
+                        <th className="text-left p-3 font-bold text-gray-900">Table</th>
+                        <th className="text-right p-3 font-bold text-gray-900">Records</th>
+                        <th className="text-right p-3 font-bold text-gray-900">Changes</th>
+                        <th className="text-right p-3 font-bold text-gray-900">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {scanResults?.scanDetails?.tables?.map((table, idx) => (
+                        <tr key={idx} className={table.changes > 0 ? 'bg-yellow-50' : ''}>
+                          <td className="p-3">
+                            <div className="font-mono text-xs text-gray-700">{table.table}</div>
+                          </td>
+                          <td className="p-3 text-right text-gray-700">{table.records.toLocaleString()}</td>
+                          <td className="p-3 text-right">
+                            {table.changes > 0 ? (
+                              <span className="font-bold text-orange-600">{table.changes}</span>
+                            ) : (
+                              <span className="text-gray-600">0</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-right text-gray-700">{table.duration}ms</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Changed Records */}
+            {scanResults?.scanDetails?.changedRecords && (scanResults?.scanDetails?.changedRecords?.length ?? 0) > 0 && (
+              <div>
+                <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-gray-600" />
+                  Records Requiring Submission ({scanResults?.scanDetails?.changedRecords?.length})
+                </h3>
+                <div className="border border-gray-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-100 sticky top-0">
+                      <tr>
+                        <th className="text-left p-3 font-bold text-gray-900">Patient ID</th>
+                        <th className="text-center p-3 font-bold text-gray-900">Type</th>
+                        <th className="text-left p-3 font-bold text-gray-900">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {scanResults?.scanDetails?.changedRecords?.map((record, idx) => (
+                        <tr key={idx}>
+                          <td className="p-3 font-mono text-gray-700">{record.id}</td>
+                          <td className="p-3 text-center">
+                            <span className={`px-2 py-1 rounded text-xs font-bold ${
+                              record.type === 'A01' ? 'bg-blue-100 text-blue-700' :
+                              record.type === 'A03' ? 'bg-orange-100 text-orange-700' :
+                              'bg-purple-100 text-purple-700'
+                            }`}>
+                              {record.type}
+                            </span>
+                          </td>
+                          <td className="p-3 text-gray-700">{record.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </InteractionModal>
 
       {/* Schedule Modal */}
-      {showScheduleModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Clock className="w-6 h-6 text-white" />
-                <h2 className="text-xl font-bold text-white">Pipeline Schedule</h2>
+      <InteractionModal
+        open={showScheduleModal}
+        onClose={() => setShowScheduleModal(false)}
+        onConfirm={() => setShowScheduleModal(false)}
+        title="Pipeline Schedule"
+        icon={<Clock className="w-5 h-5" />}
+        maxWidth="max-w-lg"
+        confirmLabel="Done"
+        confirmVariant="primary"
+        showCancel={false}
+      >
+        <div className="space-y-6">
+          {/* Preflight Schedule */}
+          <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🔍</span>
+                <span className="font-bold text-gray-900">Preflight Run</span>
               </div>
-              <button
-                onClick={() => setShowScheduleModal(false)}
-                className="text-white/80 hover:text-white"
-              >
-                <XCircle className="w-6 h-6" />
-              </button>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={schedule?.preflightEnabled ?? true}
+                  onChange={(e) => updateSchedule({ preflightEnabled: e.target.checked })}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                <span className="ml-2 text-sm font-medium text-gray-700">{schedule?.preflightEnabled ? 'Enabled' : 'Disabled'}</span>
+              </label>
             </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-6">
-              {/* Preflight Schedule */}
-              <div className="border-2 border-blue-200 rounded-lg p-4 bg-blue-50">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">🔍</span>
-                    <span className="font-bold text-gray-900">Preflight Run</span>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={schedule?.preflightEnabled ?? true}
-                      onChange={(e) => updateSchedule({ preflightEnabled: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    <span className="ml-2 text-sm font-medium text-gray-700">{schedule?.preflightEnabled ? 'Enabled' : 'Disabled'}</span>
-                  </label>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm text-gray-700">Run daily at:</span>
-                  <input
-                    type="time"
-                    value={schedule?.preflightTime ?? '11:00'}
-                    onChange={(e) => updateSchedule({ preflightTime: e.target.value })}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-mono font-bold text-lg"
-                    disabled={!schedule?.preflightEnabled}
-                  />
-                </div>
-                <p className="text-xs text-gray-600 mt-2">Validates data without submitting to DBHDS. Use for morning review.</p>
-              </div>
-
-              {/* Production Schedule */}
-              <div className="border-2 border-green-200 rounded-lg p-4 bg-green-50">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">🚀</span>
-                    <span className="font-bold text-gray-900">Production Run</span>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={schedule?.productionEnabled ?? true}
-                      onChange={(e) => updateSchedule({ productionEnabled: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
-                    <span className="ml-2 text-sm font-medium text-gray-700">{schedule?.productionEnabled ? 'Enabled' : 'Disabled'}</span>
-                  </label>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm text-gray-700">Run daily at:</span>
-                  <input
-                    type="time"
-                    value={schedule?.productionTime ?? '15:00'}
-                    onChange={(e) => updateSchedule({ productionTime: e.target.value })}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-mono font-bold text-lg"
-                    disabled={!schedule?.productionEnabled}
-                  />
-                </div>
-                <p className="text-xs text-gray-600 mt-2">Submits validated data to DBHDS. Schedule after preflight review.</p>
-              </div>
-
-              {/* Next Runs */}
-              {schedule && (schedule.nextPreflightRun || schedule.nextProductionRun) && (
-                <div className="bg-gray-100 rounded-lg p-4">
-                  <h4 className="font-bold text-gray-700 mb-2">Next Scheduled Runs:</h4>
-                  <div className="space-y-1 text-sm">
-                    {schedule.nextPreflightRun && (
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-bold">Preflight</span>
-                        <span className="text-gray-700">{new Date(schedule.nextPreflightRun).toLocaleString()}</span>
-                      </div>
-                    )}
-                    {schedule.nextProductionRun && (
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs font-bold">Production</span>
-                        <span className="text-gray-700">{new Date(schedule.nextProductionRun).toLocaleString()}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-gray-700">Run daily at:</span>
+              <input
+                type="time"
+                value={schedule?.preflightTime ?? '11:00'}
+                onChange={(e) => updateSchedule({ preflightTime: e.target.value })}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-mono font-bold text-lg"
+                disabled={!schedule?.preflightEnabled}
+              />
             </div>
-
-            {/* Footer */}
-            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50 flex justify-end">
-              <button
-                onClick={() => setShowScheduleModal(false)}
-                className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700"
-              >
-                Done
-              </button>
-            </div>
+            <p className="text-xs text-gray-600 mt-2">Validates data without submitting to DBHDS. Use for morning review.</p>
           </div>
+
+          {/* Production Schedule */}
+          <div className="border-2 border-green-200 rounded-lg p-4 bg-green-50">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🚀</span>
+                <span className="font-bold text-gray-900">Production Run</span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={schedule?.productionEnabled ?? true}
+                  onChange={(e) => updateSchedule({ productionEnabled: e.target.checked })}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                <span className="ml-2 text-sm font-medium text-gray-700">{schedule?.productionEnabled ? 'Enabled' : 'Disabled'}</span>
+              </label>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-gray-700">Run daily at:</span>
+              <input
+                type="time"
+                value={schedule?.productionTime ?? '15:00'}
+                onChange={(e) => updateSchedule({ productionTime: e.target.value })}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-mono font-bold text-lg"
+                disabled={!schedule?.productionEnabled}
+              />
+            </div>
+            <p className="text-xs text-gray-600 mt-2">Submits validated data to DBHDS. Schedule after preflight review.</p>
+          </div>
+
+          {/* Next Runs */}
+          {schedule && (schedule.nextPreflightRun || schedule.nextProductionRun) && (
+            <div className="bg-gray-100 rounded-lg p-4">
+              <h4 className="font-bold text-gray-700 mb-2">Next Scheduled Runs:</h4>
+              <div className="space-y-1 text-sm">
+                {schedule.nextPreflightRun && (
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs font-bold">Preflight</span>
+                    <span className="text-gray-700">{new Date(schedule.nextPreflightRun).toLocaleString()}</span>
+                  </div>
+                )}
+                {schedule.nextProductionRun && (
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs font-bold">Production</span>
+                    <span className="text-gray-700">{new Date(schedule.nextProductionRun).toLocaleString()}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </InteractionModal>
     </div>
   );
 }

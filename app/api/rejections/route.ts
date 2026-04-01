@@ -262,6 +262,14 @@ export async function PUT(request: NextRequest) {
       });
     }
 
+    if (data.action === 'undo') {
+      await rejectionQueueQueries.undoAction(data.id);
+      return NextResponse.json({
+        success: true,
+        message: 'Action undone — rejection returned to pending',
+      });
+    }
+
     if (data.action === 'assign') {
       await rejectionQueueQueries.assignTo({
         id: data.id,

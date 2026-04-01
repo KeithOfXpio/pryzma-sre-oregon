@@ -19,7 +19,9 @@ export interface StatusBadgeProps {
   status: string;
   size?: BadgeSize;
   label?: string;        // Override the auto-generated label
+  icon?: ReactNode;      // Optional leading icon
   children?: ReactNode;  // Override content entirely
+  fill?: boolean;        // Stretch to full width of container
 }
 
 /* ── Color mapping: status value → tailwind token classes ── */
@@ -44,6 +46,23 @@ const statusStyles: Record<string, BadgeStyle> = {
   passed:             { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
   failed:             { bg: 'bg-danger-light',   text: 'text-danger',        border: 'border-danger' },
   warnings:           { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
+  warning:            { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
+
+  // Rejection queue statuses
+  in_progress:        { bg: 'bg-info-light',     text: 'text-info',          border: 'border-info' },
+  fixed:              { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
+  resubmitted:        { bg: 'bg-primary-light',  text: 'text-primary',       border: 'border-primary' },
+  dismissed:          { bg: 'bg-surface-muted',  text: 'text-[var(--text-muted)]', border: 'border-border' },
+
+  // Batch / pipeline statuses
+  completed:          { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
+  processing:         { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
+  active:             { bg: 'bg-info-light',     text: 'text-info',          border: 'border-info' },
+
+  // ACK statuses
+  accepted:           { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
+  rejected:           { bg: 'bg-danger-light',   text: 'text-danger',        border: 'border-danger' },
+  error:              { bg: 'bg-danger-light',   text: 'text-danger',        border: 'border-danger' },
 
   // Document gate states
   locked:             { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
@@ -69,6 +88,17 @@ const statusLabels: Record<string, string> = {
   passed:             'Passed',
   failed:             'Failed',
   warnings:           'Warnings',
+  warning:            'Warning',
+  in_progress:        'In Progress',
+  fixed:              'Fixed',
+  resubmitted:        'Resubmitted',
+  dismissed:          'Dismissed',
+  completed:          'Completed',
+  processing:         'Processing',
+  active:             'Active',
+  accepted:           'Accepted',
+  rejected:           'Rejected',
+  error:              'Error',
   locked:             'Locked',
   pending:            'Pending',
 };
@@ -86,7 +116,9 @@ export default function StatusBadge({
   status,
   size = 'md',
   label,
+  icon,
   children,
+  fill = false,
 }: StatusBadgeProps) {
   const style = statusStyles[status] || defaultStyle;
   const displayLabel = children ?? label ?? statusLabels[status] ?? status;
@@ -94,13 +126,15 @@ export default function StatusBadge({
   return (
     <span
       className={[
-        'inline-flex items-center font-medium rounded-sm border whitespace-nowrap',
+        'inline-flex items-center justify-center gap-1 font-medium rounded-sm border whitespace-nowrap',
         style.bg,
         style.text,
         style.border,
         sizeStyles[size],
+        fill ? 'w-full text-center' : '',
       ].join(' ')}
     >
+      {icon}
       {displayLabel}
     </span>
   );
