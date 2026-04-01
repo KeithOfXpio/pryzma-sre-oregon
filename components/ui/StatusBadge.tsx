@@ -3,20 +3,14 @@
 import { ReactNode } from 'react';
 
 /* ═══════════════════════════════════════════════════════════
-   StatusBadge — Unified pill/badge for status display
+   StatusBadge — Pill/badge for status display
 
-   Used across Pending, Batches, and Spec Manager pages.
-   Maps status values to semantic colors and human-readable labels.
+   Maps hold_status, validation, and document gate values
+   to the semantic color token system.
 
    Usage:
      <StatusBadge status="holding" />
      <StatusBadge status="passed" size="sm" />
-     <StatusBadge status="active" icon={<CheckCircle2 className="w-3 h-3" />} />
-     <StatusBadge status="failed" fill />   ← fills parent column width
-
-   `fill` makes the badge stretch to its container width with
-   centered text — use this inside table/grid columns so every
-   badge in the column is the same width.
    ═══════════════════════════════════════════════════════════ */
 
 export type BadgeSize = 'sm' | 'md';
@@ -27,7 +21,7 @@ export interface StatusBadgeProps {
   label?: string;        // Override the auto-generated label
   icon?: ReactNode;      // Optional leading icon
   children?: ReactNode;  // Override content entirely
-  fill?: boolean;        // Stretch to fill parent width
+  fill?: boolean;        // Stretch to full width of container
 }
 
 /* ── Color mapping: status value → tailwind token classes ── */
@@ -51,26 +45,28 @@ const statusStyles: Record<string, BadgeStyle> = {
   // Validation states
   passed:             { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
   failed:             { bg: 'bg-danger-light',   text: 'text-danger',        border: 'border-danger' },
-  warning:            { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
   warnings:           { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
+  warning:            { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
+
+  // Rejection queue statuses
+  in_progress:        { bg: 'bg-info-light',     text: 'text-info',          border: 'border-info' },
+  fixed:              { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
+  resubmitted:        { bg: 'bg-primary-light',  text: 'text-primary',       border: 'border-primary' },
+  dismissed:          { bg: 'bg-surface-muted',  text: 'text-[var(--text-muted)]', border: 'border-border' },
+
+  // Batch / pipeline statuses
+  completed:          { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
+  processing:         { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
+  active:             { bg: 'bg-info-light',     text: 'text-info',          border: 'border-info' },
+
+  // ACK statuses
+  accepted:           { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
+  rejected:           { bg: 'bg-danger-light',   text: 'text-danger',        border: 'border-danger' },
+  error:              { bg: 'bg-danger-light',   text: 'text-danger',        border: 'border-danger' },
 
   // Document gate states
   locked:             { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
-
-  // Pipeline / batch statuses
-  completed:          { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
-  processing:         { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
   pending:            { bg: 'bg-warning-light',  text: 'text-warning',       border: 'border-warning' },
-
-  // Spec Manager statuses
-  active:             { bg: 'bg-info-light',     text: 'text-info',          border: 'border-info' },
-  analyzed:           { bg: 'bg-purple-100',     text: 'text-purple-800',    border: 'border-purple-300' },
-  archived:           { bg: 'bg-surface-muted',  text: 'text-[var(--text-muted)]', border: 'border-border' },
-  detected:           { bg: 'bg-purple-100',     text: 'text-purple-800',    border: 'border-purple-300' },
-  reviewed:           { bg: 'bg-info-light',     text: 'text-info',          border: 'border-info' },
-  implemented:        { bg: 'bg-success-light',  text: 'text-success',       border: 'border-success' },
-  nextgen_flagged:    { bg: 'bg-orange-100',     text: 'text-orange-800',    border: 'border-orange-300' },
-  dismissed:          { bg: 'bg-surface-muted',  text: 'text-[var(--text-muted)]', border: 'border-border' },
 };
 
 const defaultStyle: BadgeStyle = {
@@ -91,20 +87,20 @@ const statusLabels: Record<string, string> = {
   cancelled:          'Cancelled',
   passed:             'Passed',
   failed:             'Failed',
-  warning:            'Warning',
   warnings:           'Warnings',
-  locked:             'Locked',
-  pending:            'Pending',
+  warning:            'Warning',
+  in_progress:        'In Progress',
+  fixed:              'Fixed',
+  resubmitted:        'Resubmitted',
+  dismissed:          'Dismissed',
   completed:          'Completed',
   processing:         'Processing',
   active:             'Active',
-  analyzed:           'Analyzed',
-  archived:           'Archived',
-  detected:           'New',
-  reviewed:           'Reviewed',
-  implemented:        'Implemented',
-  nextgen_flagged:    'NextGen',
-  dismissed:          'Dismissed',
+  accepted:           'Accepted',
+  rejected:           'Rejected',
+  error:              'Error',
+  locked:             'Locked',
+  pending:            'Pending',
 };
 
 /* ── Size classes ── */

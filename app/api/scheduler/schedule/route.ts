@@ -68,10 +68,10 @@ export async function GET() {
     };
 
     // Get recent batches (last 10)
-    const recentBatches = await batchQueries.getAll() as Batch[];
+    const { batches: recentBatches } = await batchQueries.getAll({ limit: 10 }) as { batches: Batch[] };
 
     // Map batches to include schedule name based on time
-    const recentRuns = recentBatches.slice(0, 10).map(batch => {
+    const recentRuns = recentBatches.map(batch => {
       // Extract time from batch_id (format: BATCH-YYYY-MM-DD-HH)
       const batchTime = batch.batch_id.split('-').slice(-1)[0];
       let scheduleName = 'manual';
