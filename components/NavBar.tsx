@@ -187,11 +187,6 @@ export default function NavBar() {
               <Link href="/scheduler" className={menuDefault} onClick={closeAllMenus}>
                 Scheduler
               </Link>
-              {isAdmin && (
-                <Link href="/mirth" className={menuDefault} onClick={closeAllMenus}>
-                  NextGen Mirth
-                </Link>
-              )}
               {!isAdmin && (
                 <>
                   <div className="border-t border-gray-100 my-1"></div>
@@ -236,6 +231,10 @@ export default function NavBar() {
                 </Link>
                 <Link href="/help" className={menuDefault} onClick={closeAllMenus}>
                   Help / Docs
+                </Link>
+                <div className="border-t border-gray-100 my-1"></div>
+                <Link href="/mirth" className={menuDefault} onClick={closeAllMenus}>
+                  Mirth Connect
                 </Link>
               </NavDropdown>
             )}
