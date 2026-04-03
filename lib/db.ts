@@ -1508,6 +1508,26 @@ export const customerQueries = {
 };
 
 // ============================================
+// Submission Type Operations
+// ============================================
+
+export const submissionTypeQueries = {
+  async getByCustomerId(customerId: number) {
+    return query(`
+      SELECT * FROM customer_submission_types
+      WHERE customer_id = $1 AND active = TRUE
+      ORDER BY sort_order, submission_type
+    `, [customerId]);
+  },
+  async getByCustomerAndType(customerId: number, submissionType: string) {
+    return queryOne(`
+      SELECT * FROM customer_submission_types
+      WHERE customer_id = $1 AND submission_type = $2 AND active = TRUE
+    `, [customerId, submissionType]);
+  },
+};
+
+// ============================================
 // Validation Rule Operations (DB-Driven)
 // ============================================
 

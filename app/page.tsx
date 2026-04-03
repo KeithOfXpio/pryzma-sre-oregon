@@ -19,6 +19,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { useRole } from '@/lib/role-context';
+import { useSubmissionType } from '@/lib/submission-type-context';
 
 // AI Explainer content - instant explanations for demo
 const EXPLAINERS: Record<string, { title: string; explanation: string; details?: string[] }> = {
@@ -388,14 +389,24 @@ export default function Dashboard() {
   const [explainerMode, setExplainerMode] = useState(false);
 
   const { isAdmin, currentAgency, currentCustomer, brandColor } = useRole();
+  const { isADT, isVIDES, typeCode, currentType } = useSubmissionType();
 
-  // Derive display values from the current customer (or fall back to DBHDS defaults)
+  // Derive display values from the current customer + submission type
   const agencyName = currentCustomer?.agency_name || 'DBHDS';
   const customerName = currentCustomer?.name || 'Fairfax-Falls Church CSB';
-  const agencyCode = currentCustomer?.agency_reporting_code || currentAgency.code;
+  // Use WaMS CSB code for VIDES, agency_reporting_code for ADT
+  const agencyCode = isVIDES
+    ? ((currentCustomer as Record<string, unknown>)?.wams_csb_code as string || '023')
+    : (currentCustomer?.agency_reporting_code || currentAgency.code);
   const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
   const submissionFormat = currentCustomer?.submission_format || 'hl7_v28';
-  const formatLabel = submissionFormat === 'hl7_v28' ? 'HL7 v2.8' : submissionFormat;
+  const formatLabel = isVIDES ? 'JSON v1.1' : (submissionFormat === 'hl7_v28' ? 'HL7 v2.8' : submissionFormat);
+
+  // Submission-type-aware labels
+  const submissionLabel = isVIDES
+    ? `${agencyName} WaMS Submission`
+    : `${agencyName} Submission`;
+  const transportLabel = isVIDES ? 'SFTP Upload' : (currentType?.transport_type === 'direct_api' ? 'Direct API' : 'Mirth');
 
   // Show explainer for a term (only if explainer mode is on)
   function showExplainer(term: string, e?: React.MouseEvent) {
@@ -434,7 +445,8 @@ export default function Dashboard() {
     }
   }
 
-  const statCards = [
+  // ADT stat cards
+  const adtStatCards = [
     {
       title: 'Total Patients',
       value: stats?.totalPatients || 0,
@@ -479,6 +491,54 @@ export default function Dashboard() {
       subtitle: `New (24h): ${stats?.recentErrors || 0}`,
     },
   ];
+
+  // VIDES stat cards
+  const videsStatCards = [
+    {
+      title: 'Total Individuals',
+      value: stats?.totalPatients || 0,
+      icon: Users,
+      color: 'bg-teal-500',
+      link: '/pending',
+    },
+    {
+      title: 'Adult Assessments',
+      value: 0,
+      icon: FileText,
+      color: 'bg-teal-600',
+      link: '/batches',
+    },
+    {
+      title: 'Child Assessments',
+      value: 0,
+      icon: FileText,
+      color: 'bg-teal-500',
+      link: '/batches',
+    },
+    {
+      title: 'Infant Assessments',
+      value: 0,
+      icon: FileText,
+      color: 'bg-teal-400',
+      link: '/batches',
+    },
+    {
+      title: 'Pending Submission',
+      value: 0,
+      icon: Clock,
+      color: 'bg-warning',
+      link: '/pending',
+    },
+    {
+      title: 'Rejections',
+      value: 0,
+      icon: AlertTriangle,
+      color: 'bg-gray-400',
+      link: '/rejections',
+    },
+  ];
+
+  const statCards = isVIDES ? videsStatCards : adtStatCards;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -528,21 +588,31 @@ export default function Dashboard() {
             </h1>
             <p className="text-lg mb-4 text-white/80">
               {isAdmin
-                ? `${agencyName} Submission — ${customerName} (${agencyCode})`
+                ? `${submissionLabel} — ${customerName} (${agencyCode})`
                 : `${agencyName} State Reporting — Daily Operations`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <span className={`px-3 py-1 rounded-full text-sm ${'bg-black/20'}`}>
+              <span className="px-3 py-1 rounded-full text-sm bg-black/20">
                 {formatLabel}
               </span>
-              {submissionFormat === 'hl7_v28' && (
-                <span className={`px-3 py-1 rounded-full text-sm ${'bg-black/20'}`}>
+              {isADT && (
+                <span className="px-3 py-1 rounded-full text-sm bg-black/20">
                   ADT: A01, A03, A05, A08
                 </span>
               )}
-              <span className={`px-3 py-1 rounded-full text-sm ${'bg-black/20'}`}>
-                70+ Validation Rules
+              {isVIDES && (
+                <span className="px-3 py-1 rounded-full text-sm bg-black/20">
+                  VIDES: Adult, Child, Infant
+                </span>
+              )}
+              <span className="px-3 py-1 rounded-full text-sm bg-black/20">
+                {isVIDES ? 'WaMS Validation' : '70+ Validation Rules'}
               </span>
+              {isVIDES && (
+                <span className="px-3 py-1 rounded-full text-sm bg-black/20">
+                  {transportLabel}
+                </span>
+              )}
             </div>
           </div>
           <div className="mt-4 md:mt-0 flex flex-col gap-2">
@@ -568,13 +638,15 @@ export default function Dashboard() {
                 {stats.totalPendingRejections.toLocaleString()} Rejections Need Fixes
               </Link>
             ) : null}
-            <Link
-              href="/admission"
-              className="flex items-center gap-2 bg-white text-gray-800 px-6 py-3 rounded-lg font-semibold transition-colors hover:bg-white/90"
-            >
-              <FileText className="w-5 h-5" />
-              New Admission
-            </Link>
+            {isADT && (
+              <Link
+                href="/admission"
+                className="flex items-center gap-2 bg-white text-gray-800 px-6 py-3 rounded-lg font-semibold transition-colors hover:bg-white/90"
+              >
+                <FileText className="w-5 h-5" />
+                New Admission
+              </Link>
+            )}
             <Link
               href="/pipeline"
               className={`flex items-center gap-2 text-white px-6 py-3 rounded-lg font-semibold transition-colors ${
@@ -630,14 +702,21 @@ export default function Dashboard() {
           {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any stage for details)</span>}
         </h2>
         <div className="flex flex-wrap items-center justify-center gap-2 md:gap-4">
-          {[
+          {(isVIDES ? [
+            { name: 'NextGen EHR', desc: 'Source', color: 'bg-blue-500' },
+            { name: 'Validate', desc: 'WaMS Rules', color: 'bg-yellow-500' },
+            { name: 'Build JSON', desc: 'VIDES v1.1', color: 'bg-teal-500' },
+            { name: 'SFTP Upload', desc: 'DBHDS Server', color: 'bg-orange-500' },
+            { name: 'WaMS', desc: 'Response', color: 'bg-purple-500' },
+            { name: 'DBHDS', desc: 'State', color: 'bg-red-500' },
+          ] : [
             { name: 'NextGen EHR', desc: 'Extract', color: 'bg-blue-500' },
             { name: 'Validate', desc: '70+ Rules', color: 'bg-yellow-500' },
             { name: 'Transform', desc: 'Code Mapping', color: 'bg-purple-500' },
             { name: 'Build HL7', desc: 'v2.8 ADT', color: 'bg-green-500' },
             { name: 'Mirth', desc: 'Integration', color: 'bg-orange-500' },
             { name: 'DBHDS', desc: 'State', color: 'bg-red-500' },
-          ].map((stage, index, arr) => (
+          ]).map((stage, index, arr) => (
             <div key={stage.name} className="flex items-center">
               <div className="flex flex-col items-center">
                 <div
@@ -761,23 +840,25 @@ export default function Dashboard() {
             {isAdmin ? 'Quick Actions' : 'Your Daily Tasks'}
           </h2>
           <div className="space-y-3">
-            <Link
-              href="/admission"
-              className="flex items-center justify-between p-4 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <FileText className="w-6 h-6 text-blue-600" />
-                <div>
-                  <div className="font-semibold text-blue-900">
-                    New Admission Form
-                  </div>
-                  <div className="text-sm text-blue-700">
-                    Create A01 admission record
+            {isADT && (
+              <Link
+                href="/admission"
+                className="flex items-center justify-between p-4 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <FileText className="w-6 h-6 text-blue-600" />
+                  <div>
+                    <div className="font-semibold text-blue-900">
+                      New Admission Form
+                    </div>
+                    <div className="text-sm text-blue-700">
+                      Create A01 admission record
+                    </div>
                   </div>
                 </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-blue-600" />
-            </Link>
+                <ArrowRight className="w-5 h-5 text-blue-600" />
+              </Link>
+            )}
 
             <Link
               href="/pipeline"
@@ -870,117 +951,177 @@ export default function Dashboard() {
         !isAdmin ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'
       }`}>
         <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-          {isAdmin ? `${agencyName} Reporting Requirements` : 'Understanding State Reporting'}
+          {isAdmin
+            ? (isVIDES ? 'WaMS VIDES Reporting Requirements' : `${agencyName} Reporting Requirements`)
+            : 'Understanding State Reporting'}
           {explainerMode && <span className="text-xs text-yellow-600 font-normal">(Click any item for details)</span>}
           {!isAdmin && !explainerMode && (
             <span className="text-xs bg-blue-600 text-white px-2 py-1 rounded-full font-normal">Training Reference</span>
           )}
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
-          <div>
-            <h3 className="font-bold text-gray-900 mb-2">Message Types</h3>
-            <ul className="text-sm space-y-1">
-              {[
-                { code: 'A01', desc: 'Admit/Visit Notification' },
-                { code: 'A03', desc: 'Discharge/End Visit' },
-                { code: 'A05', desc: 'Pre-Admit' },
-                { code: 'A08', desc: 'Update Patient Information' },
-              ].map((msg) => (
-                <li
-                  key={msg.code}
-                  onClick={(e) => showExplainer(msg.code, e)}
-                  className={`text-gray-900 ${
-                    explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
-                  }`}
-                >
-                  {msg.code} - {msg.desc}
-                </li>
-              ))}
-            </ul>
+
+        {isVIDES ? (
+          /* ── VIDES Requirements Summary ── */
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">Assessment Types</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                <li>Adult (age &ge; 18)</li>
+                <li>Child (age 3-17)</li>
+                <li>Infant (age &lt; 3)</li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">VIDES Sections</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                <li>1. Health Status</li>
+                <li>2. Communication</li>
+                <li>3. Task Learning Skills</li>
+                <li>4. Personal/Self-Care</li>
+                <li>5. Motor Skills</li>
+                <li>6. Behavior / Social-Emotional</li>
+                <li>7. Community Living Skills</li>
+                <li>8. Self Direction Skills</li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">Validation</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                <li>Individual matching (Medicaid/SSN/PersonID)</li>
+                <li>Age vs. assessment type check</li>
+                <li>Age-conditional field requirements</li>
+                <li>Required field validation</li>
+                <li>Value range validation</li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">WaMS Responses</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                <li>1001 - Record Created</li>
+                <li>1002 - Record Updated</li>
+                <li>2xxx - Validation Errors</li>
+                <li>3xxx - Assessment Errors</li>
+                <li>4xxx - System Errors</li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">Transport</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                <li>SFTP to DBHDS server</li>
+                <li>JSON format (one per record)</li>
+                <li>Twice daily processing</li>
+                <li>Response file polling</li>
+              </ul>
+            </div>
           </div>
-          <div>
-            <h3 className="font-bold text-gray-900 mb-2">HL7 Segments</h3>
-            <ul className="text-sm space-y-1">
-              {[
-                { code: 'MSH', desc: 'Message Header' },
-                { code: 'EVN', desc: 'Event Type' },
-                { code: 'PID', desc: 'Patient Identification' },
-                { code: 'PV1', desc: 'Patient Visit' },
-                { code: 'ZAA', desc: 'Behavioral Health (52 fields)' },
-                { code: 'ZBB', desc: 'Preadmission Screening (V2.1 NEW)', isNew: true },
-                { code: 'DG1', desc: 'Diagnosis' },
-                { code: 'IN1', desc: 'Insurance' },
-              ].map((seg) => (
-                <li
-                  key={seg.code}
-                  onClick={(e) => showExplainer(seg.code, e)}
-                  className={`text-gray-900 ${
-                    explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
-                  }`}
-                >
-                  {seg.code} - {seg.desc}
-                </li>
-              ))}
-            </ul>
+        ) : (
+          /* ── ADT Requirements Summary ── */
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">Message Types</h3>
+              <ul className="text-sm space-y-1">
+                {[
+                  { code: 'A01', desc: 'Admit/Visit Notification' },
+                  { code: 'A03', desc: 'Discharge/End Visit' },
+                  { code: 'A05', desc: 'Pre-Admit' },
+                  { code: 'A08', desc: 'Update Patient Information' },
+                ].map((msg) => (
+                  <li
+                    key={msg.code}
+                    onClick={(e) => showExplainer(msg.code, e)}
+                    className={`text-gray-900 ${
+                      explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
+                    }`}
+                  >
+                    {msg.code} - {msg.desc}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">HL7 Segments</h3>
+              <ul className="text-sm space-y-1">
+                {[
+                  { code: 'MSH', desc: 'Message Header' },
+                  { code: 'EVN', desc: 'Event Type' },
+                  { code: 'PID', desc: 'Patient Identification' },
+                  { code: 'PV1', desc: 'Patient Visit' },
+                  { code: 'ZAA', desc: 'Behavioral Health (52 fields)' },
+                  { code: 'ZBB', desc: 'Preadmission Screening (V2.1 NEW)' },
+                  { code: 'DG1', desc: 'Diagnosis' },
+                  { code: 'IN1', desc: 'Insurance' },
+                ].map((seg) => (
+                  <li
+                    key={seg.code}
+                    onClick={(e) => showExplainer(seg.code, e)}
+                    className={`text-gray-900 ${
+                      explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
+                    }`}
+                  >
+                    {seg.code} - {seg.desc}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">Validation</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                {[
+                  '70+ DBHDS Business Rules',
+                  'Required field validation',
+                  'Code table lookups',
+                  'Cross-field logic checks',
+                  'Date range validation',
+                ].map((item) => (
+                  <li
+                    key={item}
+                    onClick={(e) => showExplainer(item, e)}
+                    className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">ACK/NAK Responses</h3>
+              <ul className="text-sm space-y-1">
+                {[
+                  { code: 'AA', desc: 'Application Accept' },
+                  { code: 'AE', desc: 'Application Error (Warning)' },
+                  { code: 'AR', desc: 'Application Reject (Fatal)' },
+                ].map((ack) => (
+                  <li
+                    key={ack.code}
+                    onClick={(e) => showExplainer(ack.code, e)}
+                    className={`text-gray-900 ${
+                      explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
+                    }`}
+                  >
+                    {ack.code} - {ack.desc}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 mb-2">Error Sources</h3>
+              <ul className="text-sm text-gray-900 space-y-1">
+                {[
+                  'Pre-flight validation',
+                  'State NAK rejections',
+                ].map((item) => (
+                  <li
+                    key={item}
+                    onClick={(e) => showExplainer(item, e)}
+                    className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
-          <div>
-            <h3 className="font-bold text-gray-900 mb-2">Validation</h3>
-            <ul className="text-sm text-gray-900 space-y-1">
-              {[
-                '70+ DBHDS Business Rules',
-                'Required field validation',
-                'Code table lookups',
-                'Cross-field logic checks',
-                'Date range validation',
-              ].map((item) => (
-                <li
-                  key={item}
-                  onClick={(e) => showExplainer(item, e)}
-                  className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
-                >
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className="font-bold text-gray-900 mb-2">ACK/NAK Responses</h3>
-            <ul className="text-sm space-y-1">
-              {[
-                { code: 'AA', desc: 'Application Accept' },
-                { code: 'AE', desc: 'Application Error (Warning)' },
-                { code: 'AR', desc: 'Application Reject (Fatal)' },
-              ].map((ack) => (
-                <li
-                  key={ack.code}
-                  onClick={(e) => showExplainer(ack.code, e)}
-                  className={`text-gray-900 ${
-                    explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''
-                  }`}
-                >
-                  {ack.code} - {ack.desc}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className="font-bold text-gray-900 mb-2">Error Sources</h3>
-            <ul className="text-sm text-gray-900 space-y-1">
-              {[
-                'Pre-flight validation',
-                'State NAK rejections',
-              ].map((item) => (
-                <li
-                  key={item}
-                  onClick={(e) => showExplainer(item, e)}
-                  className={explainerMode ? 'cursor-help bg-yellow-50 px-2 py-1 rounded hover:bg-yellow-100 -mx-2' : ''}
-                >
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* AI Explainer Mode Indicator */}
