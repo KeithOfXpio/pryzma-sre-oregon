@@ -127,11 +127,6 @@ export default function NavBar() {
               <span className="text-blue-900 font-bold text-lg">P</span>
             </div>
             <span className="font-bold text-base hidden sm:block">Pryzma SRE</span>
-            {currentCustomer?.agency_reporting_code && (
-              <span className="text-xs bg-blue-800 border border-blue-600 px-2 py-0.5 rounded-full hidden md:block">
-                {currentCustomer.name} ({currentCustomer.agency_reporting_code})
-              </span>
-            )}
           </Link>
 
           {/* Navigation Links */}
@@ -139,8 +134,8 @@ export default function NavBar() {
             {/* ── Submission Type Selector ── */}
             {availableTypes.length > 1 ? (
               <NavDropdown
-                label={currentType?.display_name || 'ADT HL7'}
-                buttonClassName={`min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-bold text-center transition-colors flex items-center justify-center gap-1 ${
+                label={typeCode === 'vides' ? 'VIDES' : typeCode === 'isp' ? 'ISP' : (currentType?.display_name || 'ADT HL7')}
+                buttonClassName={`min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center transition-colors flex items-center justify-center gap-1 ${
                   typeCode === 'vides'
                     ? 'bg-teal-600 hover:bg-teal-500'
                     : typeCode === 'isp'
@@ -180,7 +175,7 @@ export default function NavBar() {
                 ))}
               </NavDropdown>
             ) : (
-              <span className="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-bold text-center bg-accent flex items-center justify-center gap-1">
+              <span className="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-accent flex items-center justify-center gap-1">
                 {currentType?.display_name || 'ADT HL7'}
               </span>
             )}

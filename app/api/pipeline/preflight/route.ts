@@ -1,5 +1,16 @@
 // Pryzma SRE - Pre-flight Validation API
-// Part of the two-phase batch workflow (11am preflight -> 3pm submission)
+//
+// PIPELINE ROLE: ERROR FIX — validates records without submitting.
+// Part of the two-phase batch workflow (11am preflight -> 3pm submission).
+//
+// Pre-Flight runs validation as a dry run, generates fix files for staff
+// to correct errors in their EHR, and supports "Retry Failed" to re-check
+// previously failed records. This is the ERROR FIX step — distinct from
+// the Pending page (GATEKEEPER) which controls release timing.
+//
+// ADT: Validates against DBHDS rules, generates HL7-referenced fix files.
+// VIDES: Validates against WaMS rules (matching IDs, assessment completeness,
+//   age checks), generates assessment-specific fix files.
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute, runTransaction, agencyQueries, customerQueries, holdQueueQueries } from '@/lib/db';
 import {

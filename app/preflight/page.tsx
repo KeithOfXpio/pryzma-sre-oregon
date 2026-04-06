@@ -1,9 +1,46 @@
 'use client';
 
+/* Pre-Flight Dashboard — /preflight
+ *
+ * PIPELINE ROLE: ERROR FIX step.
+ *
+ * Pre-Flight is where data quality staff identify and correct errors
+ * BEFORE records enter the submission pipeline. It is NOT a gatekeeper
+ * — that role belongs to the Pending page.
+ *
+ * Core responsibilities:
+ *  1. Run validation (dry run) against agency rules without submitting
+ *  2. Surface errors with severity (FATAL blocks submission, WARNING
+ *     flags for review) and show exactly which fields need correction
+ *  3. Generate downloadable fix files (XLSX/CSV) so staff can track
+ *     what needs correcting in their EHR (NextGen)
+ *  4. Provide a "Fix" action per record to mark corrections applied
+ *  5. Provide "Retry Failed" to re-validate previously failed records
+ *     and verify that corrections in the EHR have cleared the errors
+ *  6. Track preflight batch history — trend of error counts over time
+ *     so staff can see whether data quality is improving
+ *
+ * ADT mode: Validates patient demographics, visit data, ZAA segment
+ *   fields against DBHDS rules. Fix files contain HL7 field references.
+ *
+ * VIDES mode: Validates assessment records against WaMS rules —
+ *   matching identifiers (Medicaid/SSN/PersonID), assessment type vs.
+ *   age, section completeness, value ranges. Fix files contain
+ *   assessment-specific fields.
+ *
+ * Compare with Pending (/pending): Pending is the GATEKEEPER — it
+ * holds validated records and controls WHEN they are released for
+ * submission (scheduled or manual). Pre-Flight is the ERROR FIX step
+ * that happens BEFORE records ever reach Pending.
+ */
+
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/PageHeader';
+import Button from '@/components/ui/Button';
+import InteractionModal from '@/components/ui/InteractionModal';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { useSubmissionType } from '@/lib/submission-type-context';
 
 interface PreflightBatch {
   id: number;
@@ -74,6 +111,7 @@ interface PreflightData {
 }
 
 export default function PreflightDashboard() {
+  const { typeCode, isVIDES } = useSubmissionType();
   const [data, setData] = useState<PreflightData | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,11 +121,44 @@ export default function PreflightDashboard() {
   const [activeTab, setActiveTab] = useState<'preflight' | 'state_nak'>('preflight');
   const [stateNakErrors, setStateNakErrors] = useState<PreflightError[]>([]);
 
+  // Fix modal state
+  const [fixModalOpen, setFixModalOpen] = useState(false);
+  const [fixModalErrorId, setFixModalErrorId] = useState<number | null>(null);
+  const [fixModalValue, setFixModalValue] = useState('');
+  const [fixModalOriginal, setFixModalOriginal] = useState('');
+  const [fixModalField, setFixModalField] = useState('');
+
+  const openFixModal = (errId: number, originalValue: string | null, fieldName: string) => {
+    setFixModalErrorId(errId);
+    setFixModalValue(originalValue || '');
+    setFixModalOriginal(originalValue || '(empty)');
+    setFixModalField(fieldName);
+    setFixModalOpen(true);
+  };
+
+  const closeFixModal = () => {
+    setFixModalOpen(false);
+    setFixModalErrorId(null);
+    setFixModalValue('');
+    setFixModalOriginal('');
+    setFixModalField('');
+  };
+
+  const confirmFix = () => {
+    if (fixModalErrorId !== null && fixModalValue) {
+      handleMarkFixed(fixModalErrorId, fixModalValue);
+      closeFixModal();
+    }
+  };
+
+  // VIDES and ADT use separate preflight API endpoints
+  const preflightApiBase = isVIDES ? '/api/pipeline/preflight/vides' : '/api/pipeline/preflight';
+
   const fetchData = useCallback(async () => {
     try {
       const url = selectedBatchId
-        ? `/api/pipeline/preflight?id=${selectedBatchId}&error_source=preflight`
-        : '/api/pipeline/preflight?error_source=preflight';
+        ? `${preflightApiBase}?id=${selectedBatchId}&error_source=preflight`
+        : `${preflightApiBase}?error_source=preflight`;
 
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch preflight data');
@@ -100,7 +171,7 @@ export default function PreflightDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [selectedBatchId]);
+  }, [selectedBatchId, preflightApiBase]);
 
   const fetchStateNakErrors = useCallback(async () => {
     try {
@@ -116,13 +187,13 @@ export default function PreflightDashboard() {
 
   useEffect(() => {
     fetchData();
-    fetchStateNakErrors();
+    if (!isVIDES) fetchStateNakErrors(); // VIDES has no state NAK concept
     const interval = setInterval(() => {
       fetchData();
-      fetchStateNakErrors();
+      if (!isVIDES) fetchStateNakErrors();
     }, 30000); // Refresh every 30 seconds
     return () => clearInterval(interval);
-  }, [fetchData, fetchStateNakErrors]);
+  }, [fetchData, fetchStateNakErrors, isVIDES]);
 
   // Update countdown timer
   useEffect(() => {
@@ -151,7 +222,7 @@ export default function PreflightDashboard() {
   const handleRunPreflight = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/pipeline/preflight', {
+      const response = await fetch(preflightApiBase, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ generateFile: true, sendNotifications: true }),
@@ -172,7 +243,7 @@ export default function PreflightDashboard() {
   const handleMarkFixed = async (errorId: number, fixedValue: string) => {
     setFixingErrors(prev => new Set(prev).add(errorId));
     try {
-      const response = await fetch('/api/pipeline/preflight', {
+      const response = await fetch(preflightApiBase, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -230,8 +301,10 @@ export default function PreflightDashboard() {
   const batch = data?.batch;
   const errors = data?.errors || [];
   const progress = data?.progress;
-  const fatalErrors = errors.filter(e => e.priority === 1 && e.status === 'pending');
-  const warnings = errors.filter(e => e.priority > 1 && e.status === 'pending');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fatalErrors = errors.filter((e: any) => isVIDES ? (e.severity === 'FATAL' && e.status === 'pending') : (e.priority === 1 && e.status === 'pending'));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const warnings = errors.filter((e: any) => isVIDES ? (e.severity === 'WARNING' && e.status === 'pending') : (e.priority > 1 && e.status === 'pending'));
   const fixedErrors = errors.filter(e => e.status === 'fixed');
 
   // State NAK error stats
@@ -244,8 +317,8 @@ export default function PreflightDashboard() {
         {/* Header */}
         <div className="mb-8">
           <PageHeader
-            title="Pre-flight Dashboard"
-            subtitle="11am validation | 3pm submission to DBHDS"
+            title={isVIDES ? 'VIDES Pre-flight Dashboard' : 'Pre-flight Dashboard'}
+            subtitle={isVIDES ? 'WaMS assessment validation — matching identifiers, section completeness, value ranges' : '11am validation | 3pm submission to DBHDS'}
             icon={<ShieldCheckIcon className="w-7 h-7" />}
             actions={
               <button
@@ -253,7 +326,7 @@ export default function PreflightDashboard() {
                 disabled={loading}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-primary text-white rounded hover:bg-primary-hover disabled:opacity-50 transition-colors"
               >
-                {loading ? 'Running...' : 'Run Pre-flight Now'}
+                {loading ? 'Running...' : isVIDES ? 'Run VIDES Pre-flight' : 'Run Pre-flight Now'}
               </button>
             }
           />
@@ -278,23 +351,38 @@ export default function PreflightDashboard() {
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg shadow-lg p-6 border border-purple-200">
-            <div className="text-sm font-semibold text-purple-700 mb-1">State NAK Errors</div>
-            <div className="text-3xl font-bold text-purple-900">
-              {pendingStateNakErrors.length}
+          {isVIDES ? (
+            <div className="bg-gradient-to-br from-teal-50 to-teal-100 rounded-lg shadow-lg p-6 border border-teal-200">
+              <div className="text-sm font-semibold text-teal-700 mb-1">Assessment Breakdown</div>
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              <div className="flex gap-3 mt-2 text-sm font-medium">
+                <span className="text-blue-600">{(data as any)?.batch?.adult_count ?? 0} Adult</span>
+                <span className="text-purple-600">{(data as any)?.batch?.child_count ?? 0} Child</span>
+                <span className="text-pink-600">{(data as any)?.batch?.infant_count ?? 0} Infant</span>
+              </div>
+              <div className="text-sm text-teal-700 mt-2">
+                WaMS VIDES assessments
+              </div>
             </div>
-            <div className="text-sm text-purple-700 mt-2">
-              From DBHDS rejections
+          ) : (
+            <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg shadow-lg p-6 border border-purple-200">
+              <div className="text-sm font-semibold text-purple-700 mb-1">State NAK Errors</div>
+              <div className="text-3xl font-bold text-purple-900">
+                {pendingStateNakErrors.length}
+              </div>
+              <div className="text-sm text-purple-700 mt-2">
+                From DBHDS rejections
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg shadow-lg p-6 border border-orange-200">
             <div className="text-sm font-semibold text-orange-700 mb-1">Total Pending Fixes</div>
             <div className="text-3xl font-bold text-orange-900">
-              {totalPendingErrors}
+              {isVIDES ? errors.filter(e => e.status === 'pending').length : totalPendingErrors}
             </div>
             <div className="text-sm text-orange-700 mt-2">
-              Across all error sources
+              {isVIDES ? 'VIDES validation errors' : 'Across all error sources'}
             </div>
           </div>
         </div>
@@ -311,20 +399,26 @@ export default function PreflightDashboard() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-lg shadow p-6">
-                <div className="text-sm font-semibold text-gray-700 mb-1">Submission Deadline</div>
-                <div className="text-lg font-bold text-orange-600">{timeRemaining}</div>
-                <div className="text-sm text-gray-700 mt-2">
-                  {new Date(batch.scheduled_submission_time).toLocaleTimeString()}
+              {!isVIDES && (
+                <div className="bg-white rounded-lg shadow p-6">
+                  <div className="text-sm font-semibold text-gray-700 mb-1">Submission Deadline</div>
+                  <div className="text-lg font-bold text-orange-600">{timeRemaining}</div>
+                  <div className="text-sm text-gray-700 mt-2">
+                    {batch.scheduled_submission_time ? new Date(batch.scheduled_submission_time).toLocaleTimeString() : '—'}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="bg-white rounded-lg shadow p-6">
-                <div className="text-sm font-semibold text-gray-700 mb-1">Total Records</div>
-                <div className="text-3xl font-bold text-gray-900">{batch.total_records}</div>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <div className="text-sm font-semibold text-gray-700 mb-1">{isVIDES ? 'Total Assessments' : 'Total Records'}</div>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <div className="text-3xl font-bold text-gray-900">{isVIDES ? (batch as any).total_assessments : batch.total_records}</div>
                 <div className="flex gap-4 mt-2 text-sm font-medium">
-                  <span className="text-green-600">{batch.valid_records} valid</span>
-                  <span className="text-red-600">{batch.error_records} errors</span>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  <span className="text-green-600">{isVIDES ? (batch as any).valid_assessments : batch.valid_records} valid</span>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  <span className="text-red-600">{isVIDES ? (batch as any).error_assessments : batch.error_records} errors</span>
                 </div>
               </div>
 
@@ -350,7 +444,9 @@ export default function PreflightDashboard() {
                       {fatalErrors.length} fatal error{fatalErrors.length !== 1 ? 's' : ''} require attention
                     </div>
                     <div className="text-sm text-red-700">
-                      Records with unfixed fatal errors will NOT be submitted today
+                      {isVIDES
+                        ? 'Assessments with unfixed fatal errors will NOT be staged for submission'
+                        : 'Records with unfixed fatal errors will NOT be submitted today'}
                     </div>
                   </div>
                 </div>
@@ -367,52 +463,56 @@ export default function PreflightDashboard() {
               <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6 flex items-center gap-3">
                 <span className="text-2xl">&#10003;</span>
                 <div>
-                  <div className="font-semibold text-green-800">All records ready for submission</div>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  <div className="font-semibold text-green-800">{isVIDES ? 'All assessments ready for staging' : 'All records ready for submission'}</div>
                   <div className="text-sm text-green-700">
-                    {batch.valid_records} records will be submitted at 3pm
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {isVIDES ? `${(batch as any).valid_assessments} assessments ready to stage` : `${batch.valid_records} records will be submitted at 3pm`}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Notification Status */}
-            <div className="bg-white rounded-lg shadow mb-8">
-              <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-                <h2 className="text-lg font-semibold text-gray-900">Notification Status</h2>
-                <button
-                  onClick={handleRetryNotifications}
-                  className="text-sm text-blue-600 hover:text-blue-800"
-                >
-                  Retry Failed
-                </button>
-              </div>
-              <div className="p-6">
-                <div className="grid grid-cols-3 gap-4">
-                  {['email', 'sftp', 'api_push'].map(type => {
-                    const notification = data?.notifications?.find(n => n.notification_type === type);
-                    const status = notification?.status || 'pending';
-                    // Use full Tailwind class names for JIT compiler
-                    const statusBgClass = status === 'sent' ? 'bg-green-500' : status === 'failed' ? 'bg-red-500' : 'bg-yellow-500';
+            {/* Notification Status — ADT only (VIDES doesn't have SFTP/email/API push in preflight) */}
+            {!isVIDES && (
+              <div className="bg-white rounded-lg shadow mb-8">
+                <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+                  <h2 className="text-lg font-semibold text-gray-900">Notification Status</h2>
+                  <button
+                    onClick={handleRetryNotifications}
+                    className="text-sm text-blue-600 hover:text-blue-800"
+                  >
+                    Retry Failed
+                  </button>
+                </div>
+                <div className="p-6">
+                  <div className="grid grid-cols-3 gap-4">
+                    {['email', 'sftp', 'api_push'].map(type => {
+                      const notification = data?.notifications?.find(n => n.notification_type === type);
+                      const status = notification?.status || 'pending';
+                      // Use full Tailwind class names for JIT compiler
+                      const statusBgClass = status === 'sent' ? 'bg-green-500' : status === 'failed' ? 'bg-red-500' : 'bg-yellow-500';
 
-                    return (
-                      <div key={type} className="flex items-center gap-3">
-                        <div className={`w-3 h-3 rounded-full ${statusBgClass}`}></div>
-                        <div>
-                          <div className="font-semibold text-gray-900 capitalize">
-                            {type.replace('_', ' ')}
-                          </div>
-                          <div className="text-sm text-gray-700">
-                            {status === 'sent' && notification?.sent_at
-                              ? new Date(notification.sent_at).toLocaleTimeString()
-                              : status}
+                      return (
+                        <div key={type} className="flex items-center gap-3">
+                          <div className={`w-3 h-3 rounded-full ${statusBgClass}`}></div>
+                          <div>
+                            <div className="font-semibold text-gray-900 capitalize">
+                              {type.replace('_', ' ')}
+                            </div>
+                            <div className="text-sm text-gray-700">
+                              {status === 'sent' && notification?.sent_at
+                                ? new Date(notification.sent_at).toLocaleTimeString()
+                                : status}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Tabs */}
             <div className="bg-white rounded-lg shadow mb-8">
@@ -426,28 +526,30 @@ export default function PreflightDashboard() {
                         : 'text-gray-600 hover:text-gray-800'
                     }`}
                   >
-                    Pre-flight Errors
+                    {isVIDES ? 'VIDES Validation Errors' : 'Pre-flight Errors'}
                     {errors.filter(e => e.status === 'pending').length > 0 && (
                       <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-blue-100 text-blue-800">
                         {errors.filter(e => e.status === 'pending').length}
                       </span>
                     )}
                   </button>
-                  <button
-                    onClick={() => setActiveTab('state_nak')}
-                    className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
-                      activeTab === 'state_nak'
-                        ? 'text-purple-600 border-b-2 border-purple-600'
-                        : 'text-gray-600 hover:text-gray-800'
-                    }`}
-                  >
-                    State Rejections (NAK)
-                    {pendingStateNakErrors.length > 0 && (
-                      <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
-                        {pendingStateNakErrors.length}
-                      </span>
-                    )}
-                  </button>
+                  {!isVIDES && (
+                    <button
+                      onClick={() => setActiveTab('state_nak')}
+                      className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
+                        activeTab === 'state_nak'
+                          ? 'text-purple-600 border-b-2 border-purple-600'
+                          : 'text-gray-600 hover:text-gray-800'
+                      }`}
+                    >
+                      State Rejections (NAK)
+                      {pendingStateNakErrors.length > 0 && (
+                        <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
+                          {pendingStateNakErrors.length}
+                        </span>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -455,105 +557,176 @@ export default function PreflightDashboard() {
             {/* Pre-flight Errors Tab */}
             {activeTab === 'preflight' && errors.length > 0 && (
               <div className="bg-white rounded-lg shadow">
-                <div className="px-6 py-4 border-b border-gray-200 bg-blue-50">
-                  <h2 className="text-lg font-semibold text-blue-900">Pre-flight Validation Errors</h2>
+                <div className={`px-6 py-4 border-b border-gray-200 ${isVIDES ? 'bg-teal-50' : 'bg-blue-50'}`}>
+                  <h2 className={`text-lg font-semibold ${isVIDES ? 'text-teal-900' : 'text-blue-900'}`}>
+                    {isVIDES ? 'VIDES Assessment Validation Errors' : 'Pre-flight Validation Errors'}
+                  </h2>
                   <div className="flex gap-4 mt-2 text-sm">
                     <span className="text-red-600">{fatalErrors.length} fatal</span>
                     <span className="text-yellow-600">{warnings.length} warnings</span>
                     <span className="text-green-600">{fixedErrors.length} fixed</span>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
+                <div className={isVIDES ? '' : 'overflow-x-auto'}>
+                  <table className={`w-full ${isVIDES ? 'table-fixed' : ''}`}>
                     <thead className="bg-gray-100">
-                      <tr>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Priority</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Age</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Type</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Patient</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Visit</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Field</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Current Value</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Error</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Action</th>
-                      </tr>
+                      {isVIDES ? (
+                        <tr>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '7%' }}>Severity</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '4%' }}>Age</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '7%' }}>Type</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '13%' }}>Patient</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '15%' }}>Section / Field</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '6%' }}>Value</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '14%' }}>Identifiers</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '28%' }}>Error</th>
+                          <th className="px-2 py-2 text-left text-xs font-bold text-gray-700 uppercase" style={{ width: '6%' }}>Status</th>
+                        </tr>
+                      ) : (
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Priority</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Age</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Type</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Patient</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Visit</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Field</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Current Value</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Error</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
+                          <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Action</th>
+                        </tr>
+                      )}
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {errors.slice(0, 50).map(err => (
+                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                      {errors.slice(0, 50).map((err: any) => (
                         <tr key={err.id} className={err.status === 'fixed' ? 'bg-green-50' : ''}>
-                          <td className="px-4 py-3">
-                            <span className={`px-2 py-1 text-xs font-medium rounded ${
-                              err.priority === 1
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-yellow-100 text-yellow-800'
-                            }`}>
-                              {err.priority === 1 ? 'FATAL' : 'WARNING'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            {(() => {
-                              const daysOld = err.days_old || 0;
-                              if (daysOld < 1) return <span className="px-2 py-1 text-xs font-medium rounded bg-green-100 text-green-800">NEW</span>;
-                              if (daysOld <= 3) return <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-800">{daysOld}d</span>;
-                              if (daysOld <= 7) return <span className="px-2 py-1 text-xs font-medium rounded bg-yellow-100 text-yellow-800">{daysOld}d</span>;
-                              if (daysOld <= 14) return <span className="px-2 py-1 text-xs font-medium rounded bg-orange-100 text-orange-800">{daysOld}d</span>;
-                              return <span className="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-800">{daysOld}d STALE</span>;
-                            })()}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={`px-2 py-1 text-xs font-bold rounded ${
-                              err.message_type === 'A01' ? 'bg-blue-100 text-blue-800' :
-                              err.message_type === 'A03' ? 'bg-purple-100 text-purple-800' :
-                              err.message_type === 'A05' ? 'bg-teal-100 text-teal-800' :
-                              err.message_type === 'A08' ? 'bg-indigo-100 text-indigo-800' :
-                              'bg-gray-100 text-gray-800'
-                            }`}>
-                              {err.message_type || 'A01'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-gray-900">{err.consumer_id}</div>
-                            <div className="text-sm text-gray-700">
-                              {err.last_name}, {err.first_name}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-sm text-gray-900">{err.visit_number}</td>
-                          <td className="px-4 py-3">
-                            <div className="font-mono text-sm text-gray-900">{err.error_field}</div>
-                            <div className="text-xs text-gray-700">{err.error_segment}</div>
-                          </td>
-                          <td className="px-4 py-3 text-sm font-mono text-gray-900">
-                            {err.original_value || '(empty)'}
-                          </td>
-                          <td className="px-4 py-3 text-sm text-gray-800 max-w-xs truncate" title={err.error_message}>
-                            {err.error_message}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={`px-2 py-1 text-xs font-medium rounded ${
-                              err.status === 'fixed'
-                                ? 'bg-green-100 text-green-800'
-                                : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {err.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            {err.status !== 'fixed' && (
-                              <button
-                                onClick={() => {
-                                  const value = prompt('Enter corrected value:', err.original_value || '');
-                                  if (value !== null) {
-                                    handleMarkFixed(err.id, value);
-                                  }
-                                }}
-                                disabled={fixingErrors.has(err.id)}
-                                className="text-sm text-blue-600 hover:text-blue-800 disabled:opacity-50"
-                              >
-                                {fixingErrors.has(err.id) ? 'Saving...' : 'Fix'}
-                              </button>
-                            )}
-                          </td>
+                          {isVIDES ? (
+                            /* ── VIDES row: compact padding (px-2) ── */
+                            <>
+                              <td className="px-2 py-2">
+                                <span className={`px-1.5 py-0.5 text-xs font-medium rounded ${
+                                  err.severity === 'FATAL' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'
+                                }`}>
+                                  {err.severity}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2">
+                                {(() => {
+                                  const d = err.days_old || 0;
+                                  if (d < 1) return <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-green-100 text-green-800">NEW</span>;
+                                  if (d <= 3) return <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-blue-100 text-blue-800">{d}d</span>;
+                                  if (d <= 7) return <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-yellow-100 text-yellow-800">{d}d</span>;
+                                  return <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-red-100 text-red-800">{d}d</span>;
+                                })()}
+                              </td>
+                              <td className="px-2 py-2">
+                                <span className={`px-1.5 py-0.5 text-xs font-bold rounded ${
+                                  err.assessment_type === 'adult' ? 'bg-blue-100 text-blue-800' :
+                                  err.assessment_type === 'child' ? 'bg-purple-100 text-purple-800' :
+                                  err.assessment_type === 'infant' ? 'bg-pink-100 text-pink-800' :
+                                  'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {(err.assessment_type || '?').toUpperCase()}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2">
+                                <div className="font-semibold text-gray-900 text-sm">{err.consumer_id}</div>
+                                <div className="text-xs text-gray-600">{err.last_name}, {err.first_name}</div>
+                              </td>
+                              <td className="px-2 py-2">
+                                <div className="font-mono text-sm text-gray-900">{err.error_field}</div>
+                                <div className="text-xs text-gray-600">{err.error_section}</div>
+                              </td>
+                              <td className="px-2 py-2 text-xs font-mono text-gray-900">
+                                {err.original_value || <span className="text-gray-400">(empty)</span>}
+                              </td>
+                              <td className="px-2 py-2">
+                                <div className="text-xs space-y-0.5">
+                                  {err.medicaid && <div><span className="text-gray-400">MCD:</span> <span className="font-mono">{err.medicaid}</span></div>}
+                                  {err.ssn && <div><span className="text-gray-400">SSN:</span> <span className="font-mono">{err.ssn}</span></div>}
+                                  {err.wams_person_id && <div><span className="text-gray-400">WaMS:</span> <span className="font-mono">{err.wams_person_id}</span></div>}
+                                  {!err.medicaid && !err.ssn && !err.wams_person_id && <span className="text-red-600 font-medium">None</span>}
+                                </div>
+                              </td>
+                              <td className="px-2 py-2 text-xs text-gray-800" title={err.error_message}>
+                                {err.error_message}
+                              </td>
+                              <td className="px-2 py-2">
+                                <span className={`px-1.5 py-0.5 text-xs font-medium rounded ${
+                                  err.status === 'fixed' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {err.status}
+                                </span>
+                              </td>
+                            </>
+                          ) : (
+                            /* ── ADT row: standard padding (px-4) ── */
+                            <>
+                              <td className="px-4 py-3">
+                                <span className={`px-2 py-1 text-xs font-medium rounded ${
+                                  err.priority === 1 ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'
+                                }`}>
+                                  {err.priority === 1 ? 'FATAL' : 'WARNING'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                {(() => {
+                                  const daysOld = err.days_old || 0;
+                                  if (daysOld < 1) return <span className="px-2 py-1 text-xs font-medium rounded bg-green-100 text-green-800">NEW</span>;
+                                  if (daysOld <= 3) return <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-800">{daysOld}d</span>;
+                                  if (daysOld <= 7) return <span className="px-2 py-1 text-xs font-medium rounded bg-yellow-100 text-yellow-800">{daysOld}d</span>;
+                                  if (daysOld <= 14) return <span className="px-2 py-1 text-xs font-medium rounded bg-orange-100 text-orange-800">{daysOld}d</span>;
+                                  return <span className="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-800">{daysOld}d STALE</span>;
+                                })()}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className={`px-2 py-1 text-xs font-bold rounded ${
+                                  err.message_type === 'A01' ? 'bg-blue-100 text-blue-800' :
+                                  err.message_type === 'A03' ? 'bg-purple-100 text-purple-800' :
+                                  err.message_type === 'A05' ? 'bg-teal-100 text-teal-800' :
+                                  err.message_type === 'A08' ? 'bg-indigo-100 text-indigo-800' :
+                                  'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {err.message_type || 'A01'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-gray-900">{err.consumer_id}</div>
+                                <div className="text-sm text-gray-700">{err.last_name}, {err.first_name}</div>
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-900">{err.visit_number}</td>
+                              <td className="px-4 py-3">
+                                <div className="font-mono text-sm text-gray-900">{err.error_field}</div>
+                                <div className="text-xs text-gray-700">{err.error_segment}</div>
+                              </td>
+                              <td className="px-4 py-3 text-sm font-mono text-gray-900">
+                                {err.original_value || '(empty)'}
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-800 max-w-xs truncate" title={err.error_message}>
+                                {err.error_message}
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className={`px-2 py-1 text-xs font-medium rounded ${
+                                  err.status === 'fixed' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {err.status}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                {err.status !== 'fixed' && (
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => openFixModal(err.id, err.original_value, err.error_field)}
+                                    loading={fixingErrors.has(err.id)}
+                                  >
+                                    Fix
+                                  </Button>
+                                )}
+                              </td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -658,18 +831,14 @@ export default function PreflightDashboard() {
                               </td>
                               <td className="px-4 py-3">
                                 {err.status !== 'fixed' && (
-                                  <button
-                                    onClick={() => {
-                                      const value = prompt('Enter corrected value:', err.original_value || '');
-                                      if (value !== null) {
-                                        handleMarkFixed(err.id, value);
-                                      }
-                                    }}
-                                    disabled={fixingErrors.has(err.id)}
-                                    className="text-sm text-purple-600 hover:text-purple-800 disabled:opacity-50"
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => openFixModal(err.id, err.original_value, err.error_field)}
+                                    loading={fixingErrors.has(err.id)}
                                   >
-                                    {fixingErrors.has(err.id) ? 'Saving...' : 'Fix'}
-                                  </button>
+                                    Fix
+                                  </Button>
                                 )}
                               </td>
                             </tr>
@@ -710,23 +879,25 @@ export default function PreflightDashboard() {
                         : 'text-gray-600 hover:text-gray-800'
                     }`}
                   >
-                    Recent Pre-flight Batches
+                    {isVIDES ? 'Recent VIDES Pre-flight Batches' : 'Recent Pre-flight Batches'}
                   </button>
-                  <button
-                    onClick={() => setActiveTab('state_nak')}
-                    className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
-                      activeTab === 'state_nak'
-                        ? 'text-purple-600 border-b-2 border-purple-600'
-                        : 'text-gray-600 hover:text-gray-800'
-                    }`}
-                  >
-                    State Rejections (NAK)
-                    {pendingStateNakErrors.length > 0 && (
-                      <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
-                        {pendingStateNakErrors.length}
-                      </span>
-                    )}
-                  </button>
+                  {!isVIDES && (
+                    <button
+                      onClick={() => setActiveTab('state_nak')}
+                      className={`px-6 py-4 font-semibold text-sm transition-colors relative ${
+                        activeTab === 'state_nak'
+                          ? 'text-purple-600 border-b-2 border-purple-600'
+                          : 'text-gray-600 hover:text-gray-800'
+                      }`}
+                    >
+                      State Rejections (NAK)
+                      {pendingStateNakErrors.length > 0 && (
+                        <span className="ml-2 px-2 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-800">
+                          {pendingStateNakErrors.length}
+                        </span>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -738,7 +909,8 @@ export default function PreflightDashboard() {
                 </div>
             {data?.recentBatches && data.recentBatches.length > 0 ? (
               <div className="divide-y divide-gray-200">
-                {data.recentBatches.map(b => (
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                {data.recentBatches.map((b: any) => (
                   <div
                     key={b.id}
                     className="px-6 py-4 hover:bg-gray-50 cursor-pointer"
@@ -750,11 +922,18 @@ export default function PreflightDashboard() {
                         <div className="text-sm text-gray-700">
                           {new Date(b.created_at).toLocaleString()}
                         </div>
+                        {isVIDES && (
+                          <div className="flex gap-2 mt-1 text-xs">
+                            <span className="text-blue-600">{b.adult_count ?? 0} adult</span>
+                            <span className="text-purple-600">{b.child_count ?? 0} child</span>
+                            <span className="text-pink-600">{b.infant_count ?? 0} infant</span>
+                          </div>
+                        )}
                       </div>
                       <div className="text-right">
                         <div className="flex gap-4 text-sm font-medium">
-                          <span className="text-green-600">{b.valid_records} valid</span>
-                          <span className="text-red-600">{b.error_records} errors</span>
+                          <span className="text-green-600">{isVIDES ? b.valid_assessments : b.valid_records} valid</span>
+                          <span className="text-red-600">{isVIDES ? b.error_assessments : b.error_records} errors</span>
                         </div>
                         <div className={`text-xs mt-1 font-medium ${
                           b.status === 'all_clean' ? 'text-green-600' : 'text-orange-600'
@@ -790,9 +969,10 @@ export default function PreflightDashboard() {
                   </div>
                   <div>
                     <div className="text-2xl font-bold text-gray-900">
-                      {data.summary.total_records}
+                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                      {isVIDES ? (data.summary as any).total_assessments : data.summary.total_records}
                     </div>
-                    <div className="text-xs font-medium text-gray-600">Total Records</div>
+                    <div className="text-xs font-medium text-gray-600">{isVIDES ? 'Total Assessments' : 'Total Records'}</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold text-green-600">
@@ -895,18 +1075,14 @@ export default function PreflightDashboard() {
                               </td>
                               <td className="px-4 py-3">
                                 {err.status !== 'fixed' && (
-                                  <button
-                                    onClick={() => {
-                                      const value = prompt('Enter corrected value:', err.original_value || '');
-                                      if (value !== null) {
-                                        handleMarkFixed(err.id, value);
-                                      }
-                                    }}
-                                    disabled={fixingErrors.has(err.id)}
-                                    className="text-sm text-purple-600 hover:text-purple-800 disabled:opacity-50"
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => openFixModal(err.id, err.original_value, err.error_field)}
+                                    loading={fixingErrors.has(err.id)}
                                   >
-                                    {fixingErrors.has(err.id) ? 'Saving...' : 'Fix'}
-                                  </button>
+                                    Fix
+                                  </Button>
                                 )}
                               </td>
                             </tr>
@@ -934,6 +1110,48 @@ export default function PreflightDashboard() {
           </>
         )}
       </div>
+
+      {/* Fix Error Modal */}
+      <InteractionModal
+        open={fixModalOpen}
+        onClose={closeFixModal}
+        onConfirm={confirmFix}
+        title="Fix Validation Error"
+        confirmLabel="Apply Fix"
+        confirmVariant="primary"
+        confirmDisabled={!fixModalValue.trim()}
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Field</label>
+            <div className="text-sm font-mono bg-gray-50 px-3 py-2 rounded border border-gray-200">
+              {fixModalField}
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Original Value</label>
+            <div className="text-sm font-mono bg-gray-50 px-3 py-2 rounded border border-gray-200 text-gray-500">
+              {fixModalOriginal}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="fix-value-input" className="block text-sm font-medium text-gray-700 mb-1">
+              Corrected Value
+            </label>
+            <input
+              id="fix-value-input"
+              type="text"
+              value={fixModalValue}
+              onChange={(e) => setFixModalValue(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && fixModalValue.trim()) confirmFix();
+              }}
+            />
+          </div>
+        </div>
+      </InteractionModal>
     </div>
   );
 }

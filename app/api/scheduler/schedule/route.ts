@@ -26,8 +26,13 @@ interface Batch {
 }
 
 // GET /api/scheduler/schedule - Get all schedules and recent runs
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    // Pagination for recent runs
+    const { searchParams } = new URL(request.url);
+    const runsLimit = parseInt(searchParams.get('runs_limit') || '10', 10);
+    const runsOffset = parseInt(searchParams.get('runs_offset') || '0', 10);
+
     // Get all batch schedules
     const schedules = await batchScheduleQueries.getAll() as BatchSchedule[];
 
@@ -67,8 +72,8 @@ export async function GET() {
       ),
     };
 
-    // Get recent batches (last 10)
-    const { batches: recentBatches } = await batchQueries.getAll({ limit: 10 }) as { batches: Batch[] };
+    // Get recent batches (paginated)
+    const { batches: recentBatches, total: totalBatches } = await batchQueries.getAll({ limit: runsLimit, offset: runsOffset }) as { batches: Batch[]; total: number };
 
     // Map batches to include schedule name based on time
     const recentRuns = recentBatches.map(batch => {
@@ -103,8 +108,16 @@ export async function GET() {
     const todayRecords = todayBatches.reduce((sum, b) => sum + (b.total_records || 0), 0);
     const todayRejections = todayBatches.reduce((sum, b) => sum + (b.rejected_records || 0), 0);
 
-    // Get pending records count
-    const pendingChanges = await changeLogQueries.getUnprocessed();
+    // Get pending records count — VIDES uses sample data, ADT uses change_log
+    const submissionType = searchParams.get('submission_type') || 'adt';
+    let pendingCount: number;
+    if (submissionType === 'vides') {
+      // Sample data — will be replaced with real VIDES assessment queries once tables are migrated
+      pendingCount = 14;
+    } else {
+      const pendingChanges = await changeLogQueries.getUnprocessed();
+      pendingCount = pendingChanges.length;
+    }
 
     // Get next scheduled run (prioritize preflight workflow)
     const enabledSchedules = schedulesWithNextRun.filter(s => s.enabled);
@@ -120,11 +133,12 @@ export async function GET() {
       schedules: schedulesWithNextRun,
       categorized,
       recentRuns,
+      totalRuns: totalBatches || recentRuns.length,
       stats: {
         todayRuns,
         todayRecords,
         todayRejections,
-        pendingRecords: pendingChanges.length,
+        pendingRecords: pendingCount,
         nextScheduledRun: nextScheduled?.next_run || null,
       },
       workflowMode,

@@ -2233,7 +2233,7 @@ export const holdQueueQueries = {
       hold_until: 'MIN(shq.hold_until)',
       error_count: 'SUM(CASE WHEN shq.validation_passed = FALSE THEN 1 ELSE 0 END)',
       message_count: 'COUNT(*)',
-      status: 'MIN(status_priority)',
+      status: "MIN(CASE shq.hold_status WHEN 'awaiting_document' THEN 1 WHEN 'flagged_for_review' THEN 2 WHEN 'holding' THEN 3 WHEN 'manually_released' THEN 4 ELSE 5 END)",
     };
 
     let orderClause = 'p.last_name ASC, p.first_name ASC';
