@@ -1142,16 +1142,16 @@ export default function PendingDashboard() {
                   <span />
 
                   {/* Message/Assessment ID + type + preflight info */}
-                  <div className="min-w-0 pl-4">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-[var(--text-muted)]">{isVIDES ? 'Record' : 'Msg ID'}</span>
-                      <span className="text-sm text-[var(--text-primary)] font-mono truncate">
+                  <div className="min-w-0 pl-4 overflow-hidden">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs text-[var(--text-muted)] shrink-0">{isVIDES ? 'Record' : 'Msg ID'}</span>
+                      <span className="text-sm text-[var(--text-primary)] font-mono truncate min-w-0">
                         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                         {isVIDES ? ((record as any).record_id || '(pending)') : (record.message_control_id || '(pending)')}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-[var(--text-muted)]">Type</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs text-[var(--text-muted)] shrink-0">Type</span>
                       {isVIDES ? (
                         <span className={`text-xs font-medium ${
                           (record as any).assessment_type === 'adult' ? 'text-blue-600' :
@@ -1180,11 +1180,11 @@ export default function PendingDashboard() {
                     </div>
                   </div>
 
-                  <span className="text-sm text-[var(--text-secondary)]">
+                  <span className="text-sm text-[var(--text-secondary)] truncate min-w-0">
                     {record.consumer_id}
                   </span>
 
-                  <span className="text-sm text-[var(--text-secondary)]">
+                  <span className="text-sm text-[var(--text-secondary)] truncate min-w-0">
                     {formatDate(record.record_date)}
                   </span>
 

@@ -602,16 +602,20 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Get today's preflight (or most recent)
+    // Get today's preflight (or most recent), scoped to customer
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
+    const customerId = searchParams.get('customer_id');
+    const customerCondition = customerId ? 'AND customer_id = $2' : '';
+    const customerParams = customerId ? [todayStart.toISOString(), parseInt(customerId, 10)] : [todayStart.toISOString()];
+
     const recentBatches = await query(
       `SELECT * FROM preflight_batches
-       WHERE created_at >= $1
+       WHERE created_at >= $1 ${customerCondition}
        ORDER BY created_at DESC
        LIMIT 5`,
-      [todayStart.toISOString()]
+      customerParams
     );
 
     // Get summary stats for today
@@ -622,15 +626,23 @@ export async function GET(request: NextRequest) {
         SUM(valid_records) as total_valid,
         SUM(error_records) as total_errors
       FROM preflight_batches
-      WHERE created_at >= $1
-    `, [todayStart.toISOString()]);
+      WHERE created_at >= $1 ${customerCondition}
+    `, customerParams);
 
-    // Get overall pending error count
-    const pendingErrors = await queryOne<{ count: string }>(`
-      SELECT COUNT(*) as count
-      FROM preflight_error_status
-      WHERE status = 'pending'
-    `);
+    // Get overall pending error count, scoped to customer via preflight_batches
+    const pendingErrors = customerId
+      ? await queryOne<{ count: string }>(`
+          SELECT COUNT(*) as count
+          FROM preflight_error_status pes
+          JOIN preflight_batches pb ON pes.preflight_batch_id = pb.id
+          WHERE pes.status = 'pending'
+            AND pb.customer_id = $1
+        `, [parseInt(customerId, 10)])
+      : await queryOne<{ count: string }>(`
+          SELECT COUNT(*) as count
+          FROM preflight_error_status
+          WHERE status = 'pending'
+        `);
 
     return NextResponse.json({
       recentBatches,
