@@ -11,13 +11,18 @@
  *
  * KEY DESIGN DECISIONS:
  *
+ * SERVER-SIDE GROUPING — The API returns pre-grouped rows (one per
+ * patient) with aggregate stats. Individual messages are fetched
+ * on demand when a group is expanded. This keeps the initial load
+ * fast even with thousands of records.
+ *
+ * SORTABLE COLUMN HEADERS — Click a column header to sort groups.
+ * Click again to toggle direction. Shift+click a second column
+ * for a secondary (tiebreaker) sort.
+ *
  * ADT_COLORS / adtColor() — Maps HL7 ADT message types (A01, A03,
  * A05, A08) to Tailwind classes backed by CSS custom properties
  * defined in globals.css (--adt-admit, --adt-discharge, etc.).
- * The same tokens are used on the Dashboard stat cards, so colors
- * stay consistent across pages.  To add a new message type, add
- * CSS vars in globals.css, Tailwind entries in tailwind.config.ts,
- * and a row here in ADT_COLORS.
  *
  * document_gate — A computed field, NOT a direct DB column.  The API
  * route (/api/pending/route.ts) derives it from two real columns:
@@ -35,17 +40,38 @@ import {
   Button,
   Card,
   StatusBadge,
-  ConfirmDialog,
+  InteractionModal,
   Drawer,
   Pagination,
   AlertBanner,
 } from '@/components/ui';
 import type { ButtonVariant } from '@/components/ui';
 import PageHeader from '@/components/PageHeader';
-import { ClockIcon as HeroClockIcon, CalendarDaysIcon, XMarkIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { ClockIcon as HeroClockIcon, CalendarDaysIcon, ExclamationTriangleIcon, BellAlertIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 
 /* ── Types ── */
 
+/** Server-side patient group (one row per patient from listGrouped) */
+interface PatientGroup {
+  patient_id: number;
+  patient_name: string;
+  consumer_id: string;
+  message_count: number;
+  earliest_date: string;
+  latest_date: string;
+  earliest_hold_until: string;
+  latest_hold_until: string;
+  worst_status: string;
+  error_count: number;
+  warning_count: number;
+  doc_pending_count: number;
+  preflight_batch_id: number | null;
+  preflight_id: string | null;
+  primary_message_type: string;
+  primary_message_type_label: string;
+}
+
+/** Individual message within an expanded group */
 interface PendingRecord {
   id: number;
   message_control_id: string;
@@ -74,6 +100,17 @@ interface PendingRecord {
   demographics?: Record<string, string>;
   visit_info?: Record<string, string>;
   hold_history?: Array<{ action: string; user: string; timestamp: string; notes?: string }>;
+  preflight_batch_id?: number | null;
+  preflight_id?: string | null;
+  preflight_error_count?: number;
+  preflight_warning_count?: number;
+  // Data Currency timestamps (from detail endpoint)
+  visit_ng_created?: string | null;
+  visit_ng_modified?: string | null;
+  patient_ng_created?: string | null;
+  patient_ng_modified?: string | null;
+  preflight_batched_at?: string | null;
+  hl7_sent_at?: string | null;
 }
 
 interface PendingSummary {
@@ -81,15 +118,6 @@ interface PendingSummary {
   awaiting_document: number;
   flagged_for_review: number;
   total_active: number;
-}
-
-interface PendingListResponse {
-  records: PendingRecord[];
-  total: number;
-  limit: number;
-  offset: number;
-  summary: PendingSummary;
-  lock_warning?: string;
 }
 
 interface Filters {
@@ -103,6 +131,13 @@ interface Filters {
   search: string;
 }
 
+interface SortState {
+  sort_by: string;
+  sort_dir: 'asc' | 'desc';
+  sort2_by: string;
+  sort2_dir: 'asc' | 'desc';
+}
+
 interface ActionDialog {
   action: 'release' | 'extend' | 'flag' | 'release_group';
   record?: PendingRecord;
@@ -110,6 +145,7 @@ interface ActionDialog {
   groupPatientName?: string;
   groupDate?: string;
   groupCount?: number;
+  patientId?: number;
 }
 
 /* ── ADT Message Type Colors ──────────────────────────────────────────
@@ -142,17 +178,26 @@ const DEFAULT_FILTERS: Filters = {
   search: '',
 };
 
+const DEFAULT_SORT: SortState = {
+  sort_by: 'hold_until',
+  sort_dir: 'asc',
+  sort2_by: '',
+  sort2_dir: 'asc',
+};
+
 const DEFAULT_LIMIT = 50;
 
-function formatDate(iso: string): string {
+function formatDate(iso: string | null | undefined): string {
   if (!iso) return '--';
   const d = new Date(iso);
+  if (isNaN(d.getTime())) return '--';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '--';
   const d = new Date(iso);
+  if (isNaN(d.getTime())) return '--';
   return d.toLocaleString('en-US', {
     month: 'short', day: 'numeric', year: 'numeric',
     hour: 'numeric', minute: '2-digit',
@@ -168,13 +213,25 @@ function daysRemaining(holdUntil: string): number {
 
 function daysRemainingLabel(holdUntil: string): string {
   const days = daysRemaining(holdUntil);
-  if (days === 0) return 'Expiring today';
+  if (days === 0) return 'Ready';
   if (days === 1) return '1 day left';
   return `${days} days left`;
 }
 
-function groupKey(record: PendingRecord): string {
-  return `${record.patient_id}-${record.record_date}`;
+/** Left-border color based on validation status */
+function validationBorderClass(record: PendingRecord): string {
+  if (daysRemaining(record.hold_until) === 0 && record.validation_passed !== false) return 'border-l-4 border-l-blue-500';
+  if (record.validation_passed === false || record.validation_status === 'failed') return 'border-l-4 border-l-red-500';
+  if ((record.preflight_error_count || 0) > 0) return 'border-l-4 border-l-amber-500';
+  return 'border-l-4 border-l-green-500';
+}
+
+/** Left-border color for a patient group row */
+function groupBorderClass(group: PatientGroup): string {
+  if (group.error_count > 0) return 'border-l-4 border-l-red-500';
+  if (group.warning_count > 0) return 'border-l-4 border-l-amber-500';
+  if (daysRemaining(group.earliest_hold_until) === 0) return 'border-l-4 border-l-blue-500';
+  return 'border-l-4 border-l-green-500';
 }
 
 /* ── Icons ── */
@@ -187,6 +244,16 @@ function ChevronIcon({ expanded }: { expanded: boolean }) {
     >
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
     </svg>
+  );
+}
+
+function SortArrow({ active, dir, secondary }: { active: boolean; dir: 'asc' | 'desc'; secondary?: boolean }) {
+  if (!active) return null;
+  return (
+    <span className={`inline-flex items-center ml-0.5 ${secondary ? 'text-blue-400' : 'text-primary'}`}>
+      {dir === 'asc' ? '▲' : '▼'}
+      {secondary && <span className="text-[9px] ml-0.5 font-bold">2</span>}
+    </span>
   );
 }
 
@@ -219,25 +286,45 @@ function LoadingSpinner() {
   );
 }
 
+/* ── Sortable Column Header ── */
+
+const SORT_COLUMNS: { key: string; label: string; className?: string }[] = [
+  { key: 'patient_name', label: 'Patient / Message' },
+  { key: 'consumer_id', label: 'Consumer ID' },
+  { key: 'date', label: 'Date' },
+  { key: 'status', label: 'Status' },
+  { key: 'hold_until', label: 'Hold Until' },
+  { key: 'error_count', label: 'Validation' },
+  { key: 'batch', label: 'Batch' },
+];
+
 /* ── Main Component ── */
 
 export default function PendingDashboard() {
   const { customerId, currentCustomer, currentAgency, brandColor } = useRole();
 
-  // Data
-  const [records, setRecords] = useState<PendingRecord[]>([]);
-  const [total, setTotal] = useState(0);
+  // Data — server-side groups
+  const [groups, setGroups] = useState<PatientGroup[]>([]);
+  const [totalGroups, setTotalGroups] = useState(0);
+  const [totalMessages, setTotalMessages] = useState(0);
   const [summary, setSummary] = useState<PendingSummary>({ holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 });
   const [lockWarning, setLockWarning] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dbUnavailable, setDbUnavailable] = useState(false);
-  // Filters + pagination
+
+  // Expanded group messages cache: patient_id -> messages[]
+  const [groupMessages, setGroupMessages] = useState<Map<number, PendingRecord[]>>(new Map());
+  const [loadingGroups, setLoadingGroups] = useState<Set<number>>(new Set());
+
+  // Filters + pagination + sort
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
   const [offset, setOffset] = useState(0);
   const limit = DEFAULT_LIMIT;
+
   // UI state
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
   const [selectedRecord, setSelectedRecord] = useState<PendingRecord | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionDialog, setActionDialog] = useState<ActionDialog | null>(null);
@@ -248,6 +335,16 @@ export default function PendingDashboard() {
   // Hold Duration modal
   const [showHoldDuration, setShowHoldDuration] = useState(false);
   const [holdDays, setHoldDays] = useState(3);
+
+  // Notification modal
+  const [notifyModal, setNotifyModal] = useState<{
+    mode: 'batch' | 'single';
+    patientGroup?: PatientGroup;
+    record?: PendingRecord;
+  } | null>(null);
+  const [notifyMessage, setNotifyMessage] = useState('');
+  const [notifyLoading, setNotifyLoading] = useState(false);
+  const [notifyError, setNotifyError] = useState<string | null>(null);
 
   // Close action menu on outside click
   useEffect(() => {
@@ -261,8 +358,8 @@ export default function PendingDashboard() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, [openMenuId]);
 
-  // Fetch records from API
-  const fetchRecords = useCallback(async () => {
+  // Fetch groups from API
+  const fetchGroups = useCallback(async () => {
     if (!customerId) return;
 
     setLoading(true);
@@ -273,92 +370,154 @@ export default function PendingDashboard() {
     params.set('limit', String(limit));
     params.set('offset', String(offset));
 
+    // Add sort params
+    if (sort.sort_by) { params.set('sort_by', sort.sort_by); params.set('sort_dir', sort.sort_dir); }
+    if (sort.sort2_by) { params.set('sort2_by', sort.sort2_by); params.set('sort2_dir', sort.sort2_dir); }
+
+    // Add filter params
     Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
 
     try {
       const res = await fetch(`/api/pending?${params.toString()}`);
       const data = await res.json();
 
-      // Treat any failure as "no data available" — the hold queue table
-      // may not exist yet, or the database may be unreachable.  Either way,
-      // the page should render its empty state, not an error banner.
       if (!res.ok) {
-        setRecords([]);
-        setTotal(0);
+        setGroups([]);
+        setTotalGroups(0);
+        setTotalMessages(0);
         setSummary({ holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 });
         setDbUnavailable(true);
         return;
       }
 
-      setRecords(data.records);
-      setTotal(data.total);
+      setGroups(data.groups || []);
+      setTotalGroups(data.total_groups || 0);
+      setTotalMessages(data.total_messages || 0);
       setSummary(data.summary);
       setLockWarning(data.lock_warning ?? null);
       setDbUnavailable(data.db_unavailable === true);
     } catch (err) {
-      // Network-level failures (server unreachable, etc.)
-      setRecords([]);
-      setTotal(0);
+      setGroups([]);
+      setTotalGroups(0);
+      setTotalMessages(0);
       setSummary({ holding: 0, awaiting_document: 0, flagged_for_review: 0, total_active: 0 });
       setDbUnavailable(true);
     } finally {
       setLoading(false);
     }
-  }, [customerId, filters, offset, limit]);
+  }, [customerId, filters, sort, offset, limit]);
 
   useEffect(() => {
-    fetchRecords();
-  }, [fetchRecords]);
+    fetchGroups();
+  }, [fetchGroups]);
+
+  // Fetch individual messages for an expanded group
+  const fetchGroupMessages = useCallback(async (patientId: number) => {
+    if (!customerId) return;
+
+    setLoadingGroups(prev => new Set(prev).add(patientId));
+
+    try {
+      const params = new URLSearchParams();
+      params.set('customer_id', String(customerId));
+      params.set('patient_id', String(patientId));
+
+      const res = await fetch(`/api/pending?${params.toString()}`);
+      const data = await res.json();
+
+      if (res.ok && data.messages) {
+        setGroupMessages(prev => new Map(prev).set(patientId, data.messages));
+      }
+    } catch {
+      // Keep group expanded, just no messages
+    } finally {
+      setLoadingGroups(prev => {
+        const next = new Set(prev);
+        next.delete(patientId);
+        return next;
+      });
+    }
+  }, [customerId]);
 
   const updateFilter = useCallback((key: keyof Filters, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
     setOffset(0);
+    // Clear expanded groups when filters change
+    setExpandedGroups(new Set());
+    setGroupMessages(new Map());
   }, []);
 
   function clearFilters() {
     setFilters(DEFAULT_FILTERS);
     setOffset(0);
+    setExpandedGroups(new Set());
+    setGroupMessages(new Map());
   }
 
   const hasActiveFilters = Object.values(filters).some(v => v !== '');
 
-  // Group records by patient + date
-  const groups = new Map<string, PendingRecord[]>();
-  for (const record of records) {
-    const key = groupKey(record);
-    const existing = groups.get(key);
-    if (existing) {
-      existing.push(record);
+  // Sort handler — click for primary sort, Shift+click for secondary
+  function handleColumnSort(columnKey: string, e: React.MouseEvent) {
+    setOffset(0);
+    setExpandedGroups(new Set());
+    setGroupMessages(new Map());
+
+    if (e.shiftKey && sort.sort_by && sort.sort_by !== columnKey) {
+      // Shift+click: set secondary sort
+      setSort(prev => ({
+        ...prev,
+        sort2_by: columnKey,
+        sort2_dir: prev.sort2_by === columnKey
+          ? (prev.sort2_dir === 'asc' ? 'desc' : 'asc')
+          : 'asc',
+      }));
     } else {
-      groups.set(key, [record]);
+      // Normal click: set primary sort, clear secondary
+      setSort(prev => ({
+        sort_by: columnKey,
+        sort_dir: prev.sort_by === columnKey
+          ? (prev.sort_dir === 'asc' ? 'desc' : 'asc')
+          : 'asc',
+        sort2_by: '',
+        sort2_dir: 'asc',
+      }));
     }
   }
 
-  function toggleGroup(key: string) {
+  // Toggle group expansion
+  function toggleGroup(patientId: number) {
     setExpandedGroups(prev => {
       const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
+      if (next.has(patientId)) {
+        next.delete(patientId);
       } else {
-        next.add(key);
+        next.add(patientId);
+        // Fetch messages if not already cached
+        if (!groupMessages.has(patientId)) {
+          fetchGroupMessages(patientId);
+        }
       }
       return next;
     });
   }
 
+  const [drawerPreflightErrors, setDrawerPreflightErrors] = useState<any[]>([]);
+
   async function openRecordDrawer(record: PendingRecord) {
     setSelectedRecord(record);
     setDrawerOpen(true);
+    setDrawerPreflightErrors([]);
 
-    // Fetch full detail from /api/pending/[id]
     try {
       const res = await fetch(`/api/pending/${record.id}`);
       if (res.ok) {
         const data = await res.json();
         setSelectedRecord(data.record);
+        setDrawerPreflightErrors(data.preflightErrors || []);
       }
     } catch {
-      } // Keep existing record data if detail fetch fails
+      // Keep existing record data if detail fetch fails
+    }
   }
 
   function openAction(action: ActionDialog['action'], record: PendingRecord) {
@@ -367,16 +526,18 @@ export default function PendingDashboard() {
     setActionDialog({ action, record });
   }
 
-  function openGroupRelease(key: string, groupRecords: PendingRecord[]) {
-    const first = groupRecords[0];
+  function openGroupRelease(group: PatientGroup) {
+    const messages = groupMessages.get(group.patient_id) || [];
+    const first = messages[0];
     setActionError(null);
     setActionDialog({
       action: 'release_group',
-      groupKey: key,
-      groupPatientName: first.patient_name,
-      groupDate: first.record_date,
-      groupCount: groupRecords.length,
-      record: first, // Use first record for patient_id + record_date
+      groupKey: String(group.patient_id),
+      groupPatientName: group.patient_name,
+      groupDate: group.earliest_date,
+      groupCount: group.message_count,
+      patientId: group.patient_id,
+      record: first, // Use first message for patient_id + record_date
     });
   }
 
@@ -394,23 +555,18 @@ export default function PendingDashboard() {
     const body: Record<string, unknown> = {
       action: action === 'release_group' ? 'release_group' : action,
       customer_id: customerId,
-      user: 'current_user', // Would come from auth in production
+      user: 'current_user',
     };
 
-    if (action === 'release_group' && record) {
-      body.patient_id = record.patient_id;
-      body.record_date = record.record_date;
+    if (action === 'release_group') {
+      body.patient_id = actionDialog.patientId || record?.patient_id;
+      body.record_date = record?.record_date || actionDialog.groupDate;
     } else if (record) {
       body.id = record.id;
     }
 
-    if (action === 'extend') {
-      body.days = extendDays;
-    }
-
-    if (action === 'flag') {
-      body.reason = flagReason;
-    }
+    if (action === 'extend') body.days = extendDays;
+    if (action === 'flag') body.reason = flagReason;
 
     try {
       const res = await fetch('/api/pending', {
@@ -420,26 +576,22 @@ export default function PendingDashboard() {
       });
 
       if (res.status === 409) {
-        // Lock conflict — show the error in the dialog, do not close
         const data = await res.json();
-        setActionError(
-          `${data.message || 'This record is locked by another user.'} Try again in a few minutes.`
-        );
+        setActionError(`${data.message || 'This record is locked by another user.'} Try again in a few minutes.`);
         setActionLoading(false);
         return;
       }
 
-      if (!res.ok) {
-        throw new Error(`Action failed (${res.status})`);
-      }
+      if (!res.ok) throw new Error(`Action failed (${res.status})`);
 
       // Success — close dialog, refetch
       setActionDialog(null);
       setExtendDays(5);
       setFlagReason('');
-      fetchRecords();
+      // Clear cached messages so they re-fetch
+      setGroupMessages(new Map());
+      fetchGroups();
 
-      // If the drawer is open for this record, refresh it
       if (drawerOpen && selectedRecord && record && selectedRecord.id === record.id) {
         setDrawerOpen(false);
         setSelectedRecord(null);
@@ -458,6 +610,60 @@ export default function PendingDashboard() {
     setFlagReason('');
   }
 
+  // Notification handlers
+  function openBatchNotify() {
+    setNotifyMessage('');
+    setNotifyError(null);
+    setNotifyModal({ mode: 'batch' });
+  }
+
+  function openSingleNotify(group: PatientGroup) {
+    setNotifyMessage('');
+    setNotifyError(null);
+    setNotifyModal({ mode: 'single', patientGroup: group });
+  }
+
+  function openRecordNotify(record: PendingRecord) {
+    setNotifyMessage('');
+    setNotifyError(null);
+    setNotifyModal({ mode: 'single', record });
+  }
+
+  async function executeNotify() {
+    if (!notifyModal || !customerId) return;
+    setNotifyLoading(true);
+    setNotifyError(null);
+
+    try {
+      const body: Record<string, unknown> = {
+        customer_id: customerId,
+        custom_message: notifyMessage.trim() || undefined,
+      };
+
+      if (notifyModal.mode === 'single') {
+        body.patient_id = notifyModal.patientGroup?.patient_id || notifyModal.record?.patient_id;
+      }
+
+      const res = await fetch('/api/pending/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Notification failed (${res.status})`);
+      }
+
+      setNotifyModal(null);
+      setNotifyMessage('');
+    } catch (err) {
+      setNotifyError(err instanceof Error ? err.message : 'Notification failed');
+    } finally {
+      setNotifyLoading(false);
+    }
+  }
+
   const agencyName = currentCustomer?.agency_name || currentAgency.name || 'the state agency';
 
   /* ── Render ── */
@@ -470,29 +676,42 @@ export default function PendingDashboard() {
         subtitle={`HL7 messages held ${holdDays} day${holdDays !== 1 ? 's' : ''} before submission to ${agencyName}`}
         icon={<HeroClockIcon className="w-6 h-6" />}
         actions={
-          <button
-            onClick={() => setShowHoldDuration(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-800 text-white rounded hover:bg-gray-900 transition-colors"
-          >
-            <CalendarDaysIcon className="w-3.5 h-3.5" />
-            Hold Duration
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={openBatchNotify}
+              disabled={totalMessages === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <BellAlertIcon className="w-3.5 h-3.5" />
+              Notify Users
+            </button>
+            <button
+              onClick={() => setShowHoldDuration(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-gray-800 text-white rounded hover:bg-gray-900 transition-colors"
+            >
+              <CalendarDaysIcon className="w-3.5 h-3.5" />
+              Hold Duration
+            </button>
+          </div>
         }
       />
 
-      {/* Alert Banners */}
+      {/* Lock Warning */}
+      {lockWarning && <AlertBanner variant="warning" message={lockWarning} />}
+
+      {/* DB Unavailable Warning */}
       {dbUnavailable && (
-        <AlertBanner variant="info" message="Database not connected. Showing empty state — no hold queue data available." />
-      )}
-      {lockWarning && (
-        <AlertBanner variant="warning" message={lockWarning} />
-      )}
-      {error && !loading && (
-        <AlertBanner variant="danger" message={error} dismissible={false} />
+        <AlertBanner
+          variant="info"
+          message="Database connection unavailable. The pending queue will appear once the database is reachable."
+        />
       )}
 
+      {/* Error Banner */}
+      {error && <AlertBanner variant="danger" message={error} />}
+
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card>
           <div className="flex items-center gap-3">
             <div className="h-2 w-2 rounded-full bg-warning shrink-0" />
@@ -504,7 +723,7 @@ export default function PendingDashboard() {
         </Card>
         <Card>
           <div className="flex items-center gap-3">
-            <div className="h-2 w-2 rounded-full bg-info shrink-0" />
+            <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Awaiting Document</p>
               <p className="text-xl font-bold text-[var(--text-primary)]">{summary.awaiting_document ?? 0}</p>
@@ -533,7 +752,7 @@ export default function PendingDashboard() {
 
       {/* Filter Bar */}
       <div className="bg-surface rounded-lg border border-border p-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
           {/* Status */}
           <div>
             <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Status</label>
@@ -588,6 +807,21 @@ export default function PendingDashboard() {
             />
           </div>
 
+          {/* Validation */}
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Validation</label>
+            <select
+              value={filters.validation}
+              onChange={e => updateFilter('validation', e.target.value)}
+              className="w-full px-2 py-1.5 text-sm rounded-md border border-border bg-surface text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus"
+            >
+              <option value="">All</option>
+              <option value="passed">Passed</option>
+              <option value="failed">Has Errors</option>
+              <option value="warnings_only">Warnings Only</option>
+            </select>
+          </div>
+
           {/* Hold Expiring */}
           <div>
             <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Expiring</label>
@@ -626,27 +860,48 @@ export default function PendingDashboard() {
         </div>
       </div>
 
+      {/* Results info */}
+      {!loading && totalGroups > 0 && (
+        <div className="text-xs text-[var(--text-muted)] px-1">
+          {totalGroups} patient group{totalGroups !== 1 ? 's' : ''} &middot; {totalMessages} total message{totalMessages !== 1 ? 's' : ''}
+          {sort.sort_by && (
+            <span className="ml-2">
+              Sorted by <span className="font-medium text-[var(--text-secondary)]">{SORT_COLUMNS.find(c => c.key === sort.sort_by)?.label || sort.sort_by}</span>
+              {sort.sort_dir === 'desc' ? ' (desc)' : ' (asc)'}
+              {sort.sort2_by && (
+                <>, then <span className="font-medium text-[var(--text-secondary)]">{SORT_COLUMNS.find(c => c.key === sort.sort2_by)?.label || sort.sort2_by}</span>
+                {sort.sort2_dir === 'desc' ? ' (desc)' : ' (asc)'}</>
+              )}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Results Table */}
       <div className="bg-surface rounded-lg border border-border overflow-hidden">
 
-        {/* Table header row */}
-        <div className="hidden md:grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_6rem_3rem] gap-2 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] border-b border-border bg-surface-muted">
+        {/* Sortable column headers */}
+        <div className="hidden md:grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem] gap-2 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] border-b border-border bg-surface-muted select-none">
           <span>{/* chevron */}</span>
-          <span>Patient / Message</span>
-          <span>Consumer ID</span>
-          <span>Date</span>
-          <span>Status</span>
-          <span>Hold Until</span>
-          <span>Validation</span>
-          <span>Doc Gate</span>
-          <span>{/* actions */}</span>
+          {SORT_COLUMNS.map(col => (
+            <span
+              key={col.key}
+              className="cursor-pointer hover:text-[var(--text-primary)] transition-colors"
+              onClick={(e) => handleColumnSort(col.key, e)}
+              title={`Sort by ${col.label}. Shift+click for secondary sort.`}
+            >
+              {col.label}
+              <SortArrow active={sort.sort_by === col.key} dir={sort.sort_dir} />
+              <SortArrow active={sort.sort2_by === col.key} dir={sort.sort2_dir} secondary />
+            </span>
+          ))}
         </div>
 
         {/* Loading state */}
         {loading && <LoadingSpinner />}
 
         {/* Empty state */}
-        {!loading && records.length === 0 && !error && (
+        {!loading && groups.length === 0 && !error && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <ClockIcon />
             <p className="mt-4 text-base font-medium text-[var(--text-primary)]">
@@ -659,82 +914,109 @@ export default function PendingDashboard() {
         )}
 
         {/* Grouped rows */}
-        {!loading && Array.from(groups.entries()).map(([key, groupRecords]) => {
-          const first = groupRecords[0];
-          const isExpanded = expandedGroups.has(key);
-          const messageCount = groupRecords.length;
+        {!loading && groups.map(group => {
+          const isExpanded = expandedGroups.has(group.patient_id);
+          const messages = groupMessages.get(group.patient_id) || [];
+          const isLoadingMessages = loadingGroups.has(group.patient_id);
 
           return (
-            <div key={key} className="border-b border-border last:border-b-0">
+            <div key={group.patient_id} className="border-b border-border last:border-b-0">
 
               {/* Group header row */}
               <div
-                className="grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_6rem_3rem] gap-2 px-4 py-2.5 items-center hover:bg-surface-muted cursor-pointer transition-colors"
-                onClick={() => toggleGroup(key)}
+                className={`grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem] gap-2 px-4 py-2.5 items-center hover:bg-surface-muted cursor-pointer transition-colors ${groupBorderClass(group)}`}
+                onClick={() => toggleGroup(group.patient_id)}
               >
                 <ChevronIcon expanded={isExpanded} />
 
-                {/* Patient name + message count + type + validation warning */}
-                <div className="min-w-0 flex items-center gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium text-sm text-[var(--text-primary)] truncate">
-                        {messageCount} message{messageCount !== 1 ? 's' : ''}
-                      </span>
-                      <span className="text-sm text-[var(--text-muted)]">
-                        ({first.patient_name} &mdash; {first.consumer_id} &mdash;{' '}
-                        <span className={adtColor(first.message_type).text + ' font-medium'}>
-                          {first.message_type_label || first.message_type}
-                        </span>)
-                      </span>
-                      {groupRecords.some(r => r.validation_status === 'failed' || r.validation_passed === false) && (
-                        <ExclamationTriangleIcon className="w-4 h-4 text-orange-500 flex-shrink-0" title="Validation errors" />
-                      )}
-                    </div>
+                {/* Patient name + message count + type */}
+                <div className="min-w-0 overflow-hidden">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-medium text-sm text-[var(--text-primary)] shrink-0">
+                      {group.message_count} message{group.message_count !== 1 ? 's' : ''}
+                    </span>
+                    <span className="text-sm text-[var(--text-muted)] truncate min-w-0" title={`${group.patient_name} — ${group.consumer_id} — ${group.primary_message_type_label}`}>
+                      ({group.patient_name} &mdash; {group.consumer_id} &mdash;{' '}
+                      <span className={adtColor(group.primary_message_type).text + ' font-medium'}>
+                        {group.primary_message_type_label}
+                      </span>)
+                    </span>
                   </div>
                 </div>
 
-                <span className="text-sm text-[var(--text-secondary)] truncate">
-                  {first.consumer_id}
-                </span>
+                {/* Consumer ID */}
+                <span className="text-sm text-[var(--text-secondary)] truncate" title={group.consumer_id}>{group.consumer_id}</span>
 
-                <span className="text-sm text-[var(--text-secondary)]">
-                  {formatDate(first.record_date)}
-                </span>
+                {/* Date */}
+                <span className="text-sm text-[var(--text-secondary)]">{formatDate(group.earliest_date)}</span>
 
-                <div onClick={e => e.stopPropagation()}>
-                  {messageCount > 1 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openGroupRelease(key, groupRecords)}
-                    >
-                      Release All
-                    </Button>
+                {/* Worst status in group */}
+                <StatusBadge status={group.worst_status} size="sm" />
+
+                {/* Earliest hold until */}
+                <div className="min-w-0">
+                  {daysRemaining(group.earliest_hold_until) === 0 ? (
+                    <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-700">
+                      Ready
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-xs text-[var(--text-secondary)] block truncate">
+                        {formatDate(group.earliest_hold_until)}
+                      </span>
+                      <span className={`text-[10px] ${daysRemaining(group.earliest_hold_until) <= 1 ? 'text-danger' : 'text-[var(--text-muted)]'}`}>
+                        {daysRemainingLabel(group.earliest_hold_until)}
+                      </span>
+                    </>
                   )}
                 </div>
-                <span />
-                <span />
-                <span />
-                <span />
+
+                {/* Validation summary */}
+                <div className="min-w-0">
+                  {group.error_count > 0 ? (
+                    <StatusBadge status="failed" size="sm" fill label={`${group.error_count} Error${group.error_count !== 1 ? 's' : ''}`} />
+                  ) : group.warning_count > 0 ? (
+                    <StatusBadge status="warning" size="sm" fill label={`${group.warning_count} Warn`} />
+                  ) : (
+                    <StatusBadge status="passed" size="sm" fill />
+                  )}
+                </div>
+
+                {/* Batch */}
+                <span className="text-xs text-[var(--text-muted)] font-mono truncate">
+                  {group.preflight_batch_id ? `#${group.preflight_batch_id}` : '--'}
+                </span>
               </div>
 
+              {/* Expanded: loading indicator */}
+              {isExpanded && isLoadingMessages && (
+                <div className="px-8 py-3 bg-surface-muted/50 border-t border-border/50">
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                    <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Loading messages...
+                  </div>
+                </div>
+              )}
+
               {/* Expanded message rows */}
-              {isExpanded && groupRecords.map(record => (
+              {isExpanded && !isLoadingMessages && messages.map(record => (
                 <div
                   key={record.id}
-                  className="grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_6rem_3rem] gap-2 px-4 py-2 items-center bg-surface-muted/50 hover:bg-surface-hover cursor-pointer transition-colors border-t border-border/50"
+                  className={`grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem] gap-2 px-4 py-2 items-center bg-surface-muted/50 hover:bg-surface-hover cursor-pointer transition-colors border-t border-border/50 ${validationBorderClass(record)}`}
                   onClick={() => openRecordDrawer(record)}
                 >
                   {/* Indent spacer */}
                   <span />
 
-                  {/* Message control ID + type */}
+                  {/* Message control ID + type + preflight info */}
                   <div className="min-w-0 pl-4">
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-[var(--text-muted)]">Msg ID</span>
                       <span className="text-sm text-[var(--text-primary)] font-mono truncate">
-                        {record.message_control_id}
+                        {record.message_control_id || '(pending)'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -742,6 +1024,15 @@ export default function PendingDashboard() {
                       <span className={`text-xs font-medium ${adtColor(record.message_type).text}`}>
                         {record.message_type} — {record.message_type_label || record.message_type}
                       </span>
+                      {record.preflight_batch_id && (
+                        <>
+                          <span className="text-[var(--text-muted)]">&middot;</span>
+                          <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                            Batch #{record.preflight_batch_id}
+                            {record.preflight_id ? ` (${record.preflight_id})` : ''}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -758,23 +1049,32 @@ export default function PendingDashboard() {
 
                   {/* Hold until + days remaining */}
                   <div className="min-w-0">
-                    <span className="text-xs text-[var(--text-secondary)] block truncate">
-                      {formatDate(record.hold_until)}
-                    </span>
-                    <span className={`text-[10px] ${daysRemaining(record.hold_until) <= 1 ? 'text-danger' : 'text-[var(--text-muted)]'}`}>
-                      {daysRemainingLabel(record.hold_until)}
-                    </span>
+                    {daysRemaining(record.hold_until) === 0 ? (
+                      <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-700">
+                        Ready
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-xs text-[var(--text-secondary)] block truncate">
+                          {formatDate(record.hold_until)}
+                        </span>
+                        <span className={`text-[10px] ${daysRemaining(record.hold_until) <= 1 ? 'text-danger' : 'text-[var(--text-muted)]'}`}>
+                          {daysRemainingLabel(record.hold_until)}
+                        </span>
+                      </>
+                    )}
                   </div>
 
-                  {/* Validation */}
-                  <StatusBadge status={record.validation_status} size="sm" />
-
-                  {/* Document gate */}
-                  {record.document_gate === 'locked' || record.document_gate === 'present' || record.document_gate === 'not_required' ? (
-                    <StatusBadge status="passed" size="sm" label="Present" />
-                  ) : (
-                    <StatusBadge status="failed" size="sm" label="Not Present" />
-                  )}
+                  {/* Validation — errors take priority over warnings */}
+                  <div className="min-w-0">
+                    {(record.preflight_error_count || 0) > 0 ? (
+                      <StatusBadge status="failed" size="sm" fill label={`${record.preflight_error_count} Error${record.preflight_error_count !== 1 ? 's' : ''}`} />
+                    ) : (record.preflight_warning_count || 0) > 0 ? (
+                      <StatusBadge status="warning" size="sm" fill label={`${record.preflight_warning_count} Warn`} />
+                    ) : (
+                      <StatusBadge status={record.validation_status || 'passed'} size="sm" fill />
+                    )}
+                  </div>
 
                   {/* Actions menu */}
                   <div className="relative" onClick={e => e.stopPropagation()} ref={openMenuId === record.id ? menuRef : undefined}>
@@ -806,29 +1106,59 @@ export default function PendingDashboard() {
                         >
                           Flag for Review
                         </button>
+                        <hr className="my-1 border-border" />
+                        <button
+                          className="w-full text-left px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 transition-colors"
+                          onClick={() => { setOpenMenuId(null); openRecordNotify(record); }}
+                        >
+                          Notify User
+                        </button>
                       </div>
                     )}
                   </div>
                 </div>
               ))}
+
+              {/* Release All button for expanded groups with 2+ messages */}
+              {isExpanded && !isLoadingMessages && messages.length >= 1 && (
+                <div className="px-8 py-2 bg-surface-muted/30 border-t border-border/50 flex justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => { e.stopPropagation(); openSingleNotify(group); }}
+                  >
+                    <BellAlertIcon className="w-3.5 h-3.5 mr-1 inline" />
+                    Notify
+                  </Button>
+                  {messages.length >= 2 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={(e) => { e.stopPropagation(); openGroupRelease(group); }}
+                    >
+                      Release All ({messages.length})
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
       {/* Pagination */}
-      {!loading && total > 0 && (
+      {!loading && totalGroups > 0 && (
         <Pagination
-          total={total}
+          total={totalGroups}
           limit={limit}
           offset={offset}
           onChange={setOffset}
         />
       )}
 
-      {/* Confirm Dialog */}
+      {/* Action Confirm Dialog */}
       {actionDialog && (
-        <ConfirmDialog
+        <InteractionModal
           open={!!actionDialog}
           onClose={closeActionDialog}
           onConfirm={executeAction}
@@ -934,7 +1264,7 @@ export default function PendingDashboard() {
               These messages will be included in the next submission batch.
             </p>
           )}
-        </ConfirmDialog>
+        </InteractionModal>
       )}
 
       {/* Detail Drawer */}
@@ -942,7 +1272,7 @@ export default function PendingDashboard() {
         open={drawerOpen}
         onClose={() => { setDrawerOpen(false); setSelectedRecord(null); }}
         title={selectedRecord
-          ? `${selectedRecord.patient_name} — ${selectedRecord.consumer_id}`
+          ? `${selectedRecord.patient_name || [selectedRecord.last_name, selectedRecord.first_name].filter(Boolean).join(', ') || 'Unknown'} — ${selectedRecord.consumer_id || '--'}`
           : 'Message Detail'}
       >
         {selectedRecord && (
@@ -952,7 +1282,7 @@ export default function PendingDashboard() {
             <div className="bg-gray-50 rounded-lg p-4 -mt-1">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-base font-bold text-[var(--text-primary)]">
-                  {selectedRecord.patient_name}
+                  {selectedRecord.patient_name || [selectedRecord.last_name, selectedRecord.first_name].filter(Boolean).join(', ') || 'Unknown'}
                 </h3>
                 <StatusBadge status={selectedRecord.hold_status} />
               </div>
@@ -980,23 +1310,101 @@ export default function PendingDashboard() {
               </div>
             </div>
 
-            {/* Validation Errors — prominent, shown first when present */}
-            {(selectedRecord.validation_status === 'failed' || selectedRecord.validation_passed === false) && (
+            {/* Data Currency — EHR source, preflight, and submission timestamps */}
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Data Currency</h3>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
+                {/* NextGen: show most recent of create vs modify */}
+                {(() => {
+                  const ngTimestamp = selectedRecord.visit_ng_modified || selectedRecord.visit_ng_created || selectedRecord.patient_ng_modified || selectedRecord.patient_ng_created;
+                  const label = selectedRecord.visit_ng_modified || selectedRecord.patient_ng_modified
+                    ? 'Last Modified (NextGen)' : 'Created (NextGen)';
+                  return (
+                    <>
+                      <dt className="text-[var(--text-secondary)]">{label}</dt>
+                      <dd>
+                        {ngTimestamp
+                          ? <span className="text-[var(--text-primary)]">{formatDateTime(ngTimestamp)}</span>
+                          : <span className="text-[var(--text-muted)] italic">Not available</span>}
+                      </dd>
+                    </>
+                  );
+                })()}
+
+                <dt className="text-[var(--text-secondary)]">Preflight Batched</dt>
+                <dd className="text-[var(--text-primary)]">
+                  {selectedRecord.preflight_batched_at
+                    ? formatDateTime(selectedRecord.preflight_batched_at)
+                    : <span className="text-[var(--text-muted)] italic">Not preflighted</span>}
+                </dd>
+
+                <dt className="text-[var(--text-secondary)]">Sent to DBHDS</dt>
+                <dd>
+                  {selectedRecord.hl7_sent_at
+                    ? <span className="text-[var(--text-primary)]">{formatDateTime(selectedRecord.hl7_sent_at)}</span>
+                    : <span className="text-[var(--text-muted)] italic">Not sent</span>}
+                </dd>
+              </dl>
+            </div>
+
+            {/* Preflight Errors — detailed breakdown from preflight_error_status */}
+            {drawerPreflightErrors.length > 0 && (
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <ExclamationTriangleIcon className="w-5 h-5 text-orange-500" />
+                  <h3 className="text-sm font-semibold text-orange-800">
+                    Pre-flight Issues ({(() => {
+                      const errors = drawerPreflightErrors.filter((e: any) => e.priority === 1).length;
+                      const warnings = drawerPreflightErrors.filter((e: any) => e.priority > 1).length;
+                      const parts = [];
+                      if (errors > 0) parts.push(`${errors} error${errors !== 1 ? 's' : ''}`);
+                      if (warnings > 0) parts.push(`${warnings} warning${warnings !== 1 ? 's' : ''}`);
+                      return parts.join(', ') || drawerPreflightErrors.length;
+                    })()})
+                  </h3>
+                  {selectedRecord.preflight_id && (
+                    <span className="text-[10px] font-mono text-orange-500 ml-auto">{selectedRecord.preflight_id}</span>
+                  )}
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-xs text-orange-700 border-b border-orange-200">
+                      <th className="text-left py-1 pr-2">Field</th>
+                      <th className="text-left py-1 pr-2">Error</th>
+                      <th className="text-left py-1 pr-2">Current</th>
+                      <th className="text-left py-1">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drawerPreflightErrors.map((err: any) => (
+                      <tr key={err.id} className="border-b border-orange-100 last:border-b-0">
+                        <td className="py-1.5 pr-2 font-mono text-xs text-orange-900">{err.error_field}</td>
+                        <td className="py-1.5 pr-2 text-xs text-orange-800">{err.error_message}</td>
+                        <td className="py-1.5 pr-2 text-xs text-orange-600 font-mono">{err.original_value || '--'}</td>
+                        <td className="py-1.5">
+                          {err.status === 'fixed' ? (
+                            <span className="inline-flex items-center px-1.5 py-0 text-[10px] font-medium rounded-full bg-green-100 text-green-700">Fixed</span>
+                          ) : (
+                            <span className="inline-flex items-center px-1.5 py-0 text-[10px] font-medium rounded-full bg-red-100 text-red-700">
+                              {err.priority === 1 ? 'Fatal' : 'Warning'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Fallback: Validation Errors from hold queue snapshot (when no preflight detail available) */}
+            {drawerPreflightErrors.length === 0 && (selectedRecord.validation_status === 'failed' || selectedRecord.validation_passed === false) && (
               <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <ExclamationTriangleIcon className="w-5 h-5 text-orange-500" />
                   <h3 className="text-sm font-semibold text-orange-800">Validation Errors — Needs Correction</h3>
                 </div>
-                {selectedRecord.validation_errors && selectedRecord.validation_errors.length > 0 ? (
-                  <ul className="space-y-1.5">
-                    {selectedRecord.validation_errors.map((err, i) => (
-                      <li key={i} className="text-sm text-orange-900 flex items-start gap-2">
-                        <span className="shrink-0 mt-0.5 text-orange-400">&#x2022;</span>
-                        {err}
-                      </li>
-                    ))}
-                  </ul>
-                ) : selectedRecord.validation_errors_json ? (
+                {selectedRecord.validation_errors_json ? (
                   <ul className="space-y-1.5">
                     {(Array.isArray(selectedRecord.validation_errors_json)
                       ? selectedRecord.validation_errors_json
@@ -1006,7 +1414,7 @@ export default function PendingDashboard() {
                     ).map((err: any, i: number) => (
                       <li key={i} className="text-sm text-orange-900 flex items-start gap-2">
                         <span className="shrink-0 mt-0.5 text-orange-400">&#x2022;</span>
-                        {typeof err === 'string' ? err : `${err.field || err.rule_id || 'Error'}: ${err.message || err.error_message || JSON.stringify(err)}`}
+                        {typeof err === 'string' ? err : `${err.field || err.code || 'Error'}: ${err.message || JSON.stringify(err)}`}
                       </li>
                     ))}
                   </ul>
@@ -1035,7 +1443,17 @@ export default function PendingDashboard() {
                 </dd>
 
                 <dt className="text-[var(--text-secondary)]">Extensions</dt>
-                <dd className="text-[var(--text-primary)]">{selectedRecord.hold_extensions}</dd>
+                <dd className="text-[var(--text-primary)]">{selectedRecord.hold_extensions ?? 0}</dd>
+
+                {selectedRecord.preflight_batch_id && (
+                  <>
+                    <dt className="text-[var(--text-secondary)]">Preflight Batch</dt>
+                    <dd className="text-[var(--text-primary)] font-mono text-xs">
+                      #{selectedRecord.preflight_batch_id}
+                      {selectedRecord.preflight_id ? ` (${selectedRecord.preflight_id})` : ''}
+                    </dd>
+                  </>
+                )}
               </dl>
             </div>
 
@@ -1141,6 +1559,14 @@ export default function PendingDashboard() {
                 Extend Hold
               </Button>
               <Button
+                variant="primary"
+                size="sm"
+                onClick={() => { setDrawerOpen(false); openRecordNotify(selectedRecord); }}
+              >
+                <BellAlertIcon className="w-3.5 h-3.5 mr-1 inline" />
+                Notify
+              </Button>
+              <Button
                 variant="danger"
                 size="sm"
                 onClick={() => { setDrawerOpen(false); openAction('flag', selectedRecord); }}
@@ -1153,82 +1579,117 @@ export default function PendingDashboard() {
       </Drawer>
 
       {/* Hold Duration Modal */}
-      {showHoldDuration && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full overflow-hidden">
-            <div className="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <CalendarDaysIcon className="w-6 h-6 text-white" />
-                <h2 className="text-lg font-bold text-white">Hold Duration</h2>
-              </div>
-              <button
-                onClick={() => setShowHoldDuration(false)}
-                className="text-white/80 hover:text-white"
-              >
-                <XMarkIcon className="w-5 h-5" />
-              </button>
+      <InteractionModal
+        open={showHoldDuration}
+        onClose={() => setShowHoldDuration(false)}
+        onConfirm={() => setShowHoldDuration(false)}
+        title="Hold Duration"
+        icon={<CalendarDaysIcon className="w-5 h-5" />}
+        confirmLabel="Save"
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-secondary)]">
+            Set the default number of days new messages are held in the pending queue before automatic release.
+          </p>
+
+          <div>
+            <label className="block text-sm font-medium text-[var(--text-primary)] mb-2">Days to Hold</label>
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={7}
+                value={holdDays}
+                onChange={(e) => setHoldDays(Number(e.target.value))}
+                className="flex-1 accent-gray-800"
+              />
+              <span className="text-2xl font-bold text-[var(--text-primary)] w-8 text-center">{holdDays}</span>
             </div>
-
-            <div className="p-6 space-y-4">
-              <p className="text-sm text-gray-600">
-                Set the default number of days new messages are held in the pending queue before automatic release.
-              </p>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Days to Hold</label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={0}
-                    max={7}
-                    value={holdDays}
-                    onChange={(e) => setHoldDays(Number(e.target.value))}
-                    className="flex-1 accent-gray-800"
-                  />
-                  <span className="text-2xl font-bold text-gray-900 w-8 text-center">{holdDays}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 flex justify-between text-xs text-gray-400 mt-1">
-                    <span>0</span>
-                    <span>1</span>
-                    <span>2</span>
-                    <span>3</span>
-                    <span>4</span>
-                    <span>5</span>
-                    <span>6</span>
-                    <span>7</span>
-                  </div>
-                  <span className="w-8" />
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="flex-1 flex justify-between text-xs text-[var(--text-muted)] mt-1">
+                <span>0</span>
+                <span>1</span>
+                <span>2</span>
+                <span>3</span>
+                <span>4</span>
+                <span>5</span>
+                <span>6</span>
+                <span>7</span>
               </div>
-
-              {holdDays === 0 && (
-                <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                  <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-amber-800">
-                    A <strong>0-day</strong> hold duration means no records will be held in the pending queue. Messages will be released for submission immediately.
-                  </p>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setShowHoldDuration(false)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => setShowHoldDuration(false)}
-                  className="px-4 py-2 text-sm font-medium text-white bg-gray-800 rounded hover:bg-gray-900 transition-colors"
-                >
-                  Save
-                </button>
-              </div>
+              <span className="w-8" />
             </div>
           </div>
+
+          {holdDays === 0 && (
+            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-800">
+                A <strong>0-day</strong> hold duration means no records will be held in the pending queue. Messages will be released for submission immediately.
+              </p>
+            </div>
+          )}
         </div>
-      )}
+      </InteractionModal>
+
+      {/* Notification Modal */}
+      <InteractionModal
+        open={!!notifyModal}
+        onClose={() => { setNotifyModal(null); setNotifyMessage(''); setNotifyError(null); }}
+        onConfirm={executeNotify}
+        title={notifyModal?.mode === 'batch' ? 'Notify All Users' : `Notify User — ${notifyModal?.patientGroup?.patient_name || notifyModal?.record?.patient_name || ''}`}
+        icon={<BellAlertIcon className="w-5 h-5" />}
+        confirmLabel={notifyModal?.mode === 'batch' ? 'Send All Notifications' : 'Send Notification'}
+        confirmVariant="primary"
+        confirmIcon={<PaperAirplaneIcon className="w-4 h-4" />}
+        maxWidth="max-w-lg"
+        loading={notifyLoading}
+        error={notifyError}
+      >
+        <div className="space-y-4">
+          {notifyModal?.mode === 'batch' ? (
+            <>
+              <p className="text-sm text-[var(--text-secondary)]">
+                Send task notifications to NextGen users for all <strong>{totalMessages}</strong> pending messages
+                across <strong>{totalGroups}</strong> patient groups.
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                One task per patient will be created in NextGen, assigned to the clinician who last modified the record.
+                Patients who already have an active notification will be skipped.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Send a task notification to the NextGen clinician responsible for{' '}
+              <strong>{notifyModal?.patientGroup?.patient_name || notifyModal?.record?.patient_name}</strong>
+              {notifyModal?.patientGroup?.consumer_id && ` (${notifyModal.patientGroup.consumer_id})`}
+              {notifyModal?.record?.consumer_id && ` (${notifyModal.record.consumer_id})`}.
+            </p>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Custom Message <span className="text-[var(--text-muted)]">(optional)</span>
+            </label>
+            <textarea
+              value={notifyMessage}
+              onChange={e => setNotifyMessage(e.target.value)}
+              rows={3}
+              placeholder="Add context for the clinician — e.g., which fields need correction, supporting documents needed..."
+              className="w-full px-3 py-2 text-sm rounded-md border border-border bg-surface text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-focus resize-none"
+            />
+          </div>
+
+          {notifyModal?.patientGroup && (notifyModal.patientGroup.error_count > 0 || notifyModal.patientGroup.warning_count > 0) && (
+            <div className="text-xs text-[var(--text-muted)] bg-surface-muted rounded-md p-2">
+              The notification will include: {notifyModal.patientGroup.error_count > 0 && `${notifyModal.patientGroup.error_count} error${notifyModal.patientGroup.error_count !== 1 ? 's' : ''}`}
+              {notifyModal.patientGroup.error_count > 0 && notifyModal.patientGroup.warning_count > 0 && ', '}
+              {notifyModal.patientGroup.warning_count > 0 && `${notifyModal.patientGroup.warning_count} warning${notifyModal.patientGroup.warning_count !== 1 ? 's' : ''}`}
+              {' '}from pre-flight validation.
+            </div>
+          )}
+        </div>
+      </InteractionModal>
     </div>
   );
 }

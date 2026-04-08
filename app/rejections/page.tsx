@@ -21,6 +21,12 @@ import {
   Send,
   RotateCcw,
 } from 'lucide-react';
+import PageHeader from '@/components/PageHeader';
+import Pagination from '@/components/ui/Pagination';
+import StatusBadge from '@/components/ui/StatusBadge';
+import Button from '@/components/ui/Button';
+import InteractionModal from '@/components/ui/InteractionModal';
+import { ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
 
 interface ValidValue {
   code: string;
@@ -66,11 +72,16 @@ interface CategoryBreakdown {
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; icon: typeof AlertTriangle; color: string }> = {
+  dbhds_rejection: { label: 'State Rejection', icon: XCircle, color: 'red' },
   invalid_code: { label: 'Invalid Code', icon: Code, color: 'red' },
   missing_field: { label: 'Missing Required', icon: AlertCircle, color: 'orange' },
   format_error: { label: 'Format Error', icon: FileText, color: 'yellow' },
   date_error: { label: 'Date Error', icon: Calendar, color: 'blue' },
   fatal: { label: 'Fatal Error', icon: XCircle, color: 'red' },
+  behavioral_health: { label: 'Behavioral Health', icon: AlertTriangle, color: 'orange' },
+  visit: { label: 'Visit/Episode', icon: Calendar, color: 'blue' },
+  diagnosis: { label: 'Diagnosis', icon: FileText, color: 'yellow' },
+  demographics: { label: 'Demographics', icon: AlertCircle, color: 'blue' },
   other: { label: 'Other', icon: AlertTriangle, color: 'gray' },
 };
 
@@ -109,12 +120,17 @@ function RejectionsContent() {
   const [categories, setCategories] = useState<CategoryBreakdown[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandingId, setExpandingId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [batchFilter, setBatchFilter] = useState<string | null>(batchIdFromUrl);
   const [searchTerm, setSearchTerm] = useState('');
   const [updating, setUpdating] = useState<number | null>(null);
   const [resubmitting, setResubmitting] = useState(false);
+  const [fixModal, setFixModal] = useState<{ rejectionId: number; field: string } | null>(null);
+  const [fixInputValue, setFixInputValue] = useState('');
+  const [pageOffset, setPageOffset] = useState(0);
+  const PAGE_SIZE = 25;
 
   useEffect(() => {
     // Update batch filter when URL changes
@@ -202,6 +218,24 @@ function RejectionsContent() {
     }
   }
 
+  async function undoAction(id: number) {
+    setUpdating(id);
+    try {
+      const response = await fetch('/api/rejections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'undo' }),
+      });
+      if (response.ok) {
+        fetchData();
+      }
+    } catch (error) {
+      console.error('Failed to undo:', error);
+    } finally {
+      setUpdating(null);
+    }
+  }
+
   async function resubmitRejection(id: number) {
     setUpdating(id);
     try {
@@ -251,6 +285,11 @@ function RejectionsContent() {
   // Count fixed rejections for the resubmit button
   const fixedCount = rejections.filter(r => r.status === 'fixed').length;
 
+  // Reset to first page when filters or search change
+  useEffect(() => {
+    setPageOffset(0);
+  }, [searchTerm, statusFilter, categoryFilter, batchFilter]);
+
   const filteredRejections = rejections.filter(r => {
     if (!searchTerm) return true;
     const search = searchTerm.toLowerCase();
@@ -262,6 +301,8 @@ function RejectionsContent() {
       r.error_field?.toLowerCase().includes(search)
     );
   });
+
+  const pagedRejections = filteredRejections.slice(pageOffset, pageOffset + PAGE_SIZE);
 
   const getCategoryInfo = (category: string) => {
     return CATEGORY_LABELS[category] || CATEGORY_LABELS.other;
@@ -279,24 +320,17 @@ function RejectionsContent() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <AlertTriangle className="w-10 h-10 text-orange-600" />
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Rejection Queue</h1>
-              <p className="text-gray-600">
-                Review and fix records rejected by DBHDS
-              </p>
-            </div>
-          </div>
+      <PageHeader
+        title="Rejection Queue"
+        subtitle="Review and fix records rejected by DBHDS"
+        icon={<AlertTriangle className="w-7 h-7" />}
+        actions={
           <div className="flex items-center gap-3">
             {fixedCount > 0 && (
               <button
                 onClick={resubmitAllFixed}
                 disabled={resubmitting}
-                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50"
+                className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 transition-colors"
               >
                 {resubmitting ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
@@ -308,40 +342,40 @@ function RejectionsContent() {
             )}
             <button
               onClick={fetchData}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-900 font-bold rounded-lg hover:bg-gray-200"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-gray-100 text-gray-900 rounded hover:bg-gray-200 transition-colors"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>
           </div>
-        </div>
+        }
+      />
 
         {/* Summary Stats */}
-        {summary && (
-          <div className="grid grid-cols-5 gap-4 mt-6 pt-6 border-t-2 border-gray-200">
-            <div className="text-center p-3 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-gray-900">{summary.total}</div>
-              <div className="text-sm text-gray-600 font-medium">Total</div>
-            </div>
-            <div className="text-center p-3 bg-orange-50 rounded-lg border-2 border-orange-200">
-              <div className="text-2xl font-bold text-orange-800">{summary.pending}</div>
-              <div className="text-sm text-orange-700 font-medium">Pending</div>
-            </div>
-            <div className="text-center p-3 bg-blue-50 rounded-lg">
-              <div className="text-2xl font-bold text-blue-800">{summary.in_progress}</div>
-              <div className="text-sm text-blue-700 font-medium">In Progress</div>
-            </div>
-            <div className="text-center p-3 bg-green-50 rounded-lg">
-              <div className="text-2xl font-bold text-green-800">{summary.fixed}</div>
-              <div className="text-sm text-green-700 font-medium">Fixed</div>
-            </div>
-            <div className="text-center p-3 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-gray-600">{summary.dismissed}</div>
-              <div className="text-sm text-gray-600 font-medium">Dismissed</div>
-            </div>
+      {summary && (
+        <div className="grid grid-cols-5 gap-4 mb-6">
+          <div className="text-center p-3 bg-gray-50 rounded-lg">
+            <div className="text-2xl font-bold text-gray-900">{summary.total}</div>
+            <div className="text-sm text-gray-600 font-medium">Total</div>
           </div>
-        )}
-      </div>
+          <div className="text-center p-3 bg-orange-50 rounded-lg border-2 border-orange-200">
+            <div className="text-2xl font-bold text-orange-800">{summary.pending}</div>
+            <div className="text-sm text-orange-700 font-medium">Pending</div>
+          </div>
+          <div className="text-center p-3 bg-blue-50 rounded-lg">
+            <div className="text-2xl font-bold text-blue-800">{summary.in_progress}</div>
+            <div className="text-sm text-blue-700 font-medium">In Progress</div>
+          </div>
+          <div className="text-center p-3 bg-green-50 rounded-lg">
+            <div className="text-2xl font-bold text-green-800">{summary.fixed}</div>
+            <div className="text-sm text-green-700 font-medium">Fixed</div>
+          </div>
+          <div className="text-center p-3 bg-gray-50 rounded-lg">
+            <div className="text-2xl font-bold text-gray-600">{summary.dismissed}</div>
+            <div className="text-sm text-gray-600 font-medium">Dismissed</div>
+          </div>
+        </div>
+      )}
 
       {/* Batch Filter Banner */}
       {batchFilter && (
@@ -365,7 +399,7 @@ function RejectionsContent() {
       {/* Category Breakdown */}
       {categories.length > 0 && (
         <div className="bg-white rounded-xl shadow-lg p-4 mb-6">
-          <h3 className="font-bold text-gray-900 mb-3">Errors by Category</h3>
+          <h3 className="font-bold text-gray-900 mb-3">Errors by Category <span className="font-normal text-sm text-gray-500">(click to filter list)</span></h3>
           <div className="flex gap-3 flex-wrap">
             {categories.map((cat) => {
               const info = getCategoryInfo(cat.error_category);
@@ -434,7 +468,7 @@ function RejectionsContent() {
             <p className="text-gray-600">No pending rejections to review.</p>
           </div>
         ) : (
-          filteredRejections.map((rejection) => {
+          pagedRejections.map((rejection) => {
             const catInfo = getCategoryInfo(rejection.error_category);
             const CatIcon = catInfo.icon;
 
@@ -450,7 +484,19 @@ function RejectionsContent() {
                 {/* Header */}
                 <div
                   className="p-4 cursor-pointer hover:bg-gray-50"
-                  onClick={() => setExpandedId(expandedId === rejection.id ? null : rejection.id)}
+                  onClick={() => {
+                    if (expandedId === rejection.id) {
+                      setExpandedId(null);
+                      setExpandingId(null);
+                    } else {
+                      setExpandingId(rejection.id);
+                      // Defer the expand to the next frame so the spinner renders first
+                      requestAnimationFrame(() => {
+                        setExpandedId(rejection.id);
+                        setExpandingId(null);
+                      });
+                    }
+                  }}
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
@@ -490,50 +536,43 @@ function RejectionsContent() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      {rejection.status === 'pending' && (
-                        <span className="px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm font-bold">
-                          Pending
-                        </span>
+                      {/* Undo button for dismissed and fixed statuses */}
+                      {(rejection.status === 'dismissed' || rejection.status === 'fixed') && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={<ArrowUturnLeftIcon className="w-3.5 h-3.5" />}
+                          loading={updating === rejection.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            undoAction(rejection.id);
+                          }}
+                        >
+                          Undo
+                        </Button>
                       )}
-                      {rejection.status === 'in_progress' && (
-                        <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-bold">
-                          In Progress
-                        </span>
-                      )}
+
+                      {/* Status badge */}
+                      <StatusBadge status={rejection.status} />
+
+                      {/* Resubmit button for fixed rejections */}
                       {rejection.status === 'fixed' && (
-                        <>
-                          <span className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-bold">
-                            Fixed
-                          </span>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              resubmitRejection(rejection.id);
-                            }}
-                            disabled={updating === rejection.id}
-                            className="flex items-center gap-1 px-3 py-1 bg-green-600 text-white rounded-lg text-sm font-bold hover:bg-green-700 disabled:opacity-50"
-                          >
-                            {updating === rejection.id ? (
-                              <RefreshCw className="w-3 h-3 animate-spin" />
-                            ) : (
-                              <Send className="w-3 h-3" />
-                            )}
-                            Resubmit
-                          </button>
-                        </>
+                        <Button
+                          variant="success"
+                          size="sm"
+                          icon={<Send className="w-3 h-3" />}
+                          loading={updating === rejection.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            resubmitRejection(rejection.id);
+                          }}
+                        >
+                          Resubmit
+                        </Button>
                       )}
-                      {rejection.status === 'resubmitted' && (
-                        <span className="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm font-bold flex items-center gap-1">
-                          <RotateCcw className="w-3 h-3" />
-                          Resubmitted
-                        </span>
-                      )}
-                      {rejection.status === 'dismissed' && (
-                        <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-sm font-bold">
-                          Dismissed
-                        </span>
-                      )}
-                      {expandedId === rejection.id ? (
+                      {expandingId === rejection.id ? (
+                        <RefreshCw className="w-5 h-5 text-gray-400 animate-spin" />
+                      ) : expandedId === rejection.id ? (
                         <ChevronUp className="w-5 h-5 text-gray-600" />
                       ) : (
                         <ChevronDown className="w-5 h-5 text-gray-600" />
@@ -626,13 +665,14 @@ function RejectionsContent() {
                           View Patient Record
                         </Link>
                         <div className="flex items-center gap-2">
-                          <button
+                          <Button
+                            variant="neutral"
+                            size="sm"
                             onClick={() => dismissRejection(rejection.id, 'False positive')}
                             disabled={updating === rejection.id}
-                            className="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 disabled:opacity-50"
                           >
                             Dismiss
-                          </button>
+                          </Button>
                           {rejection.fix_type === 'select_code' && rejection.valid_values ? (
                             <select
                               onChange={(e) => {
@@ -652,17 +692,23 @@ function RejectionsContent() {
                               ))}
                             </select>
                           ) : (
-                            <button
-                              onClick={() => {
-                                const value = prompt('Enter the corrected value:');
-                                if (value) applyFix(rejection.id, value);
-                              }}
+                            <Button
+                              variant="success"
+                              size="sm"
+                              icon={<Wrench className="w-4 h-4" />}
                               disabled={updating === rejection.id}
-                              className="flex items-center gap-1 px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 disabled:opacity-50"
+                              onClick={() => {
+                                setFixModal({
+                                  rejectionId: rejection.id,
+                                  field: rejection.error_field
+                                    ? `${rejection.error_segment || ''}-${rejection.error_field}`
+                                    : 'this field',
+                                });
+                                setFixInputValue('');
+                              }}
                             >
-                              <Wrench className="w-4 h-4" />
                               Apply Fix
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -673,7 +719,55 @@ function RejectionsContent() {
             );
           })
         )}
+
+        {/* Pagination */}
+        {filteredRejections.length > PAGE_SIZE && (
+          <Pagination
+            total={filteredRejections.length}
+            limit={PAGE_SIZE}
+            offset={pageOffset}
+            onChange={(newOffset) => {
+              setPageOffset(newOffset);
+              setExpandedId(null);
+              setExpandingId(null);
+            }}
+          />
+        )}
       </div>
+
+      {/* Apply Fix Modal */}
+      <InteractionModal
+        open={!!fixModal}
+        onClose={() => setFixModal(null)}
+        onConfirm={() => {
+          if (fixModal && fixInputValue.trim()) {
+            applyFix(fixModal.rejectionId, fixInputValue.trim());
+            setFixModal(null);
+          }
+        }}
+        title="Apply Fix"
+        confirmLabel="Apply"
+        confirmVariant="success"
+        confirmDisabled={!fixInputValue.trim()}
+      >
+        <p className="mb-3">
+          Enter the corrected value for <span className="font-mono font-semibold">{fixModal?.field}</span>:
+        </p>
+        <input
+          type="text"
+          value={fixInputValue}
+          onChange={(e) => setFixInputValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && fixInputValue.trim() && fixModal) {
+              applyFix(fixModal.rejectionId, fixInputValue.trim());
+              setFixModal(null);
+            }
+          }}
+          className="w-full border border-border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-focus focus:border-focus outline-none"
+          placeholder="Corrected value..."
+          autoFocus
+        />
+      </InteractionModal>
     </div>
   );
 }

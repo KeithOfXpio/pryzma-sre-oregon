@@ -17,7 +17,7 @@ import { forwardRef, ButtonHTMLAttributes, ReactNode } from 'react';
    Sizes: sm (table actions), md (default), lg (page actions)
    ═══════════════════════════════════════════════════════════ */
 
-export type ButtonVariant = 'primary' | 'success' | 'danger' | 'warning' | 'ghost' | 'outline';
+export type ButtonVariant = 'primary' | 'success' | 'danger' | 'warning' | 'neutral' | 'ghost' | 'outline';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -54,6 +54,12 @@ const variantStyles: Record<ButtonVariant, string> = {
     'bg-warning text-white',
     'hover:bg-warning-hover',
     'focus-visible:ring-2 focus-visible:ring-warning focus-visible:ring-offset-2',
+  ].join(' '),
+
+  neutral: [
+    'bg-gray-200 text-gray-800 border border-gray-300',
+    'hover:bg-gray-300 hover:text-gray-900',
+    'focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
   ].join(' '),
 
   ghost: [

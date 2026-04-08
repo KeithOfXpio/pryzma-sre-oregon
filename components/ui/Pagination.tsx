@@ -3,9 +3,9 @@
 import Button from './Button';
 
 /* ═══════════════════════════════════════════════════════════
-   Pagination — Simple offset-based page navigation
+   Pagination — Offset-based page navigation
 
-   Shows "Showing X-Y of Z" text and Prev/Next buttons.
+   Shows "Showing X-Y of Z" text with First/Prev/Next/Last buttons.
 
    Usage:
      <Pagination total={120} limit={25} offset={0} onChange={setOffset} />
@@ -27,6 +27,7 @@ export default function Pagination({ total, limit, offset, onChange }: Paginatio
   const totalPages = Math.ceil(total / limit);
   const hasPrev = offset > 0;
   const hasNext = offset + limit < total;
+  const lastPageOffset = (totalPages - 1) * limit;
 
   return (
     <div className="flex items-center justify-between py-3 text-sm">
@@ -36,12 +37,23 @@ export default function Pagination({ total, limit, offset, onChange }: Paginatio
       </span>
 
       {/* Page controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!hasPrev}
+          onClick={() => onChange(0)}
+          title="Go to first page"
+        >
+          First
+        </Button>
+
         <Button
           variant="outline"
           size="sm"
           disabled={!hasPrev}
           onClick={() => onChange(Math.max(0, offset - limit))}
+          title="Previous page"
         >
           Previous
         </Button>
@@ -55,8 +67,19 @@ export default function Pagination({ total, limit, offset, onChange }: Paginatio
           size="sm"
           disabled={!hasNext}
           onClick={() => onChange(offset + limit)}
+          title="Next page"
         >
           Next
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!hasNext}
+          onClick={() => onChange(lastPageOffset)}
+          title="Go to last page"
+        >
+          Last
         </Button>
       </div>
     </div>

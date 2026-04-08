@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   FileText,
@@ -10,7 +10,6 @@ import {
   Download,
   RefreshCw,
   AlertTriangle,
-  ChevronRight,
   Search,
   Send,
   Mail,
@@ -18,6 +17,9 @@ import {
   Ban,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
+import Drawer from '@/components/ui/Drawer';
+import Pagination from '@/components/ui/Pagination';
+import StatusBadge from '@/components/ui/StatusBadge';
 
 interface Batch {
   id: number;
@@ -26,20 +28,12 @@ interface Batch {
   total_records: number;
   valid_records: number;
   rejected_records: number;
+  nak_rejected_count: number;  // ACK/NAK rejections from state agency
+  nak_accepted_count: number;  // ACK/NAK acceptances from state agency
   hl7_file_path: string | null;
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
-}
-
-interface ValidationError {
-  id: number;
-  rule_id: string;
-  field: string;
-  segment: string;
-  severity: 'FATAL' | 'WARNING';
-  message: string;
-  value: string | null;
 }
 
 interface MessageAck {
@@ -75,102 +69,53 @@ interface MessageSummary {
   rejected: number;
 }
 
-// Demo data
-const demoBatches: Batch[] = [
-  {
-    id: 1,
-    batch_id: 'BATCH-20260123-001',
-    status: 'completed',
-    total_records: 5,
-    valid_records: 4,
-    rejected_records: 1,
-    hl7_file_path: '/output/DBHDS_ADT_20260123_143022.hl7',
-    started_at: '2026-01-23T14:30:00',
-    completed_at: '2026-01-23T14:30:22',
-    created_at: '2026-01-23T14:30:00',
-  },
-  {
-    id: 2,
-    batch_id: 'BATCH-20260123-002',
-    status: 'completed',
-    total_records: 3,
-    valid_records: 3,
-    rejected_records: 0,
-    hl7_file_path: '/output/DBHDS_ADT_20260123_163045.hl7',
-    started_at: '2026-01-23T16:30:00',
-    completed_at: '2026-01-23T16:30:45',
-    created_at: '2026-01-23T16:30:00',
-  },
-];
-
-const demoErrors: ValidationError[] = [
-  {
-    id: 1,
-    rule_id: 'PID_DOB_REQ',
-    field: 'PID-7',
-    segment: 'PID',
-    severity: 'FATAL',
-    message: 'Date of Birth is required for A01 messages',
-    value: null,
-  },
-];
+const PAGE_SIZE = 50;
 
 export default function BatchesPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
-  const [errors, setErrors] = useState<ValidationError[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [messages, setMessages] = useState<HL7Message[]>([]);
   const [messageSummary, setMessageSummary] = useState<MessageSummary | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    fetchBatches();
-  }, []);
-
-  async function fetchBatches() {
+  const fetchBatches = useCallback(async (newOffset: number) => {
     setLoading(true);
     try {
-      const response = await fetch('/api/batches');
+      const response = await fetch(`/api/batches?limit=${PAGE_SIZE}&offset=${newOffset}`);
       if (response.ok) {
         const data = await response.json();
-        // Use API data if available, otherwise fall back to demo data
-        setBatches(data.batches?.length > 0 ? data.batches : demoBatches);
+        setBatches(data.batches || []);
+        setTotal(data.total || 0);
       } else {
-        setBatches(demoBatches);
+        setBatches([]);
+        setTotal(0);
       }
     } catch {
-      setBatches(demoBatches);
+      setBatches([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    fetchBatches(offset);
+  }, [offset, fetchBatches]);
+
+  function handlePageChange(newOffset: number) {
+    setOffset(newOffset);
   }
 
   async function viewBatchDetails(batch: Batch) {
     setSelectedBatch(batch);
+    setDrawerOpen(true);
     setMessagesLoading(true);
 
-    // Fetch validation errors
-    try {
-      const response = await fetch(`/api/batches?batch_id=${batch.batch_id}`);
-      if (response.ok) {
-        const data = await response.json();
-        setErrors(data.errors || []);
-      } else if (batch.rejected_records > 0) {
-        setErrors(demoErrors);
-      } else {
-        setErrors([]);
-      }
-    } catch {
-      if (batch.rejected_records > 0) {
-        setErrors(demoErrors);
-      } else {
-        setErrors([]);
-      }
-    }
-
-    // Fetch HL7 messages with ACK/NAK responses
     try {
       const msgResponse = await fetch(`/api/batches/${batch.id}/messages`);
       if (msgResponse.ok) {
@@ -189,6 +134,11 @@ export default function BatchesPage() {
     }
   }
 
+  function closeDrawer() {
+    setDrawerOpen(false);
+    setSelectedBatch(null);
+  }
+
   const getStatusIcon = (status: Batch['status']) => {
     switch (status) {
       case 'completed':
@@ -202,52 +152,22 @@ export default function BatchesPage() {
     }
   };
 
-  const getStatusBadge = (status: Batch['status']) => {
-    const styles = {
-      completed: 'bg-green-100 text-green-800',
-      failed: 'bg-red-100 text-red-800',
-      processing: 'bg-yellow-100 text-yellow-800',
-      pending: 'bg-gray-100 text-gray-800',
-    };
-    return (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status]}`}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </span>
-    );
-  };
-
   const getMessageStatusIcon = (status: string, ackCode?: string | null) => {
-    if (ackCode === 'AA') {
-      return <CheckCheck className="w-4 h-4 text-green-500" />;
-    }
-    if (ackCode === 'AE' || ackCode === 'AR' || status === 'rejected') {
-      return <Ban className="w-4 h-4 text-red-500" />;
-    }
-    if (status === 'sent') {
-      return <Send className="w-4 h-4 text-blue-500" />;
-    }
-    if (status === 'pending') {
-      return <Clock className="w-4 h-4 text-yellow-500" />;
-    }
+    if (ackCode === 'AA') return <CheckCheck className="w-4 h-4 text-green-500" />;
+    if (ackCode === 'AE' || ackCode === 'AR' || status === 'rejected') return <Ban className="w-4 h-4 text-red-500" />;
+    if (status === 'sent') return <Send className="w-4 h-4 text-blue-500" />;
+    if (status === 'pending') return <Clock className="w-4 h-4 text-yellow-500" />;
     return <Mail className="w-4 h-4 text-gray-600" />;
   };
 
-  const getAckBadge = (ackCode: string) => {
-    const styles: Record<string, string> = {
-      'AA': 'bg-green-100 text-green-800',
-      'AE': 'bg-red-100 text-red-800',
-      'AR': 'bg-red-100 text-red-800',
-    };
-    const labels: Record<string, string> = {
-      'AA': 'Accepted',
-      'AE': 'Error',
-      'AR': 'Rejected',
-    };
-    return (
-      <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${styles[ackCode] || 'bg-gray-100 text-gray-600'}`}>
-        {labels[ackCode] || ackCode}
-      </span>
-    );
+  const getAckStatus = (ackCode: string): string => {
+    const map: Record<string, string> = { AA: 'accepted', AE: 'error', AR: 'rejected' };
+    return map[ackCode] || 'pending';
+  };
+
+  /** Count validation errors across all messages for a given message */
+  const getValidationErrorCount = (msg: HL7Message): number => {
+    return msg.validation_errors?.length ?? 0;
   };
 
   const filteredBatches = batches.filter(
@@ -258,7 +178,6 @@ export default function BatchesPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
       <PageHeader
         title="Batch History"
         subtitle="View past submissions and validation results"
@@ -274,222 +193,214 @@ export default function BatchesPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Batch List */}
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-            {/* Search */}
-            <div className="p-4 border-b border-gray-200">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
-                <input
-                  type="text"
-                  placeholder="Search batches..."
-                  aria-label="Search batches"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-            </div>
-
-            {/* Batch Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
-                      Batch ID
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
-                      Records
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
-                      Completed
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
-                        <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
-                        Loading batches...
-                      </td>
-                    </tr>
-                  ) : filteredBatches.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
-                        <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                        No batches found
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredBatches.map((batch) => (
-                      <tr
-                        key={batch.id}
-                        className={`hover:bg-gray-50 cursor-pointer ${
-                          selectedBatch?.id === batch.id ? 'bg-blue-50' : ''
-                        }`}
-                        onClick={() => viewBatchDetails(batch)}
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            {getStatusIcon(batch.status)}
-                            <span className="font-medium text-gray-900">{batch.batch_id}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">{getStatusBadge(batch.status)}</td>
-                        <td className="px-4 py-3">
-                          <div className="text-sm">
-                            <span className="text-green-600">{batch.valid_records}</span>
-                            <span className="text-gray-700"> / </span>
-                            <span className="text-gray-900">{batch.total_records}</span>
-                            {batch.rejected_records > 0 && (
-                              <Link
-                                href={`/rejections?batch=${batch.id}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-red-500 hover:text-red-700 hover:underline ml-1"
-                              >
-                                ({batch.rejected_records} rejected)
-                              </Link>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-gray-900">
-                          {batch.completed_at
-                            ? new Date(batch.completed_at).toLocaleString()
-                            : '-'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <button className="text-blue-600 hover:text-blue-800" aria-label="View batch details">
-                            <ChevronRight className="w-5 h-5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+      <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+        {/* Search */}
+        <div className="p-4 border-b border-gray-200">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-600" />
+            <input
+              type="text"
+              placeholder="Search batches..."
+              aria-label="Search batches"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
           </div>
         </div>
 
-        {/* Batch Details */}
-        <div className="lg:col-span-1">
-          {selectedBatch ? (
-            <div className="bg-white rounded-xl shadow-lg p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">Batch Details</h2>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="text-xs text-gray-800 uppercase">Batch ID</label>
-                  <div className="font-medium text-gray-900">{selectedBatch.batch_id}</div>
-                </div>
-
-                <div>
-                  <label className="text-xs text-gray-800 uppercase">Status</label>
-                  <div>{getStatusBadge(selectedBatch.status)}</div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="bg-gray-50 p-3 rounded-lg text-center">
-                    <div className="text-xl font-bold text-gray-900">
-                      {selectedBatch.total_records}
-                    </div>
-                    <div className="text-xs text-gray-800">Total</div>
-                  </div>
-                  <div className="bg-green-50 p-3 rounded-lg text-center">
-                    <div className="text-xl font-bold text-green-600">
-                      {selectedBatch.valid_records}
-                    </div>
-                    <div className="text-xs text-gray-800">Valid</div>
-                  </div>
-                  <div className="bg-red-50 p-3 rounded-lg text-center">
-                    <div className="text-xl font-bold text-red-600">
-                      {selectedBatch.rejected_records}
-                    </div>
-                    <div className="text-xs text-gray-800">Rejected</div>
-                  </div>
-                </div>
-
-                {selectedBatch.rejected_records > 0 && (
-                  <Link
-                    href={`/rejections?batch=${selectedBatch.id}`}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium"
+        {/* Batch Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
+                  Batch ID
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-800 uppercase">
+                  Batch Records
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-800 uppercase">
+                  Rejected
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-800 uppercase">
+                  Completed
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
+                    Loading batches...
+                  </td>
+                </tr>
+              ) : filteredBatches.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
+                    <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                    No batches found
+                  </td>
+                </tr>
+              ) : (
+                filteredBatches.map((batch) => (
+                  <tr
+                    key={batch.id}
+                    className={`hover:bg-gray-50 cursor-pointer ${
+                      selectedBatch?.id === batch.id ? 'bg-blue-50' : ''
+                    }`}
+                    onClick={() => viewBatchDetails(batch)}
                   >
-                    <AlertTriangle className="w-4 h-4" />
-                    View {selectedBatch.rejected_records} Rejection{selectedBatch.rejected_records !== 1 ? 's' : ''} in Queue
-                  </Link>
-                )}
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        {getStatusIcon(batch.status)}
+                        <span className="font-medium text-gray-900">{batch.batch_id}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge
+                        status={batch.status === 'failed' ? 'failed' : batch.status}
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-right text-sm text-gray-900">
+                      {batch.total_records}
+                    </td>
+                    <td className="px-4 py-3 text-right text-sm">
+                      {batch.nak_rejected_count > 0 ? (
+                        <span className="font-semibold text-[var(--danger)]">
+                          {batch.nak_rejected_count}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400">0</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-900">
+                      {batch.completed_at
+                        ? new Date(batch.completed_at).toLocaleString()
+                        : '-'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
-                {selectedBatch.hl7_file_path && (
-                  <div>
-                    <label className="text-xs text-gray-800 uppercase">HL7 File</label>
-                    <div className="flex items-center gap-2 mt-1">
-                      <FileText className="w-4 h-4 text-gray-600" />
-                      <span className="text-sm text-gray-700 truncate">
-                        {selectedBatch.hl7_file_path.split('/').pop()}
-                      </span>
-                      <button className="text-blue-600 hover:text-blue-800">
-                        <Download className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                )}
+        {/* Pagination */}
+        {total > 0 && (
+          <div className="px-4 border-t border-gray-200">
+            <Pagination
+              total={total}
+              limit={PAGE_SIZE}
+              offset={offset}
+              onChange={handlePageChange}
+            />
+          </div>
+        )}
+      </div>
 
-                <div>
-                  <label className="text-xs text-gray-800 uppercase">Timing</label>
-                  <div className="text-sm text-gray-700">
-                    {selectedBatch.started_at && (
-                      <div>Started: {new Date(selectedBatch.started_at).toLocaleString()}</div>
-                    )}
-                    {selectedBatch.completed_at && (
-                      <div>Completed: {new Date(selectedBatch.completed_at).toLocaleString()}</div>
-                    )}
-                  </div>
+      {/* Batch Detail Drawer */}
+      <Drawer
+        open={drawerOpen}
+        onClose={closeDrawer}
+        title={selectedBatch ? `Batch ${selectedBatch.batch_id}` : 'Batch Details'}
+      >
+        {selectedBatch && (
+          <div className="space-y-6">
+            {/* Batch Format Status */}
+            <div className="flex items-center gap-3">
+              {selectedBatch.status === 'completed' ? (
+                <>
+                  <CheckCircle className="w-5 h-5 text-[var(--success)]" />
+                  <span className="text-sm text-[var(--text-secondary)]">
+                    Batch format validated &mdash; {selectedBatch.total_records} records submitted, no structural errors
+                  </span>
+                </>
+              ) : (
+                <>
+                  <XCircle className="w-5 h-5 text-[var(--danger)]" />
+                  <span className="text-sm text-[var(--danger)]">
+                    Batch failed &mdash; structural errors in HL7 format
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* HL7 File */}
+            {selectedBatch.hl7_file_path && (
+              <div>
+                <label className="text-xs text-gray-800 uppercase font-medium">HL7 File</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <FileText className="w-4 h-4 text-gray-600" />
+                  <span className="text-sm text-gray-700 truncate">
+                    {selectedBatch.hl7_file_path.split('/').pop()}
+                  </span>
+                  <button className="text-blue-600 hover:text-blue-800">
+                    <Download className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
+            )}
 
-              {/* Message Status (ACK/NAK) */}
-              <div className="mt-6 pt-4 border-t border-gray-200">
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">Message Status (ACK/NAK)</h3>
-                {messagesLoading ? (
-                  <div className="text-center py-4">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-gray-600" />
-                    <p className="text-sm text-gray-600">Loading messages...</p>
-                  </div>
-                ) : messageSummary && messages.length > 0 ? (
-                  <>
-                    {/* Message Summary */}
-                    <div className="grid grid-cols-4 gap-2 mb-4">
-                      <div className="bg-gray-50 p-2 rounded text-center">
-                        <div className="text-lg font-bold text-gray-900">{messageSummary.total}</div>
-                        <div className="text-xs text-gray-600">Total</div>
-                      </div>
-                      <div className="bg-yellow-50 p-2 rounded text-center">
-                        <div className="text-lg font-bold text-yellow-600">{messageSummary.pending}</div>
-                        <div className="text-xs text-yellow-700">Pending</div>
-                      </div>
-                      <div className="bg-green-50 p-2 rounded text-center">
-                        <div className="text-lg font-bold text-green-600">{messageSummary.accepted}</div>
-                        <div className="text-xs text-green-700">Accepted</div>
-                      </div>
-                      <div className="bg-red-50 p-2 rounded text-center">
-                        <div className="text-lg font-bold text-red-600">{messageSummary.rejected}</div>
-                        <div className="text-xs text-red-700">Rejected</div>
-                      </div>
+            {/* Timing */}
+            <div>
+              <label className="text-xs text-gray-800 uppercase font-medium">Timing</label>
+              <div className="text-sm text-gray-700 mt-1">
+                {selectedBatch.started_at && (
+                  <div>Started: {new Date(selectedBatch.started_at).toLocaleString()}</div>
+                )}
+                {selectedBatch.completed_at && (
+                  <div>Completed: {new Date(selectedBatch.completed_at).toLocaleString()}</div>
+                )}
+              </div>
+            </div>
+
+            {/* Message Status (ACK/NAK) */}
+            <div className="pt-4 border-t border-gray-200">
+              <h3 className="text-sm font-semibold text-gray-900 mb-3">Message Status (ACK/NAK)</h3>
+              {messagesLoading ? (
+                <div className="text-center py-4">
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-gray-600" />
+                  <p className="text-sm text-gray-600">Loading messages...</p>
+                </div>
+              ) : messageSummary && messages.length > 0 ? (
+                <>
+                  {/* Message Summary — Total / Accepted / Rejected (no Pending) */}
+                  <div className="grid grid-cols-3 gap-2 mb-4">
+                    <div className="bg-gray-50 p-2 rounded text-center">
+                      <div className="text-lg font-bold text-gray-900">{messageSummary.total}</div>
+                      <div className="text-xs text-gray-600">Total</div>
                     </div>
+                    <div className="bg-green-50 p-2 rounded text-center">
+                      <div className="text-lg font-bold text-green-600">{messageSummary.accepted}</div>
+                      <div className="text-xs text-green-700">Accepted</div>
+                    </div>
+                    <div className="bg-red-50 p-2 rounded text-center">
+                      <div className="text-lg font-bold text-red-600">{messageSummary.rejected}</div>
+                      <div className="text-xs text-red-700">Rejected</div>
+                    </div>
+                  </div>
 
-                    {/* Message List */}
-                    <div className="space-y-2 max-h-64 overflow-y-auto">
-                      {messages.map((msg) => (
+                  {/* Rejection link */}
+                  {messageSummary.rejected > 0 && (
+                    <Link
+                      href={`/rejections?batch=${selectedBatch.id}`}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2 mb-4 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium text-sm"
+                    >
+                      <AlertTriangle className="w-4 h-4" />
+                      View {messageSummary.rejected} Rejection{messageSummary.rejected !== 1 ? 's' : ''} in Queue
+                    </Link>
+                  )}
+
+                  {/* Message List */}
+                  <div className="space-y-2">
+                    {messages.map((msg) => {
+                      const errorCount = getValidationErrorCount(msg);
+                      return (
                         <div
                           key={msg.id}
                           className={`p-3 rounded-lg border ${
@@ -519,98 +430,43 @@ export default function BatchesPage() {
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="text-xs text-gray-700">{msg.message_type}</span>
-                              {msg.ack && getAckBadge(msg.ack.ack_code)}
+                              {msg.ack && <StatusBadge status={getAckStatus(msg.ack.ack_code)} size="sm" />}
                             </div>
                           </div>
-                          {/* Show ACK error details if rejected */}
+                          {/* ACK error details if rejected */}
                           {msg.ack && (msg.ack.ack_code === 'AE' || msg.ack.ack_code === 'AR') && msg.ack.error_message && (
                             <div className="mt-2 pt-2 border-t border-red-200">
                               <div className="text-xs text-red-700">
                                 <span className="font-medium">Error:</span> {msg.ack.error_message}
                               </div>
-                              {msg.ack.error_field && (
+                              {msg.ack.error_segment && msg.ack.error_field && (
                                 <div className="text-xs text-red-600 mt-1">
                                   Field: <span className="font-mono">{msg.ack.error_segment}-{msg.ack.error_field}</span>
                                 </div>
                               )}
                             </div>
                           )}
-                          {/* Show validation errors if present */}
-                          {msg.validation_errors && msg.validation_errors.length > 0 && !msg.ack && (
-                            <div className="mt-2 pt-2 border-t border-gray-200">
-                              {msg.validation_errors.slice(0, 2).map((err, idx) => (
-                                <div key={idx} className="text-xs text-gray-700">
-                                  <span className="font-mono">{err.field}:</span> {err.error}
-                                </div>
-                              ))}
-                              {msg.validation_errors.length > 2 && (
-                                <div className="text-xs text-gray-700">
-                                  +{msg.validation_errors.length - 2} more errors
-                                </div>
-                              )}
+                          {/* Validation error count (collapsed to single line) */}
+                          {errorCount > 0 && !msg.ack && (
+                            <div className="mt-2 pt-2 border-t border-gray-200 text-xs text-[var(--danger)]">
+                              {errorCount} validation error{errorCount !== 1 ? 's' : ''}
                             </div>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-center py-4 text-gray-700 text-sm">
-                    <Mail className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                    No message data available
+                      );
+                    })}
                   </div>
-                )}
-              </div>
-
-              {/* Validation Errors */}
-              {errors.length > 0 && (
-                <div className="mt-6 pt-4 border-t border-gray-200">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-3">Validation Errors</h3>
-                  <div className="space-y-2">
-                    {errors.map((error) => (
-                      <div
-                        key={error.id}
-                        className={`p-3 rounded-lg text-sm ${
-                          error.severity === 'FATAL'
-                            ? 'bg-red-50 border border-red-200'
-                            : 'bg-yellow-50 border border-yellow-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 mb-1">
-                          <AlertTriangle
-                            className={`w-4 h-4 ${
-                              error.severity === 'FATAL' ? 'text-red-500' : 'text-yellow-500'
-                            }`}
-                          />
-                          <span className="font-medium">{error.rule_id}</span>
-                          <span
-                            className={`text-xs px-1.5 py-0.5 rounded ${
-                              error.severity === 'FATAL'
-                                ? 'bg-red-100 text-red-700'
-                                : 'bg-yellow-100 text-yellow-700'
-                            }`}
-                          >
-                            {error.severity}
-                          </span>
-                        </div>
-                        <div className="text-gray-700">{error.message}</div>
-                        <div className="text-xs text-gray-800 mt-1">
-                          Segment: {error.segment} | Field: {error.field}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                </>
+              ) : (
+                <div className="text-center py-4 text-gray-700 text-sm">
+                  <Mail className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                  No message data available
                 </div>
               )}
             </div>
-          ) : (
-            <div className="bg-white rounded-xl shadow-lg p-6 text-center text-gray-600">
-              <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p>Select a batch to view details</p>
-            </div>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }
