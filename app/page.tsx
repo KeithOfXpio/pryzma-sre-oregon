@@ -396,7 +396,7 @@ export default function Dashboard() {
   const customerName = currentCustomer?.name || 'Fairfax-Falls Church CSB';
   // Use WaMS CSB code for VIDES, agency_reporting_code for ADT
   const agencyCode = isVIDES
-    ? ((currentCustomer as Record<string, unknown>)?.wams_csb_code as string || '023')
+    ? ((currentCustomer as unknown as Record<string, unknown>)?.wams_csb_code as string || '023')
     : (currentCustomer?.agency_reporting_code || currentAgency.code);
   const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
   const submissionFormat = currentCustomer?.submission_format || 'hl7_v28';
