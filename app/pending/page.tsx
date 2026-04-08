@@ -2,12 +2,32 @@
 
 /* Pending Messages — /pending
  *
- * PIPELINE ROLE: This page sits between validation and submission.
- * After the extract API accepts records and the pre-flight check runs,
- * HL7 messages enter the hold queue (submission_hold_queue table).
- * Staff use this page to review held messages, verify supporting
- * documents are attached, and release messages into the next
- * submission batch — or flag them for correction in the EHR.
+ * PIPELINE ROLE: GATEKEEPER step.
+ *
+ * Pending controls WHEN validated records are released for submission.
+ * It is NOT responsible for fixing errors — that role belongs to the
+ * Pre-Flight page (/preflight). By the time records reach Pending,
+ * they have already passed validation.
+ *
+ * Core responsibilities:
+ *  1. Hold validated records until scheduled release time or manual
+ *     approval by operations staff
+ *  2. Allow hold/release of individual records or groups
+ *  3. Verify supporting documents are attached before release
+ *  4. Notify end users in NextGen of pending submissions or issues
+ *  5. Create submission batches when records are released
+ *
+ * ADT mode: Holds HL7 messages in submission_hold_queue. Release
+ *   triggers batch creation and submission via Direct API or Mirth.
+ *
+ * VIDES mode: Holds staged VIDES JSON files. Release triggers batch
+ *   creation and SFTP upload to DBHDS, followed by response polling
+ *   (5-min intervals, 30-min timeout).
+ *
+ * Compare with Pre-Flight (/preflight): Pre-Flight is the ERROR FIX
+ * step where data quality staff identify and correct validation errors
+ * BEFORE records are staged. Pending is the GATEKEEPER that controls
+ * release timing AFTER records have passed validation.
  *
  * KEY DESIGN DECISIONS:
  *
@@ -36,6 +56,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRole } from '@/lib/role-context';
+import { useSubmissionType } from '@/lib/submission-type-context';
 import {
   Button,
   Card,
@@ -234,6 +255,14 @@ function groupBorderClass(group: PatientGroup): string {
   return 'border-l-4 border-l-green-500';
 }
 
+/** Lighter left-border + tinted bg for all child rows (detail, loading, bulk actions) */
+function groupDetailClasses(group: PatientGroup): string {
+  if (group.error_count > 0) return 'border-l-4 border-l-red-300 bg-red-50/60';
+  if (group.warning_count > 0) return 'border-l-4 border-l-amber-300 bg-amber-50/60';
+  if (daysRemaining(group.earliest_hold_until) === 0) return 'border-l-4 border-l-blue-300 bg-blue-50/60';
+  return 'border-l-4 border-l-green-300 bg-green-50/60';
+}
+
 /* ── Icons ── */
 
 function ChevronIcon({ expanded }: { expanded: boolean }) {
@@ -288,7 +317,7 @@ function LoadingSpinner() {
 
 /* ── Sortable Column Header ── */
 
-const SORT_COLUMNS: { key: string; label: string; className?: string }[] = [
+const ADT_SORT_COLUMNS: { key: string; label: string }[] = [
   { key: 'patient_name', label: 'Patient / Message' },
   { key: 'consumer_id', label: 'Consumer ID' },
   { key: 'date', label: 'Date' },
@@ -298,10 +327,24 @@ const SORT_COLUMNS: { key: string; label: string; className?: string }[] = [
   { key: 'batch', label: 'Batch' },
 ];
 
+const VIDES_SORT_COLUMNS: { key: string; label: string }[] = [
+  { key: 'patient_name', label: 'Patient / Assessment' },
+  { key: 'consumer_id', label: 'Consumer ID' },
+  { key: 'date', label: 'Date' },
+  { key: 'status', label: 'Status' },
+  { key: 'hold_until', label: 'Hold Until' },
+  { key: 'error_count', label: 'Validation' },
+];
+
 /* ── Main Component ── */
 
 export default function PendingDashboard() {
   const { customerId, currentCustomer, currentAgency, brandColor } = useRole();
+  const { isVIDES } = useSubmissionType();
+
+  // VIDES and ADT use separate pending API endpoints
+  const pendingApiBase = isVIDES ? '/api/pending/vides' : '/api/pending';
+  const SORT_COLUMNS = isVIDES ? VIDES_SORT_COLUMNS : ADT_SORT_COLUMNS;
 
   // Data — server-side groups
   const [groups, setGroups] = useState<PatientGroup[]>([]);
@@ -378,7 +421,7 @@ export default function PendingDashboard() {
     Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
 
     try {
-      const res = await fetch(`/api/pending?${params.toString()}`);
+      const res = await fetch(`${pendingApiBase}?${params.toString()}`);
       const data = await res.json();
 
       if (!res.ok) {
@@ -392,7 +435,7 @@ export default function PendingDashboard() {
 
       setGroups(data.groups || []);
       setTotalGroups(data.total_groups || 0);
-      setTotalMessages(data.total_messages || 0);
+      setTotalMessages(data.total_messages || data.total_assessments || 0);
       setSummary(data.summary);
       setLockWarning(data.lock_warning ?? null);
       setDbUnavailable(data.db_unavailable === true);
@@ -405,7 +448,7 @@ export default function PendingDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [customerId, filters, sort, offset, limit]);
+  }, [customerId, filters, sort, offset, limit, pendingApiBase]);
 
   useEffect(() => {
     fetchGroups();
@@ -422,11 +465,11 @@ export default function PendingDashboard() {
       params.set('customer_id', String(customerId));
       params.set('patient_id', String(patientId));
 
-      const res = await fetch(`/api/pending?${params.toString()}`);
+      const res = await fetch(`${pendingApiBase}?${params.toString()}`);
       const data = await res.json();
 
-      if (res.ok && data.messages) {
-        setGroupMessages(prev => new Map(prev).set(patientId, data.messages));
+      if (res.ok && (data.messages || data.assessments)) {
+        setGroupMessages(prev => new Map(prev).set(patientId, data.messages || data.assessments));
       }
     } catch {
       // Keep group expanded, just no messages
@@ -437,7 +480,7 @@ export default function PendingDashboard() {
         return next;
       });
     }
-  }, [customerId]);
+  }, [customerId, pendingApiBase]);
 
   const updateFilter = useCallback((key: keyof Filters, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
@@ -569,7 +612,7 @@ export default function PendingDashboard() {
     if (action === 'flag') body.reason = flagReason;
 
     try {
-      const res = await fetch('/api/pending', {
+      const res = await fetch(pendingApiBase, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -672,8 +715,10 @@ export default function PendingDashboard() {
 
       {/* Page Header */}
       <PageHeader
-        title="Pending Messages"
-        subtitle={`HL7 messages held ${holdDays} day${holdDays !== 1 ? 's' : ''} before submission to ${agencyName}`}
+        title={isVIDES ? 'Pending Assessments' : 'Pending Messages'}
+        subtitle={isVIDES
+          ? `VIDES assessments held ${holdDays} day${holdDays !== 1 ? 's' : ''} before SFTP upload to ${agencyName}`
+          : `HL7 messages held ${holdDays} day${holdDays !== 1 ? 's' : ''} before submission to ${agencyName}`}
         icon={<HeroClockIcon className="w-6 h-6" />}
         actions={
           <div className="flex items-center gap-2">
@@ -721,15 +766,28 @@ export default function PendingDashboard() {
             </div>
           </div>
         </Card>
-        <Card>
-          <div className="flex items-center gap-3">
-            <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
-            <div>
-              <p className="text-xs text-[var(--text-secondary)]">Awaiting Document</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{summary.awaiting_document ?? 0}</p>
+        {isVIDES ? (
+          <Card>
+            <div className="flex items-center gap-3">
+              <div className="h-2 w-2 rounded-full bg-success shrink-0" />
+              <div>
+                <p className="text-xs text-[var(--text-secondary)]">Ready to Release</p>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <p className="text-xl font-bold text-[var(--text-primary)]">{(summary as any).ready_to_release ?? 0}</p>
+              </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        ) : (
+          <Card>
+            <div className="flex items-center gap-3">
+              <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
+              <div>
+                <p className="text-xs text-[var(--text-secondary)]">Awaiting Document</p>
+                <p className="text-xl font-bold text-[var(--text-primary)]">{summary.awaiting_document ?? 0}</p>
+              </div>
+            </div>
+          </Card>
+        )}
         <Card>
           <div className="flex items-center gap-3">
             <div className="h-2 w-2 rounded-full bg-danger shrink-0" />
@@ -745,6 +803,17 @@ export default function PendingDashboard() {
             <div>
               <p className="text-xs text-[var(--text-secondary)]">Total Active</p>
               <p className="text-xl font-bold text-[var(--text-primary)]">{summary.total_active ?? 0}</p>
+              {/* VIDES: show assessment type breakdown */}
+              {isVIDES && (
+                <div className="flex gap-2 mt-0.5 text-[10px]">
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  <span className="text-blue-600">{(summary as any).adult_count ?? 0} adult</span>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  <span className="text-purple-600">{(summary as any).child_count ?? 0} child</span>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  <span className="text-pink-600">{(summary as any).infant_count ?? 0} infant</span>
+                </div>
+              )}
             </div>
           </div>
         </Card>
@@ -769,19 +838,32 @@ export default function PendingDashboard() {
             </select>
           </div>
 
-          {/* Message Type */}
+          {/* Message Type / Assessment Type */}
           <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Message Type</label>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              {isVIDES ? 'Assessment Type' : 'Message Type'}
+            </label>
             <select
               value={filters.message_type}
               onChange={e => updateFilter('message_type', e.target.value)}
               className="w-full px-2 py-1.5 text-sm rounded-md border border-border bg-surface text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus"
             >
-              <option value="">All</option>
-              <option value="A01">A01 - Admission</option>
-              <option value="A03">A03 - Discharge</option>
-              <option value="A05">A05 - Pre-Admit</option>
-              <option value="A08">A08 - Update</option>
+              {isVIDES ? (
+                <>
+                  <option value="">All</option>
+                  <option value="adult">Adult</option>
+                  <option value="child">Child</option>
+                  <option value="infant">Infant</option>
+                </>
+              ) : (
+                <>
+                  <option value="">All</option>
+                  <option value="A01">A01 - Admission</option>
+                  <option value="A03">A03 - Discharge</option>
+                  <option value="A05">A05 - Pre-Admit</option>
+                  <option value="A08">A08 - Update</option>
+                </>
+              )}
             </select>
           </div>
 
@@ -863,7 +945,7 @@ export default function PendingDashboard() {
       {/* Results info */}
       {!loading && totalGroups > 0 && (
         <div className="text-xs text-[var(--text-muted)] px-1">
-          {totalGroups} patient group{totalGroups !== 1 ? 's' : ''} &middot; {totalMessages} total message{totalMessages !== 1 ? 's' : ''}
+          {totalGroups} patient group{totalGroups !== 1 ? 's' : ''} &middot; {totalMessages} total {isVIDES ? 'assessment' : 'message'}{totalMessages !== 1 ? 's' : ''}
           {sort.sort_by && (
             <span className="ml-2">
               Sorted by <span className="font-medium text-[var(--text-secondary)]">{SORT_COLUMNS.find(c => c.key === sort.sort_by)?.label || sort.sort_by}</span>
@@ -881,7 +963,11 @@ export default function PendingDashboard() {
       <div className="bg-surface rounded-lg border border-border overflow-hidden">
 
         {/* Sortable column headers */}
-        <div className="hidden md:grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem] gap-2 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] border-b border-border bg-surface-muted select-none">
+        <div className={`hidden md:grid gap-2 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] border-b border-border bg-surface-muted select-none ${
+          isVIDES
+            ? 'grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_8rem]'
+            : 'grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem]'
+        }`}>
           <span>{/* chevron */}</span>
           {SORT_COLUMNS.map(col => (
             <span
@@ -895,6 +981,8 @@ export default function PendingDashboard() {
               <SortArrow active={sort.sort2_by === col.key} dir={sort.sort2_dir} secondary />
             </span>
           ))}
+          {/* Actions column header spacer — VIDES has fewer sort columns so needs explicit spacer */}
+          {isVIDES && <span />}
         </div>
 
         {/* Loading state */}
@@ -905,10 +993,12 @@ export default function PendingDashboard() {
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <ClockIcon />
             <p className="mt-4 text-base font-medium text-[var(--text-primary)]">
-              No messages in the hold queue
+              {isVIDES ? 'No assessments in the hold queue' : 'No messages in the hold queue'}
             </p>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Messages will appear here when records enter the submission hold pool.
+              {isVIDES
+                ? 'Assessments will appear here when VIDES records pass pre-flight validation and are staged.'
+                : 'Messages will appear here when records enter the submission hold pool.'}
             </p>
           </div>
         )}
@@ -924,24 +1014,55 @@ export default function PendingDashboard() {
 
               {/* Group header row */}
               <div
-                className={`grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem] gap-2 px-4 py-2.5 items-center hover:bg-surface-muted cursor-pointer transition-colors ${groupBorderClass(group)}`}
+                className={`grid gap-2 px-4 py-2.5 items-center hover:bg-surface-muted cursor-pointer transition-colors ${groupBorderClass(group)} ${
+                  isVIDES
+                    ? 'grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_8rem]'
+                    : 'grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem]'
+                }`}
                 onClick={() => toggleGroup(group.patient_id)}
               >
                 <ChevronIcon expanded={isExpanded} />
 
-                {/* Patient name + message count + type */}
+                {/* Patient name + count + type */}
                 <div className="min-w-0 overflow-hidden">
                   <div className="flex items-center gap-1.5 min-w-0">
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                     <span className="font-medium text-sm text-[var(--text-primary)] shrink-0">
-                      {group.message_count} message{group.message_count !== 1 ? 's' : ''}
+                      {isVIDES
+                        ? `${(group as any).assessment_count ?? group.message_count} assessment${((group as any).assessment_count ?? group.message_count) !== 1 ? 's' : ''}`
+                        : `${group.message_count} message${group.message_count !== 1 ? 's' : ''}`}
                     </span>
-                    <span className="text-sm text-[var(--text-muted)] truncate min-w-0" title={`${group.patient_name} — ${group.consumer_id} — ${group.primary_message_type_label}`}>
+                    <span className="text-sm text-[var(--text-muted)] truncate min-w-0">
                       ({group.patient_name} &mdash; {group.consumer_id} &mdash;{' '}
-                      <span className={adtColor(group.primary_message_type).text + ' font-medium'}>
-                        {group.primary_message_type_label}
-                      </span>)
+                      {isVIDES ? (
+                        <span className={`font-medium ${
+                          (group as any).primary_assessment_type === 'adult' ? 'text-blue-600' :
+                          (group as any).primary_assessment_type === 'child' ? 'text-purple-600' :
+                          (group as any).primary_assessment_type === 'infant' ? 'text-pink-600' :
+                          'text-gray-600'
+                        }`}>
+                          {((group as any).primary_assessment_type || 'unknown').toUpperCase()}
+                        </span>
+                      ) : (
+                        <span className={adtColor(group.primary_message_type).text + ' font-medium'}>
+                          {group.primary_message_type_label}
+                        </span>
+                      )})
                     </span>
                   </div>
+                  {/* VIDES: matching identifiers shown under patient line */}
+                  {isVIDES && (
+                    <div className="flex items-center gap-3 mt-0.5 text-xs text-[var(--text-muted)]">
+                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                      {(group as any).medicaid && <span>MCD: <span className="font-mono text-[var(--text-secondary)]">{(group as any).medicaid}</span></span>}
+                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                      {(group as any).ssn && <span>SSN: <span className="font-mono text-[var(--text-secondary)]">{(group as any).ssn}</span></span>}
+                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                      {(group as any).wams_person_id && <span>WaMS: <span className="font-mono text-[var(--text-secondary)]">{(group as any).wams_person_id}</span></span>}
+                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                      {!(group as any).medicaid && !(group as any).ssn && !(group as any).wams_person_id && <span className="text-danger">No matching identifiers</span>}
+                    </div>
+                  )}
                 </div>
 
                 {/* Consumer ID */}
@@ -982,15 +1103,20 @@ export default function PendingDashboard() {
                   )}
                 </div>
 
-                {/* Batch */}
-                <span className="text-xs text-[var(--text-muted)] font-mono truncate">
-                  {group.preflight_batch_id ? `#${group.preflight_batch_id}` : '--'}
-                </span>
+                {/* Batch — ADT only (VIDES shows identifiers under patient name) */}
+                {!isVIDES && (
+                  <span className="text-xs text-[var(--text-muted)] font-mono truncate">
+                    {group.preflight_batch_id ? `#${group.preflight_batch_id}` : '--'}
+                  </span>
+                )}
+
+                {/* Actions column spacer for VIDES group rows */}
+                {isVIDES && <span />}
               </div>
 
               {/* Expanded: loading indicator */}
               {isExpanded && isLoadingMessages && (
-                <div className="px-8 py-3 bg-surface-muted/50 border-t border-border/50">
+                <div className={`px-8 py-3 border-t border-border/50 ${groupDetailClasses(group)}`}>
                   <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                     <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -1005,25 +1131,43 @@ export default function PendingDashboard() {
               {isExpanded && !isLoadingMessages && messages.map(record => (
                 <div
                   key={record.id}
-                  className={`grid grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem] gap-2 px-4 py-2 items-center bg-surface-muted/50 hover:bg-surface-hover cursor-pointer transition-colors border-t border-border/50 ${validationBorderClass(record)}`}
+                  className={`grid gap-2 px-4 py-2 items-center cursor-pointer transition-colors border-t border-border/50 ${groupDetailClasses(group)} ${
+                    isVIDES
+                      ? 'grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_8rem]'
+                      : 'grid-cols-[2rem_1fr_8rem_7rem_6rem_6rem_6rem_5rem]'
+                  }`}
                   onClick={() => openRecordDrawer(record)}
                 >
                   {/* Indent spacer */}
                   <span />
 
-                  {/* Message control ID + type + preflight info */}
+                  {/* Message/Assessment ID + type + preflight info */}
                   <div className="min-w-0 pl-4">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-[var(--text-muted)]">Msg ID</span>
+                      <span className="text-xs text-[var(--text-muted)]">{isVIDES ? 'Record' : 'Msg ID'}</span>
                       <span className="text-sm text-[var(--text-primary)] font-mono truncate">
-                        {record.message_control_id || '(pending)'}
+                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                        {isVIDES ? ((record as any).record_id || '(pending)') : (record.message_control_id || '(pending)')}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-[var(--text-muted)]">Type</span>
-                      <span className={`text-xs font-medium ${adtColor(record.message_type).text}`}>
-                        {record.message_type} — {record.message_type_label || record.message_type}
-                      </span>
+                      {isVIDES ? (
+                        <span className={`text-xs font-medium ${
+                          (record as any).assessment_type === 'adult' ? 'text-blue-600' :
+                          (record as any).assessment_type === 'child' ? 'text-purple-600' :
+                          (record as any).assessment_type === 'infant' ? 'text-pink-600' :
+                          'text-gray-600'
+                        }`}>
+                          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                          {((record as any).assessment_type || 'unknown').toUpperCase()}
+                          {(record as any).question_count ? ` — ${(record as any).question_count} questions` : ''}
+                        </span>
+                      ) : (
+                        <span className={`text-xs font-medium ${adtColor(record.message_type).text}`}>
+                          {record.message_type} — {record.message_type_label || record.message_type}
+                        </span>
+                      )}
                       {record.preflight_batch_id && (
                         <>
                           <span className="text-[var(--text-muted)]">&middot;</span>
@@ -1076,69 +1220,65 @@ export default function PendingDashboard() {
                     )}
                   </div>
 
-                  {/* Actions menu */}
-                  <div className="relative" onClick={e => e.stopPropagation()} ref={openMenuId === record.id ? menuRef : undefined}>
-                    <button
-                      className="p-1 rounded hover:bg-surface-hover transition-colors"
-                      onClick={() => setOpenMenuId(openMenuId === record.id ? null : record.id)}
-                      aria-label="Actions"
+                  {/* Actions */}
+                  <div className="relative flex items-center gap-1" onClick={e => e.stopPropagation()} ref={openMenuId === record.id ? menuRef : undefined}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<BellAlertIcon className="w-3.5 h-3.5" />}
+                      onClick={() => openRecordNotify(record)}
                     >
-                      <DotsIcon />
-                    </button>
+                      Notify
+                    </Button>
+                    {/* Context menu — ADT only (VIDES uses the detail drawer instead) */}
+                    {!isVIDES && (
+                      <>
+                        <button
+                          className="p-1 rounded hover:bg-surface-hover transition-colors"
+                          onClick={() => setOpenMenuId(openMenuId === record.id ? null : record.id)}
+                          aria-label="Actions"
+                        >
+                          <DotsIcon />
+                        </button>
 
-                    {openMenuId === record.id && (
-                      <div className="absolute right-0 top-full mt-1 z-30 bg-surface border border-border rounded-md shadow-md py-1 min-w-[140px]">
-                        <button
-                          className="w-full text-left px-3 py-1.5 text-sm text-[var(--text-primary)] hover:bg-surface-muted transition-colors"
-                          onClick={() => openAction('release', record)}
-                        >
-                          Release Now
-                        </button>
-                        <button
-                          className="w-full text-left px-3 py-1.5 text-sm text-[var(--text-primary)] hover:bg-surface-muted transition-colors"
-                          onClick={() => openAction('extend', record)}
-                        >
-                          Extend Hold
-                        </button>
-                        <button
-                          className="w-full text-left px-3 py-1.5 text-sm text-[var(--text-primary)] hover:bg-surface-muted transition-colors"
-                          onClick={() => openAction('flag', record)}
-                        >
-                          Flag for Review
-                        </button>
-                        <hr className="my-1 border-border" />
-                        <button
-                          className="w-full text-left px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 transition-colors"
-                          onClick={() => { setOpenMenuId(null); openRecordNotify(record); }}
-                        >
-                          Notify User
-                        </button>
-                      </div>
+                        {openMenuId === record.id && (
+                          <div className="absolute right-0 top-full mt-1 z-30 bg-surface border border-border rounded-md shadow-md py-1 min-w-[140px]">
+                            <button
+                              className="w-full text-left px-3 py-1.5 text-sm text-[var(--text-primary)] hover:bg-surface-muted transition-colors"
+                              onClick={() => openAction('release', record)}
+                            >
+                              Release Now
+                            </button>
+                            <button
+                              className="w-full text-left px-3 py-1.5 text-sm text-[var(--text-primary)] hover:bg-surface-muted transition-colors"
+                              onClick={() => openAction('extend', record)}
+                            >
+                              Extend Hold
+                            </button>
+                            <button
+                              className="w-full text-left px-3 py-1.5 text-sm text-[var(--text-primary)] hover:bg-surface-muted transition-colors"
+                              onClick={() => openAction('flag', record)}
+                            >
+                              Flag for Review
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
               ))}
 
               {/* Release All button for expanded groups with 2+ messages */}
-              {isExpanded && !isLoadingMessages && messages.length >= 1 && (
-                <div className="px-8 py-2 bg-surface-muted/30 border-t border-border/50 flex justify-end gap-2">
+              {isExpanded && !isLoadingMessages && messages.length >= 2 && (
+                <div className={`px-8 py-2 border-t border-border/50 ${groupDetailClasses(group)} flex justify-end gap-2`}>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={(e) => { e.stopPropagation(); openSingleNotify(group); }}
+                    onClick={(e) => { e.stopPropagation(); openGroupRelease(group); }}
                   >
-                    <BellAlertIcon className="w-3.5 h-3.5 mr-1 inline" />
-                    Notify
+                    Release All ({messages.length})
                   </Button>
-                  {messages.length >= 2 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => { e.stopPropagation(); openGroupRelease(group); }}
-                    >
-                      Release All ({messages.length})
-                    </Button>
-                  )}
                 </div>
               )}
             </div>
@@ -1184,12 +1324,16 @@ export default function PendingDashboard() {
           loading={actionLoading}
           error={actionError}
         >
-          {/* Release single message */}
+          {/* Release single message/assessment */}
           {actionDialog.action === 'release' && actionDialog.record && (
             <p>
-              Release <strong>{actionDialog.record.message_control_id}</strong>{' '}
-              ({actionDialog.record.message_type} for {actionDialog.record.patient_name})?
-              This message will be included in the next submission batch.
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              Release <strong>{isVIDES ? (actionDialog.record as any).record_id : actionDialog.record.message_control_id}</strong>{' '}
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              ({isVIDES ? (actionDialog.record as any).assessment_type?.toUpperCase() : actionDialog.record.message_type} for {actionDialog.record.patient_name})?
+              {isVIDES
+                ? ' This assessment will be included in the next SFTP upload batch.'
+                : ' This message will be included in the next submission batch.'}
             </p>
           )}
 

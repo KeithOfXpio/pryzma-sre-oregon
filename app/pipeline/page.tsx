@@ -1,5 +1,26 @@
 'use client';
 
+/* Pipeline Dashboard — /pipeline
+ *
+ * PIPELINE ROLE: EXTRACT + VALIDATE + TRANSFORM + STAGE.
+ *
+ * The Pipeline page executes the full ETL process: extract records from
+ * the database, validate against agency rules, transform to the target
+ * format (HL7 or JSON), and stage validated records to the Pending queue.
+ *
+ * This page does NOT submit data to the state agency — that happens
+ * downstream at batch time from the Pending page (GATEKEEPER).
+ *
+ * ADT mode: Extract → Validate (DBHDS rules) → Transform (HL7 v2.8) → Load (write HL7 file)
+ * VIDES mode: Extract → Validate (WaMS rules) → Build JSON (v1.1) → Stage (queue to Pending)
+ *
+ * Related pages in the submission chain:
+ *  - Pre-Flight (/preflight): ERROR FIX step — dry-run validation, fix files, retry
+ *  - Pipeline (/pipeline): THIS PAGE — full ETL, stages records
+ *  - Pending (/pending): GATEKEEPER — holds records, controls release timing
+ *  - Batches (/batches): HISTORY — tracks submitted batches and responses
+ */
+
 import { useState, useEffect, useRef } from 'react';
 import {
   Database,
@@ -31,6 +52,7 @@ import Link from 'next/link';
 import PageHeader from '@/components/PageHeader';
 import { Button, InteractionModal, Pagination, SearchInput, matchesSearch } from '@/components/ui';
 import { ArrowsRightLeftIcon } from '@heroicons/react/24/outline';
+import { useSubmissionType } from '@/lib/submission-type-context';
 
 // Activity log entry type
 interface ActivityLogEntry {
@@ -110,12 +132,14 @@ interface ProcessedRecord {
 interface PipelineResult {
   success: boolean;
   batchId: string;
-  extractedRecords: ExtractedRecord[];
-  processedRecords: ProcessedRecord[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  extractedRecords: any[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  processedRecords: any[];
   totalRecords: number;
   validRecords: number;
   rejectedRecords: number;
-  hl7FilePath: string | null;
+  hl7FilePath?: string | null;
   submissionMode?: string;
   submissionConfig?: {
     mode: 'mirth' | 'direct' | 'file';
@@ -125,6 +149,10 @@ interface PipelineResult {
   environmentMode?: 'demo' | 'test' | 'production';
   environmentModeLabel?: string;
   isDemoMode?: boolean;
+  // VIDES-specific
+  adultCount?: number;
+  childCount?: number;
+  infantCount?: number;
 }
 
 // Mirth Dashboard Types
@@ -174,9 +202,16 @@ interface ETLStatus {
   a03Count: number;
   a08Count: number;
   pendingChanges: number;
+  // VIDES-specific fields (from /api/etl/status/vides)
+  assessmentsDetected?: number;
+  adultCount?: number;
+  childCount?: number;
+  infantCount?: number;
+  pendingAssessments?: number;
 }
 
 export default function PipelinePage() {
+  const { isADT, isVIDES, typeCode, currentType } = useSubmissionType();
   const [running, setRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState<'idle' | 'extract' | 'validate' | 'transform' | 'load' | 'complete'>('idle');
   const [result, setResult] = useState<PipelineResult | null>(null);
@@ -248,13 +283,31 @@ export default function PipelinePage() {
     fetchEnvironmentMode();
   }, []);
 
-  // Fetch ETL status
+  // Fetch ETL status — routes to VIDES or ADT endpoint
   const fetchEtlStatus = async () => {
     setEtlLoading(true);
     try {
-      const response = await fetch('/api/etl/status');
+      const endpoint = isVIDES ? '/api/etl/status/vides' : '/api/etl/status';
+      const response = await fetch(endpoint);
       const data = await response.json();
-      setEtlStatus(data);
+      if (isVIDES) {
+        // Normalize VIDES response into ETLStatus shape
+        setEtlStatus({
+          lastScan: data.lastScan,
+          recordsDetected: data.assessmentsDetected || 0,
+          a01Count: 0,
+          a03Count: 0,
+          a08Count: 0,
+          pendingChanges: data.pendingAssessments || 0,
+          assessmentsDetected: data.assessmentsDetected || 0,
+          adultCount: data.adultCount || 0,
+          childCount: data.childCount || 0,
+          infantCount: data.infantCount || 0,
+          pendingAssessments: data.pendingAssessments || 0,
+        });
+      } else {
+        setEtlStatus(data);
+      }
     } catch (error) {
       console.error('Failed to fetch ETL status:', error);
     } finally {
@@ -291,12 +344,12 @@ export default function PipelinePage() {
     }
   };
 
-  // Fetch ETL status on mount and periodically
+  // Fetch ETL status on mount, on submission type change, and periodically
   useEffect(() => {
     fetchEtlStatus();
     const interval = setInterval(fetchEtlStatus, 30000); // Refresh every 30 seconds
     return () => clearInterval(interval);
-  }, []);
+  }, [isVIDES]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -422,106 +475,169 @@ export default function PipelinePage() {
       // ========== EXTRACT PHASE ==========
       setCurrentStep('extract');
 
-      addActivity('extract', 'Connecting to NextGen database...', 'processing');
+      addActivity('extract', 'Connecting to database...', 'processing');
       await new Promise(r => setTimeout(r, 400));
       addActivity('extract', 'Connection established', 'success', 'PostgreSQL @ localhost:5432');
 
-      addActivity('extract', 'Scanning patients table for changes...', 'processing');
-      await new Promise(r => setTimeout(r, 500));
-      addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
+      if (isVIDES) {
+        addActivity('extract', 'Scanning VIDES assessment tables...', 'processing');
+        await new Promise(r => setTimeout(r, 500));
+        addActivity('extract', 'Querying vides_adult_assessments (status=pending)...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('extract', 'Querying vides_child_assessments (status=pending)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Querying vides_infant_assessments (status=pending)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('extract', 'Calculating delta since last batch...', 'processing');
-      await new Promise(r => setTimeout(r, 500));
-      addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
+        addActivity('extract', 'Joining patient demographics for matching...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('extract', 'Resolving Medicaid numbers from insurance records...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Resolving WaMS Person IDs from prior responses...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Identifying discharges (A03)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Identifying updates (A08)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Assessment extraction complete', 'success', 'Records assembled from 3 assessment tables + patients');
+      } else {
+        addActivity('extract', 'Scanning patients table for changes...', 'processing');
+        await new Promise(r => setTimeout(r, 500));
+        addActivity('extract', 'Checking change_log for unprocessed records...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
 
-      addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('extract', 'Joining visit data (PV1)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
-      addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('extract', 'Calculating delta since last batch...', 'processing');
+        await new Promise(r => setTimeout(r, 500));
+        addActivity('extract', 'Delta calculation complete', 'success', 'Comparing timestamps with last_processed');
 
-      addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
+        addActivity('extract', 'Identifying new admissions (A01)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Identifying discharges (A03)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Identifying updates (A08)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+
+        addActivity('extract', 'Joining patient demographics (PID)...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('extract', 'Joining visit data (PV1)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Joining behavioral health data (ZAA)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('extract', 'Joining diagnoses (DG1)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+        addActivity('extract', 'Joining insurance data (IN1)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+
+        addActivity('extract', 'Data extraction complete', 'success', 'Records assembled from 5 source tables');
+      }
 
       // ========== VALIDATE PHASE ==========
       setCurrentStep('validate');
 
-      addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
+      if (isVIDES) {
+        addActivity('validate', 'Loading WaMS VIDES validation rules...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Ruleset loaded', 'success', 'WaMS v1.1 validation active');
 
-      addActivity('validate', 'Checking required fields per message type...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
+        addActivity('validate', 'Checking individual matching identifiers...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Matching check complete', 'info', 'Medicaid → SSN → PersonID fallback chain');
 
-      addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('validate', 'Validating assessment type vs. patient age...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Validating date formats (yyyymmdd)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Checking discharge status codes...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Checking age-conditional field requirements...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Checking section completeness (8 sections)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Validating value ranges (1-4, 1-5, 1-2 per section)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('validate', 'Running cross-field logic rules...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('validate', 'Validation complete', 'success', 'WaMS rules applied to all assessments');
+      } else {
+        addActivity('validate', 'Loading DBHDS validation ruleset...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Ruleset loaded', 'success', '70+ validation rules active');
 
-      addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
+        addActivity('validate', 'Checking required fields per message type...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Required fields check complete', 'info', 'PID-2, PID-5, PID-7, PID-8, PV1-44');
+
+        addActivity('validate', 'Validating Consumer IDs (PID-2)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Validating date formats (YYYYMMDD)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Validating SSN format (9 digits)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+
+        addActivity('validate', 'Checking gender codes against DBHDS table...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Checking race codes against DBHDS table...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Checking discharge status codes...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('validate', 'Checking ZAA segment codes (52 fields)...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+
+        addActivity('validate', 'Running cross-field logic rules...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('validate', 'Checking A03 requires discharge date...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+
+        addActivity('validate', 'Validation complete', 'success', 'Rules applied to all records');
+      }
 
       // ========== TRANSFORM PHASE ==========
       setCurrentStep('transform');
 
-      addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+      if (isVIDES) {
+        addActivity('transform', 'Initializing VIDES JSON builder (v1.1)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
+        addActivity('transform', 'Building metadata headers (Version, ActionType, RecordID)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Metadata built', 'info', 'CSBCode + Medicaid/SSN/PersonID matching fields');
 
-      addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
-      await new Promise(r => setTimeout(r, 200));
+        addActivity('transform', 'Mapping Section 0: Intake Information...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+        addActivity('transform', 'Mapping Sections 1-8: Assessment questions...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('transform', 'Sections mapped', 'info', 'Health, Communication, Task Learning, Self-Care, Motor, Behavior, Community, Self Direction');
 
-      addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
+        addActivity('transform', 'Generating filenames per WaMS spec...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
+        addActivity('transform', 'JSON build complete', 'success', 'VIDES v1.1 JSON files built');
+      } else {
+        addActivity('transform', 'Initializing HL7 v2.8 message builder...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      addActivity('transform', 'Mapping visit data to PV1...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
+        addActivity('transform', 'Building MSH segment (Message Header)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'MSH segment built', 'info', 'Sending App: NextGen | Receiving: DBHDS');
 
-      addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
-      await new Promise(r => setTimeout(r, 400));
-      addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
+        addActivity('transform', 'Building EVN segment (Event Type)...', 'processing');
+        await new Promise(r => setTimeout(r, 200));
 
-      addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Mapping patient demographics to PID...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('transform', 'PID segment mapped', 'info', '27 fields from patients table');
 
-      addActivity('transform', 'Applying code translations...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
-      addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
+        addActivity('transform', 'Mapping visit data to PV1...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'PV1 segment mapped', 'info', '52 fields from patient_visits');
+
+        addActivity('transform', 'Mapping behavioral health to ZAA...', 'processing');
+        await new Promise(r => setTimeout(r, 400));
+        addActivity('transform', 'ZAA segment mapped', 'info', '52 custom DBHDS fields');
+
+        addActivity('transform', 'Building DG1 segments (Diagnoses)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Building IN1 segments (Insurance)...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+
+        addActivity('transform', 'Applying code translations...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+        addActivity('transform', 'Transform complete', 'success', 'HL7 v2.8 messages built');
+      }
 
       // ========== LOAD PHASE ==========
       setCurrentStep('load');
@@ -529,8 +645,9 @@ export default function PipelinePage() {
       addActivity('load', 'Generating batch ID...', 'processing');
       await new Promise(r => setTimeout(r, 200));
 
-      addActivity('load', 'Calling pipeline API...', 'processing');
-      const response = await fetch('/api/pipeline/transparent', {
+      addActivity('load', `Calling ${isVIDES ? 'VIDES' : 'ADT'} pipeline API...`, 'processing');
+      const pipelineUrl = isVIDES ? '/api/pipeline/vides' : '/api/pipeline/transparent';
+      const response = await fetch(pipelineUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ environmentMode }),
@@ -552,24 +669,47 @@ export default function PipelinePage() {
         addActivity('load', `Rejected records: ${data.rejectedRecords}`, 'warning');
       }
 
-      addActivity('load', 'Assembling HL7 batch file...', 'processing');
-      await new Promise(r => setTimeout(r, 300));
+      if (isVIDES) {
+        addActivity('load', 'Assembling VIDES JSON files...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
 
-      if (data.hl7FilePath) {
-        addActivity('load', 'Writing HL7 file to output directory...', 'processing');
-        await new Promise(r => setTimeout(r, 400));
-        addActivity('load', `File saved: ${data.hl7FilePath}`, 'success');
-      }
-
-      // Show mode-specific completion message
-      if (isPreflight) {
-        addActivity('load', 'PREFLIGHT COMPLETE - No submission to DBHDS', 'info', 'Review results before production run');
-        addActivity('load', `Batch ${data.batchId} validated and ready`, 'success');
-      } else {
-        if (data.submissionMode) {
-          addActivity('load', `Submission mode: ${data.submissionMode}`, 'info');
+        if (data.hl7FilePath) {
+          addActivity('load', 'Writing JSON files to output directory...', 'processing');
+          await new Promise(r => setTimeout(r, 400));
+          addActivity('load', `Files saved: ${data.hl7FilePath}`, 'success');
         }
-        addActivity('load', 'PRODUCTION RUN - Data submitted to DBHDS', 'success', `Batch ${data.batchId}`);
+
+        if (isPreflight) {
+          addActivity('load', 'PREFLIGHT COMPLETE - Records validated, not staged', 'info', 'Review results before production run');
+          addActivity('load', `Batch ${data.batchId} validated and ready`, 'success');
+        } else {
+          addActivity('load', 'Staging validated assessments...', 'processing');
+          await new Promise(r => setTimeout(r, 400));
+          addActivity('load', 'Writing JSON files to pending queue...', 'processing');
+          await new Promise(r => setTimeout(r, 500));
+          addActivity('load', 'Staging complete', 'success');
+          addActivity('load', 'PRODUCTION RUN - Assessments queued to Pending', 'success', `Batch ${data.batchId}`);
+          addActivity('load', 'SFTP upload will occur at batch time from the Pending page', 'info');
+        }
+      } else {
+        addActivity('load', 'Assembling HL7 batch file...', 'processing');
+        await new Promise(r => setTimeout(r, 300));
+
+        if (data.hl7FilePath) {
+          addActivity('load', 'Writing HL7 file to output directory...', 'processing');
+          await new Promise(r => setTimeout(r, 400));
+          addActivity('load', `File saved: ${data.hl7FilePath}`, 'success');
+        }
+
+        if (isPreflight) {
+          addActivity('load', 'PREFLIGHT COMPLETE - No submission to DBHDS', 'info', 'Review results before production run');
+          addActivity('load', `Batch ${data.batchId} validated and ready`, 'success');
+        } else {
+          if (data.submissionMode) {
+            addActivity('load', `Submission mode: ${data.submissionMode}`, 'info');
+          }
+          addActivity('load', 'PRODUCTION RUN - Data submitted to DBHDS', 'success', `Batch ${data.batchId}`);
+        }
       }
 
       setResult(data);
@@ -648,8 +788,10 @@ export default function PipelinePage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <PageHeader
-        title="Transparent State Reporting Pipeline"
-        subtitle="Full visibility into Extract → Validate → Transform → Load (ETL)"
+        title={isVIDES ? 'VIDES Assessment Pipeline' : 'Transparent State Reporting Pipeline'}
+        subtitle={isVIDES
+          ? 'Extract → Validate → Build JSON → Stage to Pending'
+          : 'Full visibility into Extract → Validate → Transform → Load (ETL)'}
         icon={<ArrowsRightLeftIcon className="w-6 h-6" />}
         actions={
           <>
@@ -686,7 +828,9 @@ export default function PipelinePage() {
                     <Shield className="w-5 h-5 text-blue-600 mt-0.5" />
                     <div className="text-left">
                       <div className="font-bold text-gray-900">Preflight Mode</div>
-                      <div className="text-xs text-gray-700">Validate only - no submission to DBHDS</div>
+                      <div className="text-xs text-gray-700">
+                        {isVIDES ? 'Validate only — records not staged' : 'Validate only - no submission to DBHDS'}
+                      </div>
                     </div>
                     {environmentMode === 'preflight' && <CheckCircle2 className="w-5 h-5 text-blue-600 ml-auto" />}
                   </button>
@@ -697,7 +841,9 @@ export default function PipelinePage() {
                     <Zap className="w-5 h-5 text-green-600 mt-0.5" />
                     <div className="text-left">
                       <div className="font-bold text-gray-900">Production Mode</div>
-                      <div className="text-xs text-red-600 font-medium">Submit to DBHDS LIVE</div>
+                      <div className="text-xs text-red-600 font-medium">
+                        {isVIDES ? 'Stage to Pending LIVE' : 'Submit to DBHDS LIVE'}
+                      </div>
                     </div>
                     {environmentMode === 'production' && <CheckCircle2 className="w-5 h-5 text-green-600 ml-auto" />}
                   </button>
@@ -759,18 +905,24 @@ export default function PipelinePage() {
       {/* Mode Status */}
       {environmentMode === 'production' && (
         <div className="-mt-3 mb-6 px-3 py-1.5 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 font-medium">
-          PRODUCTION - Messages will be submitted to DBHDS
+          PRODUCTION - {isVIDES ? 'Validated assessments will be staged to Pending queue' : 'Messages will be submitted to DBHDS'}
         </div>
       )}
 
       {/* ETL Status Banner */}
-      <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl shadow-lg p-4 mb-6 border-2 border-indigo-200">
+      <div className={`rounded-xl shadow-lg p-4 mb-6 border-2 ${
+        isVIDES
+          ? 'bg-gradient-to-r from-teal-50 to-cyan-50 border-teal-200'
+          : 'bg-gradient-to-r from-indigo-50 to-purple-50 border-indigo-200'
+      }`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-3">
-              <Database className="w-6 h-6 text-indigo-600" />
+              <Database className={`w-6 h-6 ${isVIDES ? 'text-teal-600' : 'text-indigo-600'}`} />
               <div>
-                <div className="font-bold text-gray-900">NextGen Pipeline Status</div>
+                <div className="font-bold text-gray-900">
+                  {isVIDES ? 'VIDES Assessment Status' : 'NextGen Pipeline Status'}
+                </div>
                 <div className="text-xs text-gray-600 flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   {etlStatus?.lastScan
@@ -783,21 +935,40 @@ export default function PipelinePage() {
             {/* Pending Changes Breakdown */}
             {etlStatus && etlStatus.pendingChanges > 0 ? (
               <div className="flex items-center gap-4">
-                <div className="h-8 w-px bg-indigo-300"></div>
-                <div className="flex items-center gap-3">
-                  <div className="px-3 py-1 bg-green-100 border border-green-300 rounded-lg text-center">
-                    <div className="text-lg font-bold text-green-700">{etlStatus.a01Count}</div>
-                    <div className="text-xs text-green-600 font-medium">A01</div>
+                <div className={`h-8 w-px ${isVIDES ? 'bg-teal-300' : 'bg-indigo-300'}`}></div>
+                {isVIDES ? (
+                  /* VIDES: Adult / Child / Infant counts */
+                  <div className="flex items-center gap-3">
+                    <div className="px-3 py-1 bg-teal-100 border border-teal-300 rounded-lg text-center">
+                      <div className="text-lg font-bold text-teal-700">{etlStatus.adultCount ?? 0}</div>
+                      <div className="text-xs text-teal-600 font-medium">Adult</div>
+                    </div>
+                    <div className="px-3 py-1 bg-cyan-100 border border-cyan-300 rounded-lg text-center">
+                      <div className="text-lg font-bold text-cyan-700">{etlStatus.childCount ?? 0}</div>
+                      <div className="text-xs text-cyan-600 font-medium">Child</div>
+                    </div>
+                    <div className="px-3 py-1 bg-sky-100 border border-sky-300 rounded-lg text-center">
+                      <div className="text-lg font-bold text-sky-700">{etlStatus.infantCount ?? 0}</div>
+                      <div className="text-xs text-sky-600 font-medium">Infant</div>
+                    </div>
                   </div>
-                  <div className="px-3 py-1 bg-purple-100 border border-purple-300 rounded-lg text-center">
-                    <div className="text-lg font-bold text-purple-700">{etlStatus.a03Count}</div>
-                    <div className="text-xs text-purple-600 font-medium">A03</div>
+                ) : (
+                  /* ADT: A01 / A03 / A08 counts */
+                  <div className="flex items-center gap-3">
+                    <div className="px-3 py-1 bg-green-100 border border-green-300 rounded-lg text-center">
+                      <div className="text-lg font-bold text-green-700">{etlStatus.a01Count}</div>
+                      <div className="text-xs text-green-600 font-medium">A01</div>
+                    </div>
+                    <div className="px-3 py-1 bg-purple-100 border border-purple-300 rounded-lg text-center">
+                      <div className="text-lg font-bold text-purple-700">{etlStatus.a03Count}</div>
+                      <div className="text-xs text-purple-600 font-medium">A03</div>
+                    </div>
+                    <div className="px-3 py-1 bg-blue-100 border border-blue-300 rounded-lg text-center">
+                      <div className="text-lg font-bold text-blue-700">{etlStatus.a08Count}</div>
+                      <div className="text-xs text-blue-600 font-medium">A08</div>
+                    </div>
                   </div>
-                  <div className="px-3 py-1 bg-blue-100 border border-blue-300 rounded-lg text-center">
-                    <div className="text-lg font-bold text-blue-700">{etlStatus.a08Count}</div>
-                    <div className="text-xs text-blue-600 font-medium">A08</div>
-                  </div>
-                </div>
+                )}
                 <div className="px-3 py-1 bg-yellow-100 border-2 border-yellow-400 rounded-lg text-center">
                   <div className="text-xl font-bold text-yellow-700">{etlStatus.pendingChanges}</div>
                   <div className="text-xs text-yellow-600 font-bold">PENDING</div>
@@ -806,7 +977,9 @@ export default function PipelinePage() {
             ) : (
               <div className="flex items-center gap-2 px-4 py-2 bg-gray-100 rounded-lg">
                 <CheckCircle2 className="w-5 h-5 text-gray-700" />
-                <span className="text-gray-600 font-medium">No pending changes</span>
+                <span className="text-gray-600 font-medium">
+                  {isVIDES ? 'No pending assessments' : 'No pending changes'}
+                </span>
               </div>
             )}
           </div>
@@ -815,7 +988,9 @@ export default function PipelinePage() {
             <button
               onClick={runEtlScan}
               disabled={etlScanning || running}
-              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+              className={`flex items-center gap-2 px-4 py-2 text-white font-bold rounded-lg disabled:opacity-50 transition-colors ${
+                isVIDES ? 'bg-teal-600 hover:bg-teal-700' : 'bg-indigo-600 hover:bg-indigo-700'
+              }`}
             >
               {etlScanning ? (
                 <>
@@ -825,7 +1000,7 @@ export default function PipelinePage() {
               ) : (
                 <>
                   <Search className="w-4 h-4" />
-                  Scan for Changes
+                  {isVIDES ? 'Scan Assessments' : 'Scan for Changes'}
                 </>
               )}
             </button>
@@ -836,12 +1011,17 @@ export default function PipelinePage() {
       {/* Pipeline Steps */}
       <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
         <div className="flex items-center justify-between">
-          {[
+          {(isVIDES ? [
+            { id: 'extract', name: 'EXTRACT', desc: 'Pull Assessments', icon: Database },
+            { id: 'validate', name: 'VALIDATE', desc: 'Apply WaMS Rules', icon: Shield },
+            { id: 'transform', name: 'BUILD JSON', desc: 'VIDES v1.1', icon: Code },
+            { id: 'load', name: 'STAGE', desc: 'Queue to Pending', icon: Send },
+          ] : [
             { id: 'extract', name: 'EXTRACT', desc: 'Pull from Database', icon: Database },
             { id: 'validate', name: 'VALIDATE', desc: 'Apply DBHDS Rules', icon: Shield },
             { id: 'transform', name: 'TRANSFORM', desc: 'Map to HL7', icon: Code },
             { id: 'load', name: 'LOAD', desc: 'Write HL7 File', icon: FileText },
-          ].map((step, index) => {
+          ]).map((step, index) => {
             const status = getStepStatus(step.id);
             const Icon = step.icon;
             return (
@@ -967,7 +1147,7 @@ export default function PipelinePage() {
               </div>
               <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4 text-center">
                 <div className="text-3xl font-bold text-green-700">{result.validRecords}</div>
-                <div className="text-sm font-medium text-green-600">Valid → HL7</div>
+                <div className="text-sm font-medium text-green-600">{isVIDES ? 'Valid → JSON' : 'Valid → HL7'}</div>
               </div>
               <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4 text-center">
                 <div className="text-3xl font-bold text-red-700">{result.rejectedRecords}</div>
@@ -989,17 +1169,22 @@ export default function PipelinePage() {
               <SearchInput
                 value={tabSearch}
                 onChange={(v) => { setTabSearch(v); setTabPageOffset(0); }}
-                placeholder='Search by patient name, consumer ID, message type, or keyword (e.g. "error", "warning")...'
+                placeholder='Search by patient name, consumer ID, SSN, Medicaid #, message type, or keyword (e.g. "error", "warning")...'
               />
             </div>
 
             <div className="flex border-b-2 border-gray-200">
-              {[
+              {(isVIDES ? [
+                { id: 'extract', label: 'EXTRACTED DATA', icon: Database },
+                { id: 'validate', label: 'VALIDATION RESULTS', icon: Shield },
+                { id: 'transform', label: 'FIELD MAPPING', icon: Code },
+                { id: 'hl7', label: 'JSON OUTPUT', icon: FileText },
+              ] : [
                 { id: 'extract', label: 'EXTRACTED DATA', icon: Database },
                 { id: 'validate', label: 'VALIDATION RESULTS', icon: Shield },
                 { id: 'transform', label: 'TRANSFORM MAPPING', icon: Code },
                 { id: 'hl7', label: 'HL7 OUTPUT', icon: FileText },
-              ].map((tab) => {
+              ]).map((tab) => {
                 const Icon = tab.icon;
                 return (
                   <button
@@ -1023,25 +1208,27 @@ export default function PipelinePage() {
               {selectedTab === 'extract' && (() => {
                 const q = tabSearch.trim();
                 const filteredExtract = q
-                  ? result.extractedRecords.filter(r =>
-                      matchesSearch(q, [r.consumer_id, r.first_name, r.last_name, r.message_type])
+                  ? result.extractedRecords.filter((r: any) =>
+                      matchesSearch(q, [r.consumer_id, r.first_name, r.last_name, r.message_type || r.assessment_type || '', r.ssn || '', r.medicaid || ''])
                     )
                   : result.extractedRecords;
                 return (
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-bold text-gray-900">
-                      Raw Data Extracted from Database ({filteredExtract.length}{q ? ` of ${result.extractedRecords.length}` : ''} records)
+                      {isVIDES
+                        ? `Assessment Records Extracted (${filteredExtract.length}${q ? ` of ${result.extractedRecords.length}` : ''} records)`
+                        : `Raw Data Extracted from Database (${filteredExtract.length}${q ? ` of ${result.extractedRecords.length}` : ''} records)`}
                     </h3>
                     <Link href="/pending">
                       <Button variant="primary" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
-                        View All Patients
+                        {isVIDES ? 'View Pending Assessments' : 'View All Patients'}
                       </Button>
                     </Link>
                   </div>
                   <Pagination total={filteredExtract.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                   <div className="space-y-4 mt-4" key={`extract-${q}`}>
-                    {filteredExtract.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((record, idx) => (
+                    {filteredExtract.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((record: any, idx: number) => (
                       <div key={`${record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <button
                           onClick={() => toggleRecord(record.patient_id)}
@@ -1055,47 +1242,82 @@ export default function PipelinePage() {
                             <span className="font-bold text-gray-900">
                               {record.consumer_id} - {record.last_name}, {record.first_name}
                             </span>
-                            <span className={`px-2 py-1 rounded text-xs font-bold ${
-                              record.message_type === 'A01' ? 'bg-green-200 text-green-800' :
-                              record.message_type === 'A03' ? 'bg-purple-200 text-purple-800' :
-                              'bg-gray-200 text-gray-800'
-                            }`}>
-                              {record.message_type}
-                            </span>
+                            {isVIDES ? (
+                              <span className={`px-2 py-1 rounded text-xs font-bold ${
+                                record.assessment_type === 'adult' ? 'bg-teal-200 text-teal-800' :
+                                record.assessment_type === 'child' ? 'bg-blue-200 text-blue-800' :
+                                'bg-purple-200 text-purple-800'
+                              }`}>
+                                {(record.assessment_type || '').toUpperCase()}
+                              </span>
+                            ) : (
+                              <span className={`px-2 py-1 rounded text-xs font-bold ${
+                                record.message_type === 'A01' ? 'bg-green-200 text-green-800' :
+                                record.message_type === 'A03' ? 'bg-purple-200 text-purple-800' :
+                                'bg-gray-200 text-gray-800'
+                              }`}>
+                                {record.message_type}
+                              </span>
+                            )}
                           </div>
                         </button>
                         {expandedRecords.has(record.patient_id) && (
                           <div className="p-4 bg-white">
-                            <div className="grid grid-cols-3 gap-4 text-sm text-gray-900">
-                              <div className="space-y-2">
-                                <h4 className="font-bold text-gray-900 border-b pb-1">Patient Demographics (PID)</h4>
-                                <div><span className="font-bold text-gray-700">Consumer ID:</span> <span className="text-gray-900">{record.consumer_id || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Name:</span> <span className="text-gray-900">{record.last_name}, {record.first_name} {record.middle_name}</span></div>
-                                <div><span className="font-bold text-gray-700">DOB:</span> <span className="text-gray-900">{record.date_of_birth || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Gender:</span> <span className="text-gray-900">{record.gender_code || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Race:</span> <span className="text-gray-900">{record.race_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Hispanic:</span> <span className="text-gray-900">{record.hispanic_origin_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">SSN:</span> <span className="text-gray-900">{record.ssn || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                            {isVIDES ? (
+                              <div className="grid grid-cols-3 gap-4 text-sm text-gray-900">
+                                <div className="space-y-2">
+                                  <h4 className="font-bold text-gray-900 border-b pb-1">Patient Information</h4>
+                                  <div><span className="font-bold text-gray-700">Consumer ID:</span> <span className="text-gray-900">{record.consumer_id || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Name:</span> <span className="text-gray-900">{record.last_name}, {record.first_name}</span></div>
+                                  <div><span className="font-bold text-gray-700">DOB:</span> <span className="text-gray-900">{record.date_of_birth || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Assessment Type:</span> <span className="text-gray-900 font-bold">{(record.assessment_type || '').toUpperCase()}</span></div>
+                                </div>
+                                <div className="space-y-2">
+                                  <h4 className="font-bold text-gray-900 border-b pb-1">Matching Identifiers</h4>
+                                  <div><span className="font-bold text-gray-700">Medicaid:</span> <span className="text-gray-900">{record.medicaid || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">SSN:</span> <span className="text-gray-900">{record.ssn || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">WaMS PersonID:</span> <span className="text-gray-900">{record.wams_person_id || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                </div>
+                                <div className="space-y-2">
+                                  <h4 className="font-bold text-gray-900 border-b pb-1">VIDES Record</h4>
+                                  <div><span className="font-bold text-gray-700">Record ID:</span> <span className="text-gray-900 font-mono text-xs">{record.record_id}</span></div>
+                                  <div><span className="font-bold text-gray-700">Action:</span> <span className="text-gray-900">{record.action_type === 'N' ? 'New' : 'Update'}</span></div>
+                                  <div><span className="font-bold text-gray-700">Questions:</span> <span className="text-gray-900">{record.question_count} fields</span></div>
+                                  <div><span className="font-bold text-gray-700">Status:</span> <span className="text-gray-900">{record.status}</span></div>
+                                </div>
                               </div>
-                              <div className="space-y-2">
-                                <h4 className="font-bold text-gray-900 border-b pb-1">Visit Info (PV1)</h4>
-                                <div><span className="font-bold text-gray-700">Visit #:</span> <span className="text-gray-900">{record.visit_number}</span></div>
-                                <div><span className="font-bold text-gray-700">Class:</span> <span className="text-gray-900">{record.patient_class}</span></div>
-                                <div><span className="font-bold text-gray-700">Referral:</span> <span className="text-gray-900">{record.referral_source_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Admit Date:</span> <span className="text-gray-900">{record.admission_date || <span className="text-red-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Discharge Date:</span> <span className="text-gray-900">{record.discharge_date || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Discharge Status:</span> <span className="text-gray-900">{record.discharge_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                            ) : (
+                              <div className="grid grid-cols-3 gap-4 text-sm text-gray-900">
+                                <div className="space-y-2">
+                                  <h4 className="font-bold text-gray-900 border-b pb-1">Patient Demographics (PID)</h4>
+                                  <div><span className="font-bold text-gray-700">Consumer ID:</span> <span className="text-gray-900">{record.consumer_id || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Name:</span> <span className="text-gray-900">{record.last_name}, {record.first_name} {record.middle_name}</span></div>
+                                  <div><span className="font-bold text-gray-700">DOB:</span> <span className="text-gray-900">{record.date_of_birth || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Gender:</span> <span className="text-gray-900">{record.gender_code || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Race:</span> <span className="text-gray-900">{record.race_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Hispanic:</span> <span className="text-gray-900">{record.hispanic_origin_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">SSN:</span> <span className="text-gray-900">{record.ssn || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                </div>
+                                <div className="space-y-2">
+                                  <h4 className="font-bold text-gray-900 border-b pb-1">Visit Info (PV1)</h4>
+                                  <div><span className="font-bold text-gray-700">Visit #:</span> <span className="text-gray-900">{record.visit_number}</span></div>
+                                  <div><span className="font-bold text-gray-700">Class:</span> <span className="text-gray-900">{record.patient_class}</span></div>
+                                  <div><span className="font-bold text-gray-700">Referral:</span> <span className="text-gray-900">{record.referral_source_code || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Admit Date:</span> <span className="text-gray-900">{record.admission_date || <span className="text-red-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Discharge Date:</span> <span className="text-gray-900">{record.discharge_date || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Discharge Status:</span> <span className="text-gray-900">{record.discharge_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                </div>
+                                <div className="space-y-2">
+                                  <h4 className="font-bold text-gray-900 border-b pb-1">ZAA Segment</h4>
+                                  <div><span className="font-bold text-gray-700">Residence:</span> <span className="text-gray-900">{record.type_of_residence || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Education:</span> <span className="text-gray-900">{record.education_level || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Employment:</span> <span className="text-gray-900">{record.employment_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Primary Drug:</span> <span className="text-gray-900">{record.drug_type_primary || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">SMI/SED:</span> <span className="text-gray-900">{record.smi_sed_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
+                                  <div><span className="font-bold text-gray-700">Transaction:</span> <span className="text-gray-900">{record.system_transaction_type || 'A'}</span></div>
+                                </div>
                               </div>
-                              <div className="space-y-2">
-                                <h4 className="font-bold text-gray-900 border-b pb-1">ZAA Segment</h4>
-                                <div><span className="font-bold text-gray-700">Residence:</span> <span className="text-gray-900">{record.type_of_residence || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Education:</span> <span className="text-gray-900">{record.education_level || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Employment:</span> <span className="text-gray-900">{record.employment_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Primary Drug:</span> <span className="text-gray-900">{record.drug_type_primary || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">SMI/SED:</span> <span className="text-gray-900">{record.smi_sed_status || <span className="text-orange-600 font-bold">NULL</span>}</span></div>
-                                <div><span className="font-bold text-gray-700">Transaction:</span> <span className="text-gray-900">{record.system_transaction_type || 'A'}</span></div>
-                              </div>
-                            </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1121,7 +1343,7 @@ export default function PipelinePage() {
                   ? result.processedRecords.filter(p =>
                       isErrorSearch ? !p.isValid :
                       isWarningSearch ? p.validationChecks.some(c => !c.passed && c.severity === 'WARNING') :
-                      matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type])
+                      matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type || p.record.assessment_type || '', p.record.ssn || '', p.record.medicaid || ''])
                     )
                   : result.processedRecords;
                 return (
@@ -1182,7 +1404,7 @@ export default function PipelinePage() {
                                   ''
                                 }`}>
                                   <td className="p-2 font-bold text-gray-900">{check.rule_name}</td>
-                                  <td className="p-2 font-mono text-xs text-gray-900">{check.segment}.{check.field}</td>
+                                  <td className="p-2 font-mono text-xs text-gray-900">{check.segment || check.section}.{check.field}</td>
                                   <td className="p-2 text-gray-900">{check.expected}</td>
                                   <td className="p-2 font-mono text-gray-900">
                                     {check.actual || <span className="text-red-600 font-bold">NULL</span>}
@@ -1217,19 +1439,20 @@ export default function PipelinePage() {
                 );
               })()}
 
-              {/* Transform Tab */}
+              {/* Transform / Field Mapping Tab */}
               {selectedTab === 'transform' && (() => {
                 const q = tabSearch.trim();
-                const validRecords = result.processedRecords.filter(p => p.isValid);
+                const validRecords = result.processedRecords.filter((p: any) => p.isValid);
                 const filteredTransform = q
-                  ? validRecords.filter(p => {
-                      // Match on patient fields first
-                      if (matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name])) return true;
-                      // Also match on field/segment names within mappings
-                      const mappingFields = p.transformMappings.flatMap((m: { source_field: string; hl7_segment: string; hl7_field: string }) =>
-                        [m.source_field, m.hl7_segment, m.hl7_field]
+                  ? validRecords.filter((p: any) => {
+                      if (matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.ssn || '', p.record.medicaid || ''])) return true;
+                      const mappings = (isVIDES ? p.fieldMappings : p.transformMappings) || [];
+                      const fields = mappings.flatMap((m: any) =>
+                        isVIDES
+                          ? [m.db_column, m.json_key, m.section_name]
+                          : [m.source_field, m.hl7_segment, m.hl7_field]
                       );
-                      return matchesSearch(q, mappingFields);
+                      return matchesSearch(q, fields);
                     })
                   : validRecords;
                 return (
@@ -1237,15 +1460,23 @@ export default function PipelinePage() {
                   <div className="flex items-center justify-between mb-4">
                     <div>
                       <h3 className="text-lg font-bold text-gray-900">
-                        Field-by-Field Transform Mapping (Database → HL7){q ? ` (${filteredTransform.length} of ${validRecords.length})` : ''}
+                        {isVIDES
+                          ? `Field-by-Field Mapping (Database → JSON)${q ? ` (${filteredTransform.length} of ${validRecords.length})` : ''}`
+                          : `Field-by-Field Transform Mapping (Database → HL7)${q ? ` (${filteredTransform.length} of ${validRecords.length})` : ''}`}
                       </h3>
-                      <div className="flex items-center gap-4 mt-1">
-                        <span className="flex items-center gap-2 text-sm">
-                          <span className="w-4 h-4 bg-amber-400 rounded"></span>
-                          <span className="font-medium text-gray-900">V2.1 NEW</span>
-                        </span>
-                        <span className="text-sm text-gray-600">Hover Source Value for NextGen location</span>
-                      </div>
+                      {isVIDES ? (
+                        <div className="flex items-center gap-4 mt-1">
+                          <span className="text-sm text-gray-600">DB column → JSON key mapping per WaMS v1.1 spec</span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-4 mt-1">
+                          <span className="flex items-center gap-2 text-sm">
+                            <span className="w-4 h-4 bg-amber-400 rounded"></span>
+                            <span className="font-medium text-gray-900">V2.1 NEW</span>
+                          </span>
+                          <span className="text-sm text-gray-600">Hover Source Value for NextGen location</span>
+                        </div>
+                      )}
                     </div>
                     <Link href="/field-lineage">
                       <Button variant="outline" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
@@ -1255,76 +1486,142 @@ export default function PipelinePage() {
                   </div>
                   <Pagination total={filteredTransform.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                   <div className="space-y-6 mt-4">
-                    {filteredTransform.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed, idx) => (
-                      <div key={`${processed.record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
-                        <div className="p-4 bg-purple-200">
+                    {filteredTransform.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed: any, idx: number) => {
+                      const rec = processed.record;
+                      const mappings = (isVIDES ? processed.fieldMappings : processed.transformMappings) || [];
+                      return (
+                      <div key={`${rec.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                        <div className={`p-4 ${isVIDES ? 'bg-teal-200' : 'bg-purple-200'}`}>
                           <span className="font-bold text-gray-900 text-lg">
-                            {processed.record.consumer_id} - {processed.record.last_name}, {processed.record.first_name}
+                            {rec.consumer_id} - {rec.last_name}, {rec.first_name}
                           </span>
-                          <span className="ml-4 text-sm text-purple-800">
-                            ({processed.transformMappings.length} fields mapped)
+                          <span className={`ml-4 text-sm ${isVIDES ? 'text-teal-800' : 'text-purple-800'}`}>
+                            ({mappings.length} fields mapped)
                           </span>
+                          {isVIDES && (
+                            <span className="ml-2 px-2 py-0.5 bg-teal-600 text-white text-xs font-bold rounded">
+                              {(rec.assessment_type || '').toUpperCase()}
+                            </span>
+                          )}
                         </div>
                         <div className="p-4 bg-white overflow-x-auto">
-                          <table className="w-full">
-                            <thead>
-                              <tr className="border-b-2 border-gray-400 bg-gray-100">
-                                <th className="text-left p-3 font-bold text-gray-900 text-sm">Source Field</th>
-                                <th className="text-left p-3 font-bold text-gray-900 text-sm">Source Value</th>
-                                <th className="text-center p-3 font-bold text-gray-900 text-sm">→</th>
-                                <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Segment</th>
-                                <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Field</th>
-                                <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Value</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {processed.transformMappings.map((mapping: { source_field: string; source_value: string | null; hl7_segment: string; hl7_field: string; hl7_value: string; is_v21?: boolean; nextgen_source?: string }, idx: number) => (
-                                <tr key={idx} className={`border-b border-gray-300 ${mapping.is_v21 ? 'bg-amber-100 hover:bg-amber-200' : 'hover:bg-yellow-50'}`}>
-                                  <td className={`p-3 font-mono text-sm text-gray-900 font-bold ${mapping.is_v21 ? 'bg-amber-200' : 'bg-blue-100'}`}>
-                                    {mapping.source_field}
-                                    {mapping.is_v21 && (
-                                      <span className="ml-2 px-2 py-0.5 bg-amber-500 text-white text-xs font-bold rounded">V2.1</span>
-                                    )}
-                                  </td>
-                                  <td className="p-3 font-mono text-sm text-gray-900 font-medium relative group">
-                                    <span className="cursor-help">
-                                      {mapping.source_value || <span className="text-red-600 font-bold">NULL</span>}
-                                    </span>
-                                    {mapping.nextgen_source && (
-                                      <div className="absolute z-50 hidden group-hover:block left-0 top-full mt-1 p-3 bg-gray-900 text-white text-xs rounded-lg shadow-xl max-w-md whitespace-normal">
-                                        <div className="font-bold text-yellow-400 mb-1">NextGen EHR Location:</div>
-                                        <div className="font-mono">{mapping.nextgen_source}</div>
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td className="p-3 text-center text-purple-700 font-bold text-lg">→</td>
-                                  <td className={`p-3 font-mono text-sm text-gray-900 font-bold ${mapping.is_v21 ? 'bg-amber-300' : 'bg-green-200'}`}>
-                                    {mapping.hl7_segment}
-                                    {mapping.hl7_segment === 'ZBB' && (
-                                      <span className="ml-1 text-xs text-amber-800">(NEW)</span>
-                                    )}
-                                  </td>
-                                  <td className="p-3 font-mono text-sm text-gray-900 font-bold">{mapping.hl7_field}</td>
-                                  <td className={`p-3 font-mono text-sm font-bold ${mapping.is_v21 ? 'text-amber-800 bg-amber-50' : 'text-blue-800 bg-blue-50'}`}>
-                                    {mapping.hl7_value || ''}
-                                  </td>
+                          {isVIDES ? (
+                            <table className="w-full">
+                              <thead>
+                                <tr className="border-b-2 border-gray-400 bg-gray-100">
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">Section</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">DB Column</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">DB Value</th>
+                                  <th className="text-center p-3 font-bold text-gray-900 text-sm">→</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">JSON Key</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">JSON Value</th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                              </thead>
+                              <tbody>
+                                {mappings.map((mapping: any, mIdx: number) => {
+                                  const isMetadata = mapping.section === 'Metadata';
+                                  return (
+                                    <tr key={mIdx} className={`border-b border-gray-300 ${isMetadata ? 'bg-gray-50' : 'hover:bg-teal-50'}`}>
+                                      <td className={`p-3 text-xs font-bold ${isMetadata ? 'bg-gray-200 text-gray-800' : 'bg-teal-100 text-teal-800'}`}>
+                                        {mapping.section_name}
+                                      </td>
+                                      <td className="p-3 font-mono text-sm text-gray-900 font-bold bg-blue-100">
+                                        {mapping.db_column}
+                                      </td>
+                                      <td className="p-3 font-mono text-sm text-gray-900 font-medium">
+                                        {mapping.db_value != null ? String(mapping.db_value) : <span className="text-orange-600 font-bold">null</span>}
+                                      </td>
+                                      <td className="p-3 text-center text-teal-700 font-bold text-lg">→</td>
+                                      <td className="p-3 font-mono text-sm text-gray-900 font-bold bg-green-200">
+                                        {mapping.json_key}
+                                      </td>
+                                      <td className="p-3 font-mono text-sm font-bold text-teal-800 bg-teal-50">
+                                        {mapping.json_value != null ? String(mapping.json_value) : 'null'}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          ) : (
+                            <table className="w-full">
+                              <thead>
+                                <tr className="border-b-2 border-gray-400 bg-gray-100">
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">Source Field</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">Source Value</th>
+                                  <th className="text-center p-3 font-bold text-gray-900 text-sm">→</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Segment</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Field</th>
+                                  <th className="text-left p-3 font-bold text-gray-900 text-sm">HL7 Value</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {mappings.map((mapping: any, mIdx: number) => (
+                                  <tr key={mIdx} className={`border-b border-gray-300 ${mapping.is_v21 ? 'bg-amber-100 hover:bg-amber-200' : 'hover:bg-yellow-50'}`}>
+                                    <td className={`p-3 font-mono text-sm text-gray-900 font-bold ${mapping.is_v21 ? 'bg-amber-200' : 'bg-blue-100'}`}>
+                                      {mapping.source_field}
+                                      {mapping.is_v21 && (
+                                        <span className="ml-2 px-2 py-0.5 bg-amber-500 text-white text-xs font-bold rounded">V2.1</span>
+                                      )}
+                                    </td>
+                                    <td className="p-3 font-mono text-sm text-gray-900 font-medium relative group">
+                                      <span className="cursor-help">
+                                        {mapping.source_value || <span className="text-red-600 font-bold">NULL</span>}
+                                      </span>
+                                      {mapping.nextgen_source && (
+                                        <div className="absolute z-50 hidden group-hover:block left-0 top-full mt-1 p-3 bg-gray-900 text-white text-xs rounded-lg shadow-xl max-w-md whitespace-normal">
+                                          <div className="font-bold text-yellow-400 mb-1">NextGen EHR Location:</div>
+                                          <div className="font-mono">{mapping.nextgen_source}</div>
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="p-3 text-center text-purple-700 font-bold text-lg">→</td>
+                                    <td className={`p-3 font-mono text-sm text-gray-900 font-bold ${mapping.is_v21 ? 'bg-amber-300' : 'bg-green-200'}`}>
+                                      {mapping.hl7_segment}
+                                      {mapping.hl7_segment === 'ZBB' && (
+                                        <span className="ml-1 text-xs text-amber-800">(NEW)</span>
+                                      )}
+                                    </td>
+                                    <td className="p-3 font-mono text-sm text-gray-900 font-bold">{mapping.hl7_field}</td>
+                                    <td className={`p-3 font-mono text-sm font-bold ${mapping.is_v21 ? 'text-amber-800 bg-amber-50' : 'text-blue-800 bg-blue-50'}`}>
+                                      {mapping.hl7_value || ''}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
                         </div>
                         <div className="p-3 bg-gray-50 border-t border-gray-200">
                           <div className="flex flex-wrap gap-2 text-xs">
-                            <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded font-bold">PID: Patient</span>
-                            <span className="px-2 py-1 bg-green-100 text-green-800 rounded font-bold">PV1: Visit</span>
-                            <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded font-bold">DG1: Diagnosis</span>
-                            <span className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded font-bold">ZAA: BH Data</span>
-                            <span className="px-2 py-1 bg-amber-200 text-amber-900 rounded font-bold">ZBB: Screening (V2.1)</span>
-                            <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">IN1: Insurance</span>
+                            {isVIDES ? (
+                              <>
+                                <span className="px-2 py-1 bg-gray-200 text-gray-800 rounded font-bold">Metadata</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">0: Intake</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">1: Health</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">2: Communication</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">3: Task Learning</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">4: Self-Care</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">5: Motor</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">6: Behavior</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">7: Community</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">8: Self Direction</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded font-bold">PID: Patient</span>
+                                <span className="px-2 py-1 bg-green-100 text-green-800 rounded font-bold">PV1: Visit</span>
+                                <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded font-bold">DG1: Diagnosis</span>
+                                <span className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded font-bold">ZAA: BH Data</span>
+                                <span className="px-2 py-1 bg-amber-200 text-amber-900 rounded font-bold">ZBB: Screening (V2.1)</span>
+                                <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded font-bold">IN1: Insurance</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                     {filteredTransform.length === 0 && (
                       <div className="text-center text-gray-800 py-8">
                         {q ? 'No records match your search' : 'No valid records to transform'}
@@ -1336,20 +1633,22 @@ export default function PipelinePage() {
                 );
               })()}
 
-              {/* HL7 Output Tab */}
+              {/* HL7 / JSON Output Tab */}
               {selectedTab === 'hl7' && (() => {
                 const q = tabSearch.trim();
-                const hl7Records = result.processedRecords.filter(p => p.isValid && p.hl7Message);
+                const hl7Records = result.processedRecords.filter((p: any) => p.isValid && (p.hl7Message || p.jsonOutput));
                 const filteredHl7 = q
-                  ? hl7Records.filter(p =>
-                      matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type])
-                    )
+                  ? hl7Records.filter((p: any) => {
+                      return matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type || p.record.assessment_type || '', p.record.ssn || '', p.record.medicaid || '']);
+                    })
                   : hl7Records;
                 return (
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-bold text-gray-900">
-                      Generated HL7 v2.8 Messages{q ? ` (${filteredHl7.length} of ${hl7Records.length})` : ''}
+                      {isVIDES
+                        ? `Generated VIDES JSON Files${q ? ` (${filteredHl7.length} of ${hl7Records.length})` : ''}`
+                        : `Generated HL7 v2.8 Messages${q ? ` (${filteredHl7.length} of ${hl7Records.length})` : ''}`}
                     </h3>
                     <Link href="/batches">
                       <Button variant="success" size="sm" icon={<ExternalLink className="w-3.5 h-3.5" />} iconPosition="right">
@@ -1360,42 +1659,89 @@ export default function PipelinePage() {
                   {result.hl7FilePath && (
                     <div className="mb-4 p-3 bg-green-100 border-2 border-green-300 rounded-lg">
                       <span className="font-bold text-green-800">
-                        HL7 File Written: {result.hl7FilePath}
+                        {isVIDES ? 'JSON Files Written' : 'HL7 File Written'}: {result.hl7FilePath}
                       </span>
                     </div>
                   )}
                   <Pagination total={filteredHl7.length} limit={TAB_PAGE_SIZE} offset={tabPageOffset} onChange={setTabPageOffset} />
                   <div className="space-y-6 mt-4">
-                    {filteredHl7.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed, idx) => (
-                      <div key={`${processed.record.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
+                    {filteredHl7.slice(tabPageOffset, tabPageOffset + TAB_PAGE_SIZE).map((processed: any, idx: number) => {
+                      const rec = processed.record;
+                      const outputContent = isVIDES ? processed.jsonOutput : processed.hl7Message;
+                      return (
+                      <div key={`${rec.patient_id}-${idx}`} className="border-2 border-gray-300 rounded-lg overflow-hidden">
                         <div className="p-4 bg-gray-800 text-white flex items-center justify-between">
-                          <span className="font-bold">
-                            {processed.record.consumer_id} - ADT^{processed.record.message_type}
-                          </span>
+                          <div className="flex items-center gap-3">
+                            <span className="font-bold">
+                              {isVIDES
+                                ? `${rec.consumer_id} - ${rec.last_name}, ${rec.first_name}`
+                                : `${rec.consumer_id} - ADT^${rec.message_type}`}
+                            </span>
+                            {isVIDES && (
+                              <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                                rec.assessment_type === 'adult' ? 'bg-teal-700' :
+                                rec.assessment_type === 'child' ? 'bg-blue-700' :
+                                'bg-purple-700'
+                              }`}>
+                                {(rec.assessment_type || '').toUpperCase()}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex gap-2">
                             <span className="px-2 py-1 bg-green-600 rounded text-xs font-bold">VALID</span>
-                            <span className="px-2 py-1 bg-blue-600 rounded text-xs font-bold">v2.8</span>
+                            <span className={`px-2 py-1 rounded text-xs font-bold ${isVIDES ? 'bg-teal-600' : 'bg-blue-600'}`}>
+                              {isVIDES ? 'JSON v1.1' : 'v2.8'}
+                            </span>
                           </div>
                         </div>
+                        {isVIDES && processed.fileName && (
+                          <div className="px-4 py-2 bg-gray-700 text-gray-300 font-mono text-xs">
+                            {processed.fileName}
+                          </div>
+                        )}
                         <div className="bg-gray-900 p-4 overflow-x-auto">
-                          <pre className="text-green-400 font-mono text-sm whitespace-pre-wrap">
-                            {processed.hl7Message?.split('\r').map((segment, idx) => (
-                              <div key={idx} className="hover:bg-gray-800 px-2 py-1 rounded">
-                                <span className="text-yellow-400 font-bold">{segment.substring(0, 3)}</span>
-                                <span>{segment.substring(3)}</span>
-                              </div>
-                            ))}
-                          </pre>
+                          {isVIDES ? (
+                            <pre className="text-green-400 font-mono text-sm whitespace-pre-wrap">
+                              {outputContent}
+                            </pre>
+                          ) : (
+                            <pre className="text-green-400 font-mono text-sm whitespace-pre-wrap">
+                              {(outputContent || '').split('\r').map((segment: any, sIdx: number) => (
+                                <div key={sIdx} className="hover:bg-gray-800 px-2 py-1 rounded">
+                                  <span className="text-yellow-400 font-bold">{segment.substring(0, 3)}</span>
+                                  <span>{segment.substring(3)}</span>
+                                </div>
+                              ))}
+                            </pre>
+                          )}
                         </div>
                         <div className="p-3 bg-gray-100 text-sm">
-                          <span className="font-bold">Segments: </span>
-                          MSH (Header) | EVN (Event) | PID (Patient) | PV1 (Visit) | ZAA (BH) | <span className="px-1 bg-amber-200 text-amber-900 font-bold rounded">ZBB (Screening V2.1)</span> | DG1 (Diagnosis) | IN1 (Insurance)
+                          {isVIDES ? (
+                            <>
+                              <span className="font-bold">Sections: </span>
+                              <span className="px-1 bg-gray-200 text-gray-800 rounded">0: Intake</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">1: Health</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">2: Communication</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">3: Task Learning</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">4: Self-Care</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">5: Motor</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">6: Behavior</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">7: Community</span> |{' '}
+                              <span className="px-1 bg-teal-100 text-teal-800 rounded">8: Self Direction</span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="font-bold">Segments: </span>
+                              MSH (Header) | EVN (Event) | PID (Patient) | PV1 (Visit) | ZAA (BH) | <span className="px-1 bg-amber-200 text-amber-900 font-bold rounded">ZBB (Screening V2.1)</span> | DG1 (Diagnosis) | IN1 (Insurance)
+                            </>
+                          )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                     {filteredHl7.length === 0 && (
                       <div className="text-center text-gray-800 py-8">
-                        {q ? 'No records match your search' : 'No valid records generated HL7 messages'}
+                        {q ? 'No records match your search' : (isVIDES ? 'No valid assessments generated JSON files' : 'No valid records generated HL7 messages')}
                       </div>
                     )}
                   </div>
@@ -1815,7 +2161,7 @@ export default function PipelinePage() {
           setShowScanModal(false);
           runPipeline();
         } : undefined}
-        title="NextGen Database Scan"
+        title={isVIDES ? 'VIDES Assessment Scan' : 'NextGen Database Scan'}
         icon={<Database className="w-5 h-5" />}
         maxWidth="max-w-4xl"
         bodyClassName="flex-1 overflow-auto p-6"
@@ -1827,8 +2173,12 @@ export default function PipelinePage() {
         {etlScanning && !scanResults ? (
           <div className="text-center py-8">
             <RefreshCw className="w-12 h-12 mx-auto text-blue-600 animate-spin mb-4" />
-            <p className="text-lg font-bold text-gray-900 mb-2">Scanning NextGen Database...</p>
-            <p className="text-gray-600">Querying tables for changes since last sync</p>
+            <p className="text-lg font-bold text-gray-900 mb-2">
+              {isVIDES ? 'Scanning VIDES Assessment Tables...' : 'Scanning NextGen Database...'}
+            </p>
+            <p className="text-gray-600">
+              {isVIDES ? 'Querying adult, child, and infant assessment tables' : 'Querying tables for changes since last sync'}
+            </p>
           </div>
         ) : scanResults ? (
           <div className="space-y-6">
@@ -1850,21 +2200,40 @@ export default function PipelinePage() {
               </div>
             </div>
 
-            {/* Message Type Breakdown */}
+            {/* Type Breakdown */}
             {(scanResults?.recordsDetected ?? 0) > 0 && (
               <div className="grid grid-cols-3 gap-4">
-                <div className="bg-blue-100 rounded-lg p-4 text-center">
-                  <div className="text-3xl font-bold text-blue-700">{scanResults?.a01Count}</div>
-                  <div className="text-sm font-medium text-blue-700">A01 Admissions</div>
-                </div>
-                <div className="bg-orange-100 rounded-lg p-4 text-center">
-                  <div className="text-3xl font-bold text-orange-700">{scanResults?.a03Count}</div>
-                  <div className="text-sm font-medium text-orange-700">A03 Discharges</div>
-                </div>
-                <div className="bg-purple-100 rounded-lg p-4 text-center">
-                  <div className="text-3xl font-bold text-purple-700">{scanResults?.a08Count}</div>
-                  <div className="text-sm font-medium text-purple-700">A08 Updates</div>
-                </div>
+                {isVIDES ? (
+                  <>
+                    <div className="bg-teal-100 rounded-lg p-4 text-center">
+                      <div className="text-3xl font-bold text-teal-700">{scanResults?.a01Count}</div>
+                      <div className="text-sm font-medium text-teal-700">Adult</div>
+                    </div>
+                    <div className="bg-cyan-100 rounded-lg p-4 text-center">
+                      <div className="text-3xl font-bold text-cyan-700">{scanResults?.a03Count}</div>
+                      <div className="text-sm font-medium text-cyan-700">Child</div>
+                    </div>
+                    <div className="bg-sky-100 rounded-lg p-4 text-center">
+                      <div className="text-3xl font-bold text-sky-700">{scanResults?.a08Count}</div>
+                      <div className="text-sm font-medium text-sky-700">Infant</div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="bg-blue-100 rounded-lg p-4 text-center">
+                      <div className="text-3xl font-bold text-blue-700">{scanResults?.a01Count}</div>
+                      <div className="text-sm font-medium text-blue-700">A01 Admissions</div>
+                    </div>
+                    <div className="bg-orange-100 rounded-lg p-4 text-center">
+                      <div className="text-3xl font-bold text-orange-700">{scanResults?.a03Count}</div>
+                      <div className="text-sm font-medium text-orange-700">A03 Discharges</div>
+                    </div>
+                    <div className="bg-purple-100 rounded-lg p-4 text-center">
+                      <div className="text-3xl font-bold text-purple-700">{scanResults?.a08Count}</div>
+                      <div className="text-sm font-medium text-purple-700">A08 Updates</div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

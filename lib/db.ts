@@ -1508,6 +1508,26 @@ export const customerQueries = {
 };
 
 // ============================================
+// Submission Type Operations
+// ============================================
+
+export const submissionTypeQueries = {
+  async getByCustomerId(customerId: number) {
+    return query(`
+      SELECT * FROM customer_submission_types
+      WHERE customer_id = $1 AND active = TRUE
+      ORDER BY sort_order, submission_type
+    `, [customerId]);
+  },
+  async getByCustomerAndType(customerId: number, submissionType: string) {
+    return queryOne(`
+      SELECT * FROM customer_submission_types
+      WHERE customer_id = $1 AND submission_type = $2 AND active = TRUE
+    `, [customerId, submissionType]);
+  },
+};
+
+// ============================================
 // Validation Rule Operations (DB-Driven)
 // ============================================
 
@@ -2213,7 +2233,7 @@ export const holdQueueQueries = {
       hold_until: 'MIN(shq.hold_until)',
       error_count: 'SUM(CASE WHEN shq.validation_passed = FALSE THEN 1 ELSE 0 END)',
       message_count: 'COUNT(*)',
-      status: 'MIN(status_priority)',
+      status: "MIN(CASE shq.hold_status WHEN 'awaiting_document' THEN 1 WHEN 'flagged_for_review' THEN 2 WHEN 'holding' THEN 3 WHEN 'manually_released' THEN 4 ELSE 5 END)",
     };
 
     let orderClause = 'p.last_name ASC, p.first_name ASC';
