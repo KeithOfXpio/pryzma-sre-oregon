@@ -2371,6 +2371,15 @@ export const holdQueueQueries = {
       ORDER BY hold_status
     `, [customerId]);
   },
+
+  async getPreflightErrors(preflightBatchId: number, visitId: number) {
+    return query<Record<string, unknown>>(`
+      SELECT field_name, error_type, error_message, severity
+      FROM preflight_error_status
+      WHERE batch_id = $1 AND visit_id = $2
+      ORDER BY severity DESC, field_name
+    `, [preflightBatchId, visitId]);
+  },
 };
 
 // ============================================
@@ -2428,6 +2437,115 @@ export const pipelineLockQueries = {
         ${excludeLockName ? `AND lock_name != $2` : ''}
     `, excludeLockName ? [customerId, excludeLockName] : [customerId]);
     return rows.length > 0 ? rows : null;
+  },
+};
+
+// ============================================
+// NextGen Staging Tables (SP simulation)
+// ============================================
+
+export const stagingQueries = {
+  // ---- Outbound ----
+  async insertOutbound(data: Record<string, unknown>) {
+    const cols = Object.keys(data);
+    const vals = Object.values(data);
+    const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
+    const result = await execute(
+      `INSERT INTO nextgen_staging_outbound (${cols.join(', ')}) VALUES (${placeholders}) RETURNING id`,
+      vals,
+    );
+    return result.rows[0];
+  },
+
+  async getPendingOutbound() {
+    return query<Record<string, unknown>>(
+      `SELECT * FROM nextgen_staging_outbound WHERE status = 'pending' ORDER BY created_at ASC`,
+    );
+  },
+
+  async updateOutboundStatus(id: number, status: string, errorMessage?: string) {
+    if (errorMessage) {
+      return execute(
+        `UPDATE nextgen_staging_outbound SET status = $1, error_message = $2, updated_at = NOW() WHERE id = $3`,
+        [status, errorMessage, id],
+      );
+    }
+    const sentClause = status === 'sent' ? ', sent_at = NOW()' : '';
+    return execute(
+      `UPDATE nextgen_staging_outbound SET status = $1${sentClause}, updated_at = NOW() WHERE id = $2`,
+      [status, id],
+    );
+  },
+
+  async getOutboundById(id: number) {
+    return queryOne<Record<string, unknown>>(
+      `SELECT * FROM nextgen_staging_outbound WHERE id = $1`,
+      [id],
+    );
+  },
+
+  // ---- Inbound ----
+  async insertInbound(data: Record<string, unknown>) {
+    const cols = Object.keys(data);
+    const vals = Object.values(data);
+    const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
+    return execute(
+      `INSERT INTO nextgen_staging_inbound (${cols.join(', ')}) VALUES (${placeholders})`,
+      vals,
+    );
+  },
+
+  async getUnacknowledgedInbound() {
+    return query<Record<string, unknown>>(
+      `SELECT * FROM nextgen_staging_inbound WHERE acknowledged = false ORDER BY created_at DESC`,
+    );
+  },
+
+  async acknowledgeInbound(id: number) {
+    return execute(
+      `UPDATE nextgen_staging_inbound SET acknowledged = true, acknowledged_at = NOW() WHERE id = $1`,
+      [id],
+    );
+  },
+
+  async acknowledgeAll() {
+    return execute(
+      `UPDATE nextgen_staging_inbound SET acknowledged = true, acknowledged_at = NOW() WHERE acknowledged = false`,
+    );
+  },
+
+  // ---- Stats ----
+  async getStatus() {
+    const pending = await queryOne<{ count: string }>(
+      `SELECT COUNT(*) as count FROM nextgen_staging_outbound WHERE status = 'pending'`,
+    );
+    const sent = await queryOne<{ count: string }>(
+      `SELECT COUNT(*) as count FROM nextgen_staging_outbound WHERE status = 'sent'`,
+    );
+    const errors = await queryOne<{ count: string }>(
+      `SELECT COUNT(*) as count FROM nextgen_staging_outbound WHERE status = 'error'`,
+    );
+    const unacked = await queryOne<{ count: string }>(
+      `SELECT COUNT(*) as count FROM nextgen_staging_inbound WHERE acknowledged = false`,
+    );
+    const lastRun = await queryOne<{ sent_at: string }>(
+      `SELECT sent_at FROM nextgen_staging_outbound WHERE status = 'sent' ORDER BY sent_at DESC LIMIT 1`,
+    );
+    return {
+      pending_outbound: parseInt(pending?.count || '0', 10),
+      sent_outbound: parseInt(sent?.count || '0', 10),
+      error_outbound: parseInt(errors?.count || '0', 10),
+      unacknowledged_inbound: parseInt(unacked?.count || '0', 10),
+      last_sp_run: lastRun?.sent_at || null,
+    };
+  },
+
+  // ---- Cleanup (for re-seeding) ----
+  async clearOutbound() {
+    return execute(`DELETE FROM nextgen_staging_outbound`);
+  },
+  async clearInbound() {
+    return execute(`DELETE FROM nextgen_staging_inbound`);
   },
 };
 
