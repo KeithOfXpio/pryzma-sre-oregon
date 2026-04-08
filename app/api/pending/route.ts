@@ -347,9 +347,19 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      case 'bulk_release_clean': {
+        const result = await holdQueueQueries.bulkReleaseClean(customer_id, user);
+        return NextResponse.json({
+          success: true,
+          action: 'bulk_release_clean',
+          released_count: result.rowCount || 0,
+          message: `${result.rowCount || 0} clean record(s) released for submission.`,
+        });
+      }
+
       default:
         return NextResponse.json(
-          { error: `Unknown action: ${action}. Valid actions: release, release_group, extend, flag` },
+          { error: `Unknown action: ${action}. Valid actions: release, release_group, extend, flag, bulk_release_clean` },
           { status: 400 }
         );
     }

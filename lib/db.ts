@@ -790,8 +790,14 @@ export const statsQueries = {
     return parseInt(result?.count || '0', 10);
   },
   async getPendingRecords() {
-    const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM change_log WHERE processed = FALSE');
-    return parseInt(result?.count || '0', 10);
+    // Count records in the submission hold queue (matches the Pending page).
+    // Falls back to 0 if the table doesn't exist yet.
+    try {
+      const result = await queryOne<{count: string}>('SELECT COUNT(*) as count FROM submission_hold_queue');
+      return parseInt(result?.count || '0', 10);
+    } catch {
+      return 0;
+    }
   },
   async getRecentErrors() {
     const result = await queryOne<{count: string}>(`
@@ -1946,7 +1952,7 @@ export const holdQueueQueries = {
         pv.discharge_date
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       JOIN patient_visits pv ON shq.visit_id = pv.id
       WHERE ${conditions.join(' AND ')}
       ORDER BY shq.record_date DESC, p.last_name, p.first_name, m.message_type
@@ -1958,7 +1964,7 @@ export const holdQueueQueries = {
       SELECT COUNT(*) as count
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       JOIN patient_visits pv ON shq.visit_id = pv.id
       WHERE ${conditions.join(' AND ')}
     `, params);
@@ -1984,7 +1990,7 @@ export const holdQueueQueries = {
         pv.visit_number, pv.admission_date, pv.discharge_date, pv.patient_class
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       JOIN patient_visits pv ON shq.visit_id = pv.id
       WHERE shq.id = $1
     `, [id]);
@@ -2020,6 +2026,29 @@ export const holdQueueQueries = {
         AND customer_id = $3
         AND hold_status IN ('holding', 'awaiting_document')
     `, [patientId, recordDate, customerId, releasedBy]);
+  },
+
+  /**
+   * Bulk release all clean, eligible records for a customer.
+   * "Clean" = validation_passed = TRUE, no unresolved FATAL errors,
+   * currently in 'holding' status (not awaiting_document, flagged, etc.).
+   */
+  async bulkReleaseClean(customerId: number, releasedBy: string) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'manually_released',
+          released_at = NOW(),
+          release_type = 'manual',
+          released_by = $2,
+          updated_at = NOW()
+      WHERE customer_id = $1
+        AND hold_status = 'holding'
+        AND validation_passed = TRUE
+        AND NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(validation_errors_json) AS err
+          WHERE err->>'severity' = 'FATAL'
+        )
+    `, [customerId, releasedBy]);
   },
 
   /**
@@ -2071,36 +2100,28 @@ export const holdQueueQueries = {
     preflight_batch_id?: number;
   }) {
     const holdStatus = data.document_required ? 'awaiting_document' : 'holding';
-    const cols = [
-      'patient_id', 'visit_id', 'customer_id',
-      'hold_status', 'hold_until', 'record_date',
-      'validation_passed', 'validation_errors_json',
-      'document_required',
-    ];
-    const vals: any[] = [
-      data.patient_id, data.visit_id, data.customer_id,
+    return queryOne(`
+      INSERT INTO submission_hold_queue (
+        message_id, patient_id, visit_id, customer_id,
+        hold_status, hold_until, record_date,
+        validation_passed, validation_errors_json,
+        document_required, message_type, preflight_batch_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      ON CONFLICT (patient_id, visit_id) WHERE hold_status NOT IN ('submitted', 'cancelled')
+      DO UPDATE SET
+        hold_until = EXCLUDED.hold_until,
+        validation_passed = EXCLUDED.validation_passed,
+        validation_errors_json = EXCLUDED.validation_errors_json,
+        message_type = COALESCE(EXCLUDED.message_type, submission_hold_queue.message_type),
+        preflight_batch_id = COALESCE(EXCLUDED.preflight_batch_id, submission_hold_queue.preflight_batch_id),
+        updated_at = NOW()
+      RETURNING *
+    `, [
+      data.message_id, data.patient_id, data.visit_id, data.customer_id,
       holdStatus, data.hold_until, data.record_date,
       data.validation_passed, data.validation_errors_json ? JSON.stringify(data.validation_errors_json) : null,
-      data.document_required,
-    ];
-    if (data.message_id != null) {
-      cols.push('message_id');
-      vals.push(data.message_id);
-    }
-    if (data.message_type) {
-      cols.push('message_type');
-      vals.push(data.message_type);
-    }
-    if (data.preflight_batch_id != null) {
-      cols.push('preflight_batch_id');
-      vals.push(data.preflight_batch_id);
-    }
-    const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
-    return queryOne(`
-      INSERT INTO submission_hold_queue (${cols.join(', ')})
-      VALUES (${placeholders})
-      RETURNING *
-    `, vals);
+      data.document_required, data.message_type || null, data.preflight_batch_id || null,
+    ]);
   },
 
   /**
@@ -2287,7 +2308,7 @@ export const holdQueueQueries = {
         (ARRAY_AGG(m.message_type ORDER BY m.message_type))[1] AS primary_message_type
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       WHERE ${whereClause}
       GROUP BY p.id, p.first_name, p.last_name, p.consumer_id
       ORDER BY ${orderClause}
@@ -2299,7 +2320,7 @@ export const holdQueueQueries = {
       SELECT COUNT(DISTINCT p.id) AS count
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       WHERE ${whereClause}
     `, params);
 
@@ -2308,7 +2329,7 @@ export const holdQueueQueries = {
       SELECT COUNT(*) AS count
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       WHERE ${whereClause}
     `, params);
 
@@ -2361,7 +2382,7 @@ export const holdQueueQueries = {
         pv.discharge_date
       FROM submission_hold_queue shq
       JOIN patients p ON shq.patient_id = p.id
-      JOIN hl7_messages m ON shq.message_id = m.id
+      LEFT JOIN hl7_messages m ON shq.message_id = m.id
       JOIN patient_visits pv ON shq.visit_id = pv.id
       WHERE shq.patient_id = $1
         AND shq.customer_id = $2
@@ -2385,13 +2406,157 @@ export const holdQueueQueries = {
   },
 
   async getPreflightErrors(preflightBatchId: number, visitId: number) {
-    return query<Record<string, unknown>>(`
-      SELECT field_name, error_type, error_message, severity
+    return query(`
+      SELECT *
       FROM preflight_error_status
-      WHERE batch_id = $1 AND visit_id = $2
-      ORDER BY severity DESC, field_name
+      WHERE preflight_batch_id = $1
+        AND visit_id = $2
+      ORDER BY id
     `, [preflightBatchId, visitId]);
   },
+
+  /**
+   * Get released records ready for batch submission.
+   * Joins to patients/visits/zaa for full record data.
+   * Enforces fatal error gate: excludes records with unresolved FATAL errors.
+   */
+  async getReleasedForSubmission(customerId: number) {
+    return query(`
+      SELECT
+        shq.id AS hold_queue_id,
+        p.id AS patient_id,
+        v.id AS visit_id,
+        p.consumer_id,
+        p.first_name,
+        p.last_name,
+        p.middle_name,
+        p.date_of_birth,
+        p.gender_code,
+        p.race_code,
+        p.hispanic_origin_code,
+        p.military_status,
+        p.ssn,
+        p.street_address,
+        p.city,
+        p.state,
+        p.zip_code,
+        p.county_fips,
+        p.phone,
+        p.email,
+        v.visit_number,
+        v.patient_class,
+        v.referral_source_code,
+        v.admission_date,
+        v.discharge_date,
+        v.discharge_status,
+        COALESCE(shq.message_type, v.message_type) AS message_type,
+        z.type_of_residence,
+        z.school_attendance,
+        z.education_level,
+        z.employment_status,
+        z.prior_episodes,
+        z.drug_type_primary,
+        z.method_primary,
+        z.frequency_primary,
+        z.age_first_use_primary,
+        z.drug_type_secondary,
+        z.method_secondary,
+        z.frequency_secondary,
+        z.age_first_use_secondary,
+        z.drug_type_tertiary,
+        z.method_tertiary,
+        z.frequency_tertiary,
+        z.age_first_use_tertiary,
+        z.pregnant_status,
+        z.gender_identity,
+        z.smi_sed_status,
+        z.independent_living_status,
+        z.first_available_appointment,
+        z.system_transaction_type,
+        z.client_transaction_type,
+        z.discharge_client_transaction_type,
+        z.arrests_prior_30_days,
+        z.social_connectedness,
+        z.female_with_dependent_children,
+        z.assessment_columbia_date,
+        z.assessment_columbia_value,
+        z.assessment_bmi_date,
+        z.assessment_bmi_value,
+        z.assessment_bmi_followup_date,
+        z.assessment_bmi_followup_value,
+        z.assessment_phq9_date,
+        z.assessment_phq9_value,
+        z.assessment_same_day_access_date,
+        z.assessment_same_day_access_value,
+        z.assessment_first_appt_offered_date,
+        z.assessment_first_appt_offered_value,
+        z.assessment_primary_care_date,
+        z.assessment_primary_care_value,
+        z.assessment_antipsychotic_date,
+        z.assessment_antipsychotic_value,
+        z.assessment_metabolic_date,
+        z.assessment_metabolic_value,
+        z.assessment_dla20_date,
+        z.assessment_dla20_value,
+        z.assessment_referral_dest_date,
+        z.assessment_referral_dest_value,
+        z.assessment_tuberculosis_date,
+        z.assessment_tuberculosis_value
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN patient_visits v ON shq.visit_id = v.id
+      LEFT JOIN zaa_segments z ON v.id = z.visit_id
+      WHERE shq.customer_id = $1
+        AND shq.hold_status IN ('manually_released', 'auto_released')
+        AND NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(shq.validation_errors_json) AS err
+          WHERE err->>'severity' = 'FATAL'
+        )
+      ORDER BY shq.released_at ASC
+    `, [customerId]);
+  },
+
+  /**
+   * Lightweight count of released records ready for submission (for confirmation modal).
+   */
+  async getReleasedCount(customerId: number) {
+    return queryOne<{ total: string; manually_released: string; auto_released: string }>(`
+      SELECT
+        COUNT(*) FILTER (WHERE hold_status IN ('manually_released', 'auto_released')
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(validation_errors_json) AS err
+            WHERE err->>'severity' = 'FATAL'
+          )
+        ) AS total,
+        COUNT(*) FILTER (WHERE hold_status = 'manually_released') AS manually_released,
+        COUNT(*) FILTER (WHERE hold_status = 'auto_released') AS auto_released
+      FROM submission_hold_queue
+      WHERE customer_id = $1
+        AND hold_status IN ('manually_released', 'auto_released')
+    `, [customerId]);
+  },
+
+  /**
+   * Production mode: auto-release clean records from a specific preflight batch.
+   * Bypasses hold timer. Fatal errors and document gate violations stay held.
+   */
+  async autoReleaseClean(customerId: number, preflightBatchId: number) {
+    const result = await execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'auto_released',
+          released_at = NOW(),
+          release_type = 'auto',
+          released_by = 'system',
+          updated_at = NOW()
+      WHERE customer_id = $1
+        AND preflight_batch_id = $2
+        AND hold_status = 'holding'
+        AND validation_passed = TRUE
+        AND (document_required = FALSE OR document_locked_at IS NOT NULL)
+    `, [customerId, preflightBatchId]);
+    return result.rowCount || 0;
+  },
+
 };
 
 // ============================================
@@ -2453,111 +2618,56 @@ export const pipelineLockQueries = {
 };
 
 // ============================================
-// NextGen Staging Tables (SP simulation)
+// Staging Queries (SP simulation — NextGen round-trip)
 // ============================================
 
 export const stagingQueries = {
-  // ---- Outbound ----
-  async insertOutbound(data: Record<string, unknown>) {
-    const cols = Object.keys(data);
-    const vals = Object.values(data);
-    const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
-    const result = await execute(
-      `INSERT INTO nextgen_staging_outbound (${cols.join(', ')}) VALUES (${placeholders}) RETURNING id`,
-      vals,
-    );
-    return result.rows[0];
-  },
-
-  async getPendingOutbound() {
-    return query<Record<string, unknown>>(
-      `SELECT * FROM nextgen_staging_outbound WHERE status = 'pending' ORDER BY created_at ASC`,
-    );
-  },
-
-  async updateOutboundStatus(id: number, status: string, errorMessage?: string) {
-    if (errorMessage) {
-      return execute(
-        `UPDATE nextgen_staging_outbound SET status = $1, error_message = $2, updated_at = NOW() WHERE id = $3`,
-        [status, errorMessage, id],
-      );
-    }
-    const sentClause = status === 'sent' ? ', sent_at = NOW()' : '';
-    return execute(
-      `UPDATE nextgen_staging_outbound SET status = $1${sentClause}, updated_at = NOW() WHERE id = $2`,
-      [status, id],
-    );
-  },
-
-  async getOutboundById(id: number) {
-    return queryOne<Record<string, unknown>>(
-      `SELECT * FROM nextgen_staging_outbound WHERE id = $1`,
-      [id],
-    );
-  },
-
-  // ---- Inbound ----
-  async insertInbound(data: Record<string, unknown>) {
-    const cols = Object.keys(data);
-    const vals = Object.values(data);
-    const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
-    return execute(
-      `INSERT INTO nextgen_staging_inbound (${cols.join(', ')}) VALUES (${placeholders})`,
-      vals,
-    );
-  },
-
-  async getUnacknowledgedInbound() {
-    return query<Record<string, unknown>>(
-      `SELECT * FROM nextgen_staging_inbound WHERE acknowledged = false ORDER BY created_at DESC`,
-    );
-  },
-
-  async acknowledgeInbound(id: number) {
-    return execute(
-      `UPDATE nextgen_staging_inbound SET acknowledged = true, acknowledged_at = NOW() WHERE id = $1`,
-      [id],
-    );
-  },
-
-  async acknowledgeAll() {
-    return execute(
-      `UPDATE nextgen_staging_inbound SET acknowledged = true, acknowledged_at = NOW() WHERE acknowledged = false`,
-    );
-  },
-
-  // ---- Stats ----
-  async getStatus() {
-    const pending = await queryOne<{ count: string }>(
-      `SELECT COUNT(*) as count FROM nextgen_staging_outbound WHERE status = 'pending'`,
-    );
-    const sent = await queryOne<{ count: string }>(
-      `SELECT COUNT(*) as count FROM nextgen_staging_outbound WHERE status = 'sent'`,
-    );
-    const errors = await queryOne<{ count: string }>(
-      `SELECT COUNT(*) as count FROM nextgen_staging_outbound WHERE status = 'error'`,
-    );
-    const unacked = await queryOne<{ count: string }>(
-      `SELECT COUNT(*) as count FROM nextgen_staging_inbound WHERE acknowledged = false`,
-    );
-    const lastRun = await queryOne<{ sent_at: string }>(
-      `SELECT sent_at FROM nextgen_staging_outbound WHERE status = 'sent' ORDER BY sent_at DESC LIMIT 1`,
-    );
-    return {
-      pending_outbound: parseInt(pending?.count || '0', 10),
-      sent_outbound: parseInt(sent?.count || '0', 10),
-      error_outbound: parseInt(errors?.count || '0', 10),
-      unacknowledged_inbound: parseInt(unacked?.count || '0', 10),
-      last_sp_run: lastRun?.sent_at || null,
-    };
-  },
-
-  // ---- Cleanup (for re-seeding) ----
   async clearOutbound() {
-    return execute(`DELETE FROM nextgen_staging_outbound`);
+    await execute(`DELETE FROM sp_staging_outbound`);
   },
   async clearInbound() {
-    return execute(`DELETE FROM nextgen_staging_inbound`);
+    await execute(`DELETE FROM sp_staging_inbound`);
+  },
+  async insertOutbound(row: Record<string, any>) {
+    const keys = Object.keys(row);
+    const vals = Object.values(row);
+    const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
+    return queryOne(
+      `INSERT INTO sp_staging_outbound (${keys.join(', ')}) VALUES (${placeholders}) RETURNING *`,
+      vals,
+    );
+  },
+  async getPendingOutbound() {
+    return query(`SELECT * FROM sp_staging_outbound WHERE status = 'pending' ORDER BY id`);
+  },
+  async updateOutboundStatus(id: number, status: string, errorMessage?: string) {
+    await execute(
+      `UPDATE sp_staging_outbound SET status = $1, error_message = $2, updated_at = NOW() WHERE id = $3`,
+      [status, errorMessage || null, id],
+    );
+  },
+  async getStatus() {
+    const outbound = await query(`SELECT status, COUNT(*)::int AS count FROM sp_staging_outbound GROUP BY status`);
+    const inbound = await query(`SELECT acknowledged, COUNT(*)::int AS count FROM sp_staging_inbound GROUP BY acknowledged`);
+    return { outbound, inbound };
+  },
+  async insertInbound(data: Record<string, any>) {
+    const keys = Object.keys(data);
+    const vals = Object.values(data);
+    const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
+    return queryOne(
+      `INSERT INTO sp_staging_inbound (${keys.join(', ')}) VALUES (${placeholders}) RETURNING *`,
+      vals,
+    );
+  },
+  async getUnacknowledgedInbound() {
+    return query(`SELECT * FROM sp_staging_inbound WHERE acknowledged = FALSE ORDER BY id`);
+  },
+  async acknowledgeAll() {
+    await execute(`UPDATE sp_staging_inbound SET acknowledged = TRUE WHERE acknowledged = FALSE`);
+  },
+  async acknowledgeInbound(id: number) {
+    await execute(`UPDATE sp_staging_inbound SET acknowledged = TRUE WHERE id = $1`, [id]);
   },
 };
 

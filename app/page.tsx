@@ -446,7 +446,7 @@ export default function Dashboard() {
   }
 
   // ADT stat cards
-  const adtStatCards = [
+  const adtStatCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = [
     {
       title: 'Total Patients',
       value: stats?.totalPatients || 0,
@@ -493,7 +493,7 @@ export default function Dashboard() {
   ];
 
   // VIDES stat cards
-  const videsStatCards = [
+  const videsStatCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = [
     {
       title: 'Total Individuals',
       value: stats?.totalPatients || 0,

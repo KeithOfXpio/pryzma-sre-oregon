@@ -208,6 +208,10 @@ function safeFormatDate(dateVal: string | Date | null | undefined): string | und
 }
 
 // POST /api/pipeline - Execute pipeline
+// DEPRECATED: For production batch creation, use POST /api/batches/submit which
+// pulls from the hold queue (released records only). This endpoint bypasses the
+// Pre-Flight → Pending → Batches workflow and queries patient/visit tables directly.
+// Retained for development/testing and backward compatibility.
 export async function POST(request: NextRequest) {
   try {
     const data = await request.json();
