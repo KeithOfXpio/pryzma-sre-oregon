@@ -460,7 +460,7 @@ const samplePatients = [
   },
 ];
 
-// State agencies — Fairfax instance only seeds DBHDS
+// State agencies with their reporting requirements
 const stateAgencies = [
   {
     code: 'DBHDS',
@@ -474,11 +474,76 @@ const stateAgencies = [
     message_types: JSON.stringify(['ADT^A01', 'ADT^A03', 'ADT^A08']),
     active: true,
   },
+  {
+    code: 'OHA-ROADS',
+    name: 'Oregon OHA ROADS',
+    full_name: 'Oregon Health Authority - ROADS (Recovery-Oriented Addiction Data System)',
+    state_code: 'OR',
+    agency_type: 'behavioral_health',
+    website_url: 'https://www.oregon.gov/oha',
+    spec_url: null,
+    hl7_version: '2.5.1',
+    message_types: JSON.stringify(['ADT^A01', 'ADT^A03', 'ADT^A04', 'ADT^A08']),
+    active: true,
+  },
+  {
+    code: 'IOWA-CDR',
+    name: 'Iowa Central Data Repository',
+    full_name: 'Iowa Department of Public Health - Central Data Repository',
+    state_code: 'IA',
+    agency_type: 'behavioral_health',
+    website_url: 'https://hhs.iowa.gov',
+    spec_url: null,
+    hl7_version: '2.5.1',
+    message_types: JSON.stringify(['ADT^A01', 'ADT^A03', 'ADT^A08']),
+    active: true,
+  },
+  {
+    code: 'AKAIMS',
+    name: 'Alaska AKAIMS',
+    full_name: 'Alaska Automated Information Management System',
+    state_code: 'AK',
+    agency_type: 'behavioral_health',
+    website_url: 'https://dhss.alaska.gov/dbh',
+    spec_url: null,
+    hl7_version: '2.5.1',
+    message_types: JSON.stringify(['ADT^A01', 'ADT^A03']),
+    active: true,
+  },
+  {
+    code: 'TEDS',
+    name: 'Federal TEDS',
+    full_name: 'Treatment Episode Data Set (SAMHSA)',
+    state_code: 'US',
+    agency_type: 'federal',
+    website_url: 'https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set',
+    spec_url: 'https://www.samhsa.gov/data/sites/default/files/reports/rpt35314/2020_TEDS_Specifications.pdf',
+    hl7_version: null,
+    message_types: JSON.stringify(['TEDS-A', 'TEDS-D']),
+    active: true,
+  },
+  {
+    code: 'DARTS',
+    name: 'Texas DARTS',
+    full_name: 'Texas Department of State Health Services - DARTS SUD Reporting',
+    state_code: 'TX',
+    agency_type: 'behavioral_health',
+    website_url: 'https://www.dshs.texas.gov',
+    spec_url: null,
+    hl7_version: '2.5.1',
+    message_types: JSON.stringify(['ADT^A01', 'ADT^A03', 'ADT^A08']),
+    active: true,
+  },
 ];
 
-// Spec documents — DBHDS only
+// Spec documents for each agency
 const specDocuments = [
   { agency_code: 'DBHDS', title: 'DBHDS EDW Modernization CSB EHR Interface Design', version: '1.8', doc_type: 'specification' },
+  { agency_code: 'OHA-ROADS', title: 'OHA ROADS EDI Data Dictionary and Business Rules', version: '1.36', doc_type: 'specification' },
+  { agency_code: 'IOWA-CDR', title: 'Iowa Central Data Repository Requirements', version: '2020', doc_type: 'specification' },
+  { agency_code: 'AKAIMS', title: 'AKAIMS Minimal Data Set Guide', version: '2018', doc_type: 'specification' },
+  { agency_code: 'TEDS', title: 'TEDS Coding Instructions', version: '2020', doc_type: 'implementation_guide' },
+  { agency_code: 'DARTS', title: 'DARTS Manual FY2023 SUD', version: 'FY2023', doc_type: 'specification' },
 ];
 
 export async function POST() {
@@ -880,6 +945,7 @@ export async function POST() {
     let customersSeeded = 0;
     try {
       const dbhdsAgency = await query("SELECT id FROM state_agencies WHERE code = 'DBHDS'", []);
+      const akaimsAgency = await query("SELECT id FROM state_agencies WHERE code = 'AKAIMS'", []);
 
       const customerData = [
         {
@@ -893,26 +959,20 @@ export async function POST() {
           agency_reporting_code: '23A',
           timezone: 'America/New_York',
           agency_name: 'DBHDS',
-          config_json: {
-            receivingApp: 'CSBDX',
-            batchReceivingApp: 'DBHDSDX',
-            brand_color: '#173b52',
-            dbhdsApiMode: 'test',
-            submitEndpoint: 'https://biapit.dbhds.virginia.gov/adt-hl7-file-upload/adt-hl7-submit',
-            authEndpoint: 'https://biapit.dbhds.virginia.gov/auth',
-          },
+        },
+        {
+          code: 'assets_ak',
+          name: 'Assets Inc.',
+          short_name: 'Assets',
+          agency_id: akaimsAgency[0]?.id,
+          state_code: 'AK',
+          ehr_system: 'CareLogic',
+          submission_format: 'akaims_csv',
+          agency_reporting_code: null,
+          timezone: 'America/Anchorage',
+          agency_name: 'AKAIMS',
         },
       ];
-
-      // Also seed brand_color for Assets Inc. (AK) if it exists
-      try {
-        await execute(
-          `UPDATE customers SET config_json = config_json || '{"brand_color": "#7a00df"}'::jsonb WHERE code = 'assets_ak' AND (config_json->>'brand_color' IS NULL)`,
-          []
-        );
-      } catch {
-        // assets_ak may not exist yet — not an error
-      }
 
       for (const cust of customerData) {
         if (!cust.agency_id) {
@@ -923,14 +983,14 @@ export async function POST() {
           const existing = await query('SELECT id FROM customers WHERE code = $1', [cust.code]);
           if (existing.length === 0) {
             await execute(
-              `INSERT INTO customers (code, name, short_name, agency_id, state_code, ehr_system, submission_format, agency_reporting_code, timezone, config_json, active)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE)`,
-              [cust.code, cust.name, cust.short_name, cust.agency_id, cust.state_code, cust.ehr_system, cust.submission_format, cust.agency_reporting_code, cust.timezone, JSON.stringify(cust.config_json || {})]
+              `INSERT INTO customers (code, name, short_name, agency_id, state_code, ehr_system, submission_format, agency_reporting_code, timezone, active)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)`,
+              [cust.code, cust.name, cust.short_name, cust.agency_id, cust.state_code, cust.ehr_system, cust.submission_format, cust.agency_reporting_code, cust.timezone]
             );
           } else {
             await execute(
-              `UPDATE customers SET name=$1, short_name=$2, agency_id=$3, state_code=$4, ehr_system=$5, submission_format=$6, agency_reporting_code=$7, timezone=$8, config_json=$9, active=TRUE, updated_at=NOW() WHERE code=$10`,
-              [cust.name, cust.short_name, cust.agency_id, cust.state_code, cust.ehr_system, cust.submission_format, cust.agency_reporting_code, cust.timezone, JSON.stringify(cust.config_json || {}), cust.code]
+              `UPDATE customers SET name=$1, short_name=$2, agency_id=$3, state_code=$4, ehr_system=$5, submission_format=$6, agency_reporting_code=$7, timezone=$8, active=TRUE, updated_at=NOW() WHERE code=$9`,
+              [cust.name, cust.short_name, cust.agency_id, cust.state_code, cust.ehr_system, cust.submission_format, cust.agency_reporting_code, cust.timezone, cust.code]
             );
           }
           customersSeeded++;
@@ -951,6 +1011,7 @@ export async function POST() {
 
       if (dbhdsAgencyId) {
         // All DBHDS code tables with their values
+        // Source of truth: CCS3 Sunset Business Requirements V1.10 + DBHDS Interface Design V1.8
         const codeTables: Array<{ name: string; segment: string; field: string; description: string; values: Array<{ code: string; description: string }> }> = [
           // ── PID segment ──────────────────────────────────────────────────────────────
           { name: 'gender', segment: 'PID', field: '8', description: 'Administrative Sex (lkpGender)', values: [
@@ -958,17 +1019,19 @@ export async function POST() {
             { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
           { name: 'race', segment: 'PID', field: '10', description: 'Race (lkpRace)', values: [
-            { code: '01A', description: 'Alaskan Native' }, { code: '02A', description: 'American Indian' },
-            { code: '13A', description: 'Asian' }, { code: '23A', description: 'Native Hawaiian or Other Pacific Islander' },
-            { code: '04A', description: 'Black or African American' }, { code: '05B', description: 'White' },
-            { code: '20A', description: 'Other' }, { code: '21A', description: 'Other Multi-Race' },
-            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+            { code: '01A', description: 'Alaska Native' }, { code: '02A', description: 'American Indian' },
+            { code: '03A', description: 'Asian' }, { code: '04A', description: 'Black/African American' },
+            { code: '05A', description: 'Native Hawaiian/Pacific Islander' }, { code: '06A', description: 'White' },
+            { code: '07A', description: 'Two or more races' },
+            { code: '10A', description: 'Asian Indian' }, { code: '11A', description: 'Chinese' },
+            { code: '12A', description: 'Filipino' }, { code: '13A', description: 'Japanese' },
+            { code: '14A', description: 'Korean' }, { code: '15A', description: 'Vietnamese' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
           { name: 'hispanic_origin', segment: 'PID', field: '22', description: 'Hispanic Origin (lkpHispanic)', values: [
             { code: '01A', description: 'Mexican' }, { code: '02A', description: 'Puerto Rican' },
             { code: '03A', description: 'Cuban' }, { code: '04A', description: 'Other Hispanic' },
             { code: '05A', description: 'Not of Hispanic Origin' },
-            { code: '06A', description: 'Hispanic - Not specified' },
             { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
           { name: 'military_status', segment: 'PID', field: '27', description: 'Military Status (lkpMilitaryStatus)', values: [
@@ -1062,46 +1125,22 @@ export async function POST() {
             { code: 'N', description: 'Not applicable' },
           ]},
           { name: 'referral_source', segment: 'PV1', field: '16', description: 'Referral Source (lkpReferral)', values: [
-            { code: '01A', description: 'Self' }, { code: '01B', description: 'Family or Friend' },
-            { code: '02A', description: 'Alcohol or another SA Provider' },
-            { code: '02B', description: 'Residential Substance Abuse Treatment Facility' },
-            { code: '03A', description: 'Private Hospital' }, { code: '03B', description: 'Private Physician' },
-            { code: '03C', description: 'Private MH Outpatient Pract.' },
-            { code: '03D', description: 'State Hospital (MH Facility)' },
-            { code: '03E', description: 'State Training Center (ICF/IID certified)' },
-            { code: '03F', description: 'Developmental Disabilities (DD) Provider (Waiver)' },
-            { code: '03G', description: 'Part C Provider' },
-            { code: '03H', description: 'Nursing Facility (certified)' },
-            { code: '03I', description: 'Emergency Department' },
-            { code: '03J', description: 'Other Virginia CSB' },
-            { code: '03K', description: 'Internal Referral' },
-            { code: '04A', description: 'School Sys/Educational Auth.' },
-            { code: '05A', description: 'Employer/Employee Assistance Prog.' },
-            { code: '06A', description: 'Department of Social Services' },
-            { code: '06B', description: 'Other Community Referral' },
-            { code: '06C', description: 'Access/Crisis Line' },
-            { code: '06D', description: 'Homeless Shelter' },
-            { code: '06E', description: 'Military' },
-            { code: '07A', description: 'Court' }, { code: '07B', description: 'ASAP/DUI' },
-            { code: '07C', description: 'Police/Sheriff' },
-            { code: '07D', description: 'Local Correctional Facility' },
-            { code: '07E', description: 'State Correctional Facility' },
-            { code: '07F', description: 'Local Community Probation and Pre-Trial Services' },
-            { code: '07G', description: 'State Probation and Parole' },
-            { code: '07H', description: 'Federal Probation' },
-            { code: '07I', description: 'Department of Juvenile Justice (DJJ)' },
-            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+            { code: '01A', description: 'Individual/Self' }, { code: '02A', description: 'Alcohol/Drug abuse provider' },
+            { code: '03A', description: 'Other health care provider' }, { code: '04A', description: 'School (educational)' },
+            { code: '05A', description: 'Employer/EAP' }, { code: '06A', description: 'Other community referral' },
+            { code: '07A', description: 'Court/Criminal justice' }, { code: '08A', description: 'TANF/SRS' },
+            { code: '09A', description: 'IEC Transfer' }, { code: '10A', description: 'Transfer from another CSB' },
+            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not collected' },
           ]},
           { name: 'discharge_status', segment: 'PV1', field: '36', description: 'Discharge Status (lkpDischargeStatus)', values: [
             { code: '01A', description: 'Discharged - Treatment Completed' },
             { code: '02A', description: 'Discharged - Treatment not Completed: Consumer terminated against advice of staff' },
             { code: '03A', description: 'Discharged - Treatment not Completed: Consumer terminated due to non-compliance' },
             { code: '03B', description: 'Discharged - Treatment Not Completed: Administratively discontinued, CSB lost contact' },
-            { code: '05A', description: 'Incarcerated' },
-            { code: '06A', description: 'Discharged - Treatment not Completed: Consumer died' },
-            { code: '07A', description: 'Discharge - Other' },
+            { code: '04A', description: 'Transferred to another treatment program or facility' },
+            { code: '05A', description: 'Incarcerated' }, { code: '06A', description: 'Death' },
             { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' },
-            { code: '98A', description: 'Not Collected' }, { code: '99A', description: 'Admission Discharge entered in error' },
+            { code: '98A', description: 'Not collected' }, { code: '99A', description: 'Admission entered in error' },
           ]},
           // ── DG1 segment ──────────────────────────────────────────────────────────────
           { name: 'diagnosis_type', segment: 'DG1', field: '6', description: 'Diagnosis Type', values: [
@@ -1110,13 +1149,8 @@ export async function POST() {
           ]},
           // ── PR1 segment ──────────────────────────────────────────────────────────────
           { name: 'service_modality', segment: 'PR1', field: '6.1', description: 'Service Modality (lkpServiceMod)', values: [
-            { code: '01A', description: 'Face to Face' },
-            { code: '02A', description: 'Non Face to Face' },
-            { code: '03A', description: 'Face-to-Face Service Virtual' },
-            { code: '04A', description: 'Audio Only Service' },
-            { code: '96A', description: 'Not Applicable' },
-            { code: 'F2', description: 'Face to Face' },
-            { code: 'NF', description: 'Non-Face to Face' },
+            { code: 'F2', description: 'Face to face' },
+            { code: 'NF', description: 'Non-face to face' },
             { code: 'GT', description: 'Telehealth' },
           ]},
           { name: 'service_location', segment: 'PR1', field: '23.1', description: 'Service Location (lkpServiceLocation)', values: [
@@ -1196,13 +1230,11 @@ export async function POST() {
           ]},
           { name: 'employment', segment: 'ZAA', field: '4', description: 'Employment Status (lkpEmployment)', values: [
             { code: '01A', description: 'Employed Full Time (35+ hr/wk)' }, { code: '02A', description: 'Employed Part Time (<35 hr/wk)' },
-            { code: '03A', description: 'Unemployed: but seeking employment' }, { code: '03B', description: 'Employment Program' },
-            { code: '04A', description: 'Homemaker' },
-            { code: '04B', description: 'Not In Labor Force: Student/Job Training' },
-            { code: '04C', description: 'Retired' }, { code: '04D', description: 'Disabled' },
-            { code: '04E', description: 'Institutional or inmate' }, { code: '04F', description: 'Not seeking employment' },
-            { code: '04G', description: 'Sheltered employment setting' },
-            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+            { code: '03A', description: 'Unemployed: looking for work' }, { code: '04A', description: 'Unemployed: not looking for work' },
+            { code: '05A', description: 'Not in labor force: homemaker' }, { code: '06A', description: 'Not in labor force: student' },
+            { code: '07A', description: 'Not in labor force: retired' }, { code: '08A', description: 'Not in labor force: disabled' },
+            { code: '09A', description: 'Not in labor force: inmate' },
+            { code: '96A', description: 'Not Applicable' }, { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
           ]},
           { name: 'prior_episodes', segment: 'ZAA', field: '5', description: 'Number of Prior Episodes (lkpPriorEpisodes)', values: [
             { code: '00A', description: '0 Previous Episodes' }, { code: '01A', description: '1 Previous Episode' },
@@ -1213,14 +1245,14 @@ export async function POST() {
           { name: 'drug_type', segment: 'ZAA', field: '6/10/14', description: 'Drug Type (lkpTypeOfDrug)', values: [
             { code: '01A', description: 'None' }, { code: '02A', description: 'Alcohol' }, { code: '03A', description: 'Cocaine/Crack' },
             { code: '04A', description: 'Marijuana/Hashish' }, { code: '05A', description: 'Heroin' },
-            { code: '06A', description: 'Non-prescription Methadone' }, { code: '07A', description: 'Other Opiates/Synthetics' },
-            { code: '08A', description: 'PCP' }, { code: '09A', description: 'Other Hallucinogens' },
-            { code: '10A', description: 'Methamphetamines' }, { code: '11A', description: 'Other Amphetamines' },
-            { code: '12A', description: 'Other Stimulants' }, { code: '13A', description: 'Benzodiazepine' },
-            { code: '14A', description: 'Other Tranquilizers' }, { code: '15A', description: 'Barbiturates' },
-            { code: '16A', description: 'Other Sedatives/Hypnotics' }, { code: '17A', description: 'Inhalants' },
-            { code: '18A', description: 'Over the Counter' }, { code: '20A', description: 'Other' },
-            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
+            { code: '06A', description: 'Non-prescription methadone' }, { code: '07A', description: 'Other opiates/synthetics' },
+            { code: '08A', description: 'PCP' }, { code: '09A', description: 'Hallucinogens' },
+            { code: '10A', description: 'Methamphetamine/Speed' }, { code: '11A', description: 'Other amphetamines' },
+            { code: '12A', description: 'Other stimulants' }, { code: '13A', description: 'Benzodiazepines' },
+            { code: '14A', description: 'Other tranquilizers' }, { code: '15A', description: 'Barbiturates' },
+            { code: '16A', description: 'Other sedatives/hypnotics' }, { code: '17A', description: 'Inhalants' },
+            { code: '18A', description: 'Over-the-counter medications' }, { code: '19A', description: 'Other' },
+            { code: '96A', description: 'Not applicable' }, { code: '97A', description: 'Unknown' }, { code: '99A', description: 'None reported' },
           ]},
           { name: 'method_of_use', segment: 'ZAA', field: '7/11/15', description: 'Method of Use (lkpMethodOfUse)', values: [
             { code: '01A', description: 'Oral' }, { code: '02A', description: 'Smoking' }, { code: '03A', description: 'Inhalation' },
@@ -1331,22 +1363,6 @@ export async function POST() {
             { code: '22A', description: 'Public Health Department' },
             { code: '23A', description: 'Primary Care Physician' },
           ]},
-          // V2.1 ZBB segment lookup tables
-          { name: 'lkpECO', segment: 'ZBB', field: 'ZBB.8', description: 'Emergency Custody Order status', values: [
-            { code: '01A', description: 'No ECO' }, { code: '02A', description: 'Magistrate Issued' },
-            { code: '03A', description: 'Law Enforcement Initiated' },
-            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
-          ]},
-          { name: 'lkpDisposition', segment: 'ZBB', field: 'ZBB.9', description: 'Preadmission screening disposition (multiselect ~)', values: [
-            { code: '01A', description: 'Release' }, { code: '02A', description: 'Referral' },
-          ]},
-          { name: 'lkpSymptoms', segment: 'ZBB', field: 'ZBB.14', description: 'Symptoms checklist (multiselect ~)', values: [
-            { code: '01A', description: 'High Anxiety/Stress' }, { code: '02A', description: 'Hopelessness' },
-            { code: '03A', description: 'Suicidal Ideation' }, { code: '04A', description: 'Hallucinations' },
-            { code: '05A', description: 'Delusions' }, { code: '06A', description: 'Disorientation' },
-            { code: '07A', description: 'Aggressive Behavior' }, { code: '08A', description: 'Substance Intoxication' },
-            { code: '97A', description: 'Unknown' }, { code: '98A', description: 'Not Collected' },
-          ]},
         ];
 
         for (const table of codeTables) {
@@ -1360,6 +1376,12 @@ export async function POST() {
 
             if (existingTable.length > 0) {
               tableId = existingTable[0].id;
+              // Update metadata in case segment/field/description changed
+              await execute(
+                `UPDATE agency_code_tables SET hl7_segment=$1, hl7_field=$2, description=$3, updated_at=NOW()
+                 WHERE id=$4`,
+                [table.segment, table.field, table.description, tableId]
+              );
             } else {
               const insertResult = await execute(
                 `INSERT INTO agency_code_tables (agency_id, table_name, hl7_segment, hl7_field, description, version, status)
@@ -1370,7 +1392,7 @@ export async function POST() {
               codeTablesSeeded++;
             }
 
-            // Upsert values
+            // Upsert values — INSERT new codes, UPDATE descriptions of existing codes
             for (let i = 0; i < table.values.length; i++) {
               const val = table.values[i];
               try {
@@ -1385,6 +1407,13 @@ export async function POST() {
                     [tableId, val.code, val.description, val.description, i + 1]
                   );
                   codeValuesSeeded++;
+                } else {
+                  // Update description in case it changed (CCS3 spec corrections)
+                  await execute(
+                    `UPDATE agency_code_values SET description=$1, display_text=$2, sort_order=$3, active=TRUE
+                     WHERE code_table_id=$4 AND code=$5`,
+                    [val.description, val.description, i + 1, tableId, val.code]
+                  );
                 }
               } catch (valErr) {
                 results.errors.push(`Code value ${table.name}/${val.code}: ${valErr}`);
@@ -1477,7 +1506,7 @@ export async function POST() {
             validation_regex: '^\\d{12}$' },
 
           // Date rules
-          { rule_code: 'DATE-DOB-PAST', rule_type: 'date', severity: 'FATAL', field_name: 'dob', segment: 'PID', field_number: '7',
+          { rule_code: 'DATE-DOB-PAST', rule_type: 'date', severity: 'FATAL', field_name: 'date_of_birth', segment: 'PID', field_number: '7',
             applies_to: ['A01','A03'], description: 'DOB must be in the past', error_template: 'Date of birth cannot be in the future' },
           { rule_code: 'DATE-ADMIT-AFTERDOB', rule_type: 'date', severity: 'FATAL', field_name: 'admission_date', segment: 'PV1', field_number: '44',
             applies_to: ['A01','A03'], description: 'Admission date must be after DOB', error_template: 'Admission date must be after date of birth' },
@@ -1494,6 +1523,20 @@ export async function POST() {
           { rule_code: 'CROSS-DISCH-DATE-STATUS', rule_type: 'cross_field', severity: 'FATAL', field_name: 'discharge_date', segment: 'PV1', field_number: '45',
             applies_to: ['A03'], description: 'Discharge requires both date and status', error_template: 'Discharge date and status must both be present for A03',
             condition_json: '{"requires_field":"discharge_status","on_message_type":"A03"}' },
+
+          // Code table rules for new CCS3 V1.10 tables
+          { rule_code: 'CT-PID-11-9', rule_type: 'code_table', severity: 'WARNING', field_name: 'county_fips', segment: 'PID', field_number: '11.9',
+            applies_to: ['A01','A03'], description: 'County FIPS code must be valid Virginia code', error_template: 'County/City FIPS code (PID-11.9) value "{value}" is not a valid Virginia jurisdiction code', code_table_name: 'fips' },
+          { rule_code: 'CT-PR1-06-1', rule_type: 'code_table', severity: 'WARNING', field_name: 'service_modality', segment: 'PR1', field_number: '6.1',
+            applies_to: ['A01','A03','A08'], description: 'Service modality must be valid code (PR1.6.1)', error_template: 'Service modality (PR1-6.1) value "{value}" is not a valid DBHDS code', code_table_name: 'service_modality' },
+          { rule_code: 'CT-PR1-23-1', rule_type: 'code_table', severity: 'WARNING', field_name: 'service_location', segment: 'PR1', field_number: '23.1',
+            applies_to: ['A01','A03','A08'], description: 'Service location must be valid code (PR1.23.1)', error_template: 'Service location (PR1-23.1) value "{value}" is not a valid DBHDS code', code_table_name: 'service_location' },
+          { rule_code: 'CT-ZAA-22', rule_type: 'code_table', severity: 'WARNING', field_name: 'client_tran_type', segment: 'ZAA', field_number: '22',
+            applies_to: ['A01','A03','A08'], description: 'Client transaction type must be valid code (ZAA.22)', error_template: 'Client transaction type (ZAA-22) value "{value}" is not a valid DBHDS code', code_table_name: 'client_tran_type' },
+          { rule_code: 'CT-ZAA-23', rule_type: 'code_table', severity: 'WARNING', field_name: 'discharge_client_tran_type', segment: 'ZAA', field_number: '23',
+            applies_to: ['A03'], description: 'Discharge client transaction type must be valid code (ZAA.23)', error_template: 'Discharge client transaction type (ZAA-23) value "{value}" is not a valid DBHDS code', code_table_name: 'discharge_client_tran_type' },
+          { rule_code: 'CT-ZAA-49', rule_type: 'code_table', severity: 'WARNING', field_name: 'referral_destination', segment: 'ZAA', field_number: '49',
+            applies_to: ['A01','A03'], description: 'Referral destination must be valid code (ZAA.49/50)', error_template: 'Referral destination (ZAA-49/50) value "{value}" is not a valid DBHDS code', code_table_name: 'referral_destination' },
         ];
 
         for (const rule of validationRules) {
@@ -1551,128 +1594,10 @@ export async function POST() {
       results.errors.push(`Validation rules setup: ${err}`);
     }
 
-    // ========== SEED SUBMISSION HOLD QUEUE ==========
-    /* Data distribution rationale for realistic demo data:
-     *   ~40% document present (locked)     — most messages arrive with docs
-     *   ~30% awaiting document (required)  — common in real workflows
-     *   ~20% document not required         — e.g. updates, discharges
-     *   ~10% flagged for review            — rare but important to demo
-     * Validation failures are sprinkled every 5th record (~40%) so the
-     * Pending page's drawer always has errors to showcase. */
-    let holdQueueSeeded = 0;
-    try {
-      // Check if the table exists
-      const tableCheck = await query(
-        `SELECT to_regclass('submission_hold_queue') AS exists`,
-        []
-      );
-      if (tableCheck[0]?.exists) {
-        // Get Fairfax customer ID
-        const custRow = await query(`SELECT id FROM customers WHERE code = 'fairfax_csb'`, []);
-        const fairfaxId = custRow[0]?.id;
-
-        if (fairfaxId) {
-          // Get existing hl7_messages with their patient/visit info
-          const messages = await query(`
-            SELECT m.id AS message_id, m.visit_id, pv.patient_id, pv.message_type,
-                   pv.admission_date::date AS record_date
-            FROM hl7_messages m
-            JOIN patient_visits pv ON pv.id = m.visit_id
-            ORDER BY m.id DESC
-            LIMIT 20
-          `, []);
-
-          if (messages.length > 0) {
-            // Clear existing hold queue entries to avoid duplicates
-            await execute(`DELETE FROM submission_hold_queue WHERE customer_id = $1`, [fairfaxId]);
-
-            const now = new Date();
-            for (let i = 0; i < messages.length; i++) {
-              const msg = messages[i];
-              const holdDays = 5; // default hold duration
-              const holdUntil = new Date(now.getTime() + holdDays * 24 * 60 * 60 * 1000);
-
-              // Vary the data to create a realistic mix:
-              // ~40% document present (locked), ~30% document not present (required but not locked),
-              // ~20% not required, ~10% flagged
-              let holdStatus = 'holding';
-              let documentRequired = false;
-              let documentLockedAt: string | null = null;
-              let validationPassed = true;
-              let validationErrorsJson: string | null = null;
-              let flagReason: string | null = null;
-              let flaggedAt: string | null = null;
-
-              if (i % 10 < 4) {
-                // Document present — gate satisfied
-                documentRequired = true;
-                documentLockedAt = new Date(now.getTime() - (i + 1) * 3600000).toISOString();
-                holdStatus = 'holding';
-              } else if (i % 10 < 7) {
-                // Document not present — awaiting
-                documentRequired = true;
-                documentLockedAt = null;
-                holdStatus = 'awaiting_document';
-              } else if (i % 10 < 9) {
-                // Document not required
-                documentRequired = false;
-                holdStatus = 'holding';
-              } else {
-                // Flagged for review
-                documentRequired = false;
-                holdStatus = 'flagged_for_review';
-                flagReason = 'Missing substance use assessment — verify in NextGen before submission';
-                flaggedAt = new Date(now.getTime() - 7200000).toISOString();
-              }
-
-              // Add some validation failures
-              if (i % 5 === 2) {
-                validationPassed = false;
-                validationErrorsJson = JSON.stringify([
-                  { field: 'zip', rule_id: 'REQ-PID-11', message: 'ZIP code is required for Virginia residents' },
-                  { field: 'referral_source', rule_id: 'REQ-ZAA-05', message: 'Referral source code is missing' },
-                ]);
-              } else if (i % 5 === 4) {
-                validationPassed = false;
-                validationErrorsJson = JSON.stringify([
-                  { field: 'primary_drug', rule_id: 'REQ-ZAA-07', message: 'Primary drug type is required for SA admissions' },
-                ]);
-              }
-
-              try {
-                await execute(`
-                  INSERT INTO submission_hold_queue (
-                    message_id, patient_id, visit_id, customer_id,
-                    hold_status, hold_until, validation_passed, validation_errors_json,
-                    document_required, document_locked_at,
-                    flag_reason, flagged_at, flagged_by,
-                    record_date
-                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-                  ON CONFLICT DO NOTHING
-                `, [
-                  msg.message_id, msg.patient_id, msg.visit_id, fairfaxId,
-                  holdStatus, holdUntil.toISOString(), validationPassed,
-                  validationErrorsJson,
-                  documentRequired, documentLockedAt,
-                  flagReason, flaggedAt, flagReason ? 'admin' : null,
-                  msg.record_date || now.toISOString().split('T')[0],
-                ]);
-                holdQueueSeeded++;
-              } catch {
-                // skip individual insert errors (FK constraints, etc.)
-              }
-            }
-          }
-        }
-      }
-    } catch (err) {
-      results.errors.push(`Hold queue seeding: ${err}`);
-    }
-
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys, ${holdQueueSeeded} hold queue entries`,
-      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys, holdQueueSeeded },
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
+      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys },
     });
 
   } catch (error) {
