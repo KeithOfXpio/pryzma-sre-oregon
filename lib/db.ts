@@ -2058,7 +2058,7 @@ export const holdQueueQueries = {
    * Insert a new hold queue entry (called by pipeline when a record enters the pool).
    */
   async insert(data: {
-    message_id: number;
+    message_id?: number;
     patient_id: number;
     visit_id: number;
     customer_id: number;
@@ -2067,28 +2067,40 @@ export const holdQueueQueries = {
     validation_passed: boolean;
     validation_errors_json?: any;
     document_required: boolean;
+    message_type?: string;
+    preflight_batch_id?: number;
   }) {
     const holdStatus = data.document_required ? 'awaiting_document' : 'holding';
-    return queryOne(`
-      INSERT INTO submission_hold_queue (
-        message_id, patient_id, visit_id, customer_id,
-        hold_status, hold_until, record_date,
-        validation_passed, validation_errors_json,
-        document_required
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      ON CONFLICT (message_id) WHERE hold_status NOT IN ('submitted', 'cancelled')
-      DO UPDATE SET
-        hold_until = EXCLUDED.hold_until,
-        validation_passed = EXCLUDED.validation_passed,
-        validation_errors_json = EXCLUDED.validation_errors_json,
-        updated_at = NOW()
-      RETURNING *
-    `, [
-      data.message_id, data.patient_id, data.visit_id, data.customer_id,
+    const cols = [
+      'patient_id', 'visit_id', 'customer_id',
+      'hold_status', 'hold_until', 'record_date',
+      'validation_passed', 'validation_errors_json',
+      'document_required',
+    ];
+    const vals: any[] = [
+      data.patient_id, data.visit_id, data.customer_id,
       holdStatus, data.hold_until, data.record_date,
       data.validation_passed, data.validation_errors_json ? JSON.stringify(data.validation_errors_json) : null,
       data.document_required,
-    ]);
+    ];
+    if (data.message_id != null) {
+      cols.push('message_id');
+      vals.push(data.message_id);
+    }
+    if (data.message_type) {
+      cols.push('message_type');
+      vals.push(data.message_type);
+    }
+    if (data.preflight_batch_id != null) {
+      cols.push('preflight_batch_id');
+      vals.push(data.preflight_batch_id);
+    }
+    const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
+    return queryOne(`
+      INSERT INTO submission_hold_queue (${cols.join(', ')})
+      VALUES (${placeholders})
+      RETURNING *
+    `, vals);
   },
 
   /**
