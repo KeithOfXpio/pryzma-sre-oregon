@@ -538,7 +538,7 @@ export default function Dashboard() {
     },
   ];
 
-  const statCards = isVIDES ? videsStatCards : adtStatCards;
+  const statCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = isVIDES ? videsStatCards : adtStatCards;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
