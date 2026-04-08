@@ -1397,7 +1397,7 @@ export default function PipelinePage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {processed.validationChecks.map((check, idx) => (
+                              {processed.validationChecks.map((check: any, idx: number) => (
                                 <tr key={idx} className={`border-b ${
                                   !check.passed && check.severity === 'FATAL' ? 'bg-red-50' :
                                   !check.passed && check.severity === 'WARNING' ? 'bg-yellow-50' :
