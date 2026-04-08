@@ -378,6 +378,10 @@ export default function PendingDashboard() {
   // Hold Duration modal
   const [showHoldDuration, setShowHoldDuration] = useState(false);
   const [holdDays, setHoldDays] = useState(3);
+  // Bulk Release Clean modal
+  const [showBulkRelease, setShowBulkRelease] = useState(false);
+  const [bulkReleaseLoading, setBulkReleaseLoading] = useState(false);
+  const [bulkReleaseResult, setBulkReleaseResult] = useState<{ released_count: number } | null>(null);
 
   // Notification modal
   const [notifyModal, setNotifyModal] = useState<{
@@ -653,6 +657,32 @@ export default function PendingDashboard() {
     setFlagReason('');
   }
 
+  // Bulk Release Clean handlers
+  async function executeBulkReleaseClean() {
+    if (!customerId) return;
+    setBulkReleaseLoading(true);
+    try {
+      const res = await fetch(pendingApiBase, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk_release_clean',
+          customer_id: customerId,
+          user: 'current_user',
+        }),
+      });
+      if (!res.ok) throw new Error(`Action failed (${res.status})`);
+      const data = await res.json();
+      setBulkReleaseResult({ released_count: data.released_count || 0 });
+      setGroupMessages(new Map());
+      fetchGroups();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Bulk release failed');
+    } finally {
+      setBulkReleaseLoading(false);
+    }
+  }
+
   // Notification handlers
   function openBatchNotify() {
     setNotifyMessage('');
@@ -722,6 +752,14 @@ export default function PendingDashboard() {
         icon={<HeroClockIcon className="w-6 h-6" />}
         actions={
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => { setShowBulkRelease(true); setBulkReleaseResult(null); }}
+              disabled={totalMessages === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-green-600 text-white rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <PaperAirplaneIcon className="w-3.5 h-3.5" />
+              Release Clean
+            </button>
             <button
               onClick={openBatchNotify}
               disabled={totalMessages === 0}
@@ -1833,6 +1871,41 @@ export default function PendingDashboard() {
             </div>
           )}
         </div>
+      </InteractionModal>
+
+      {/* Bulk Release Clean confirmation modal */}
+      <InteractionModal
+        open={showBulkRelease}
+        onClose={() => setShowBulkRelease(false)}
+        onConfirm={bulkReleaseResult ? undefined : executeBulkReleaseClean}
+        title={bulkReleaseResult ? 'Records Released' : 'Release Clean Records'}
+        confirmLabel="Release All Clean"
+        confirmVariant="success"
+        confirmIcon={<PaperAirplaneIcon className="w-4 h-4" />}
+        loading={bulkReleaseLoading}
+        error={actionError}
+      >
+        {bulkReleaseResult ? (
+          <div className="space-y-2">
+            <p className="text-sm text-green-700 bg-green-50 rounded-lg p-3">
+              {bulkReleaseResult.released_count} record{bulkReleaseResult.released_count !== 1 ? 's' : ''} released for submission.
+            </p>
+            <p className="text-xs text-gray-500">
+              These records are now available for batch creation on the Batches page.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-700">
+              Release all records that have <span className="font-semibold">no errors</span> and are currently in <span className="font-semibold">holding</span> status?
+            </p>
+            <div className="bg-gray-50 rounded-lg p-3 text-xs text-gray-600 space-y-1">
+              <p>Records with fatal validation errors will not be released.</p>
+              <p>Records awaiting documents or flagged for review will not be released.</p>
+              <p>Released records will be available for the next batch submission.</p>
+            </div>
+          </div>
+        )}
       </InteractionModal>
     </div>
   );

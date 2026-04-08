@@ -13,6 +13,7 @@
 //   age checks), generates assessment-specific fix files.
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute, runTransaction, agencyQueries, customerQueries, holdQueueQueries } from '@/lib/db';
+import { isProductionMode } from '@/lib/dbhds-client';
 import {
   validateRecordForAgency,
   RecordToValidate,
@@ -412,6 +413,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Store preflight batch and errors in database
+    let preflightBatchId: number | undefined;
     await runTransaction(async () => {
       // Insert preflight batch
       const preflightResult = await execute(
@@ -430,7 +432,7 @@ export async function POST(request: NextRequest) {
           submissionTime.toISOString(),
         ]
       );
-      const preflightBatchId = preflightResult.rows[0]?.id;
+      preflightBatchId = preflightResult.rows[0]?.id;
 
       // Insert error status records
       for (const error of preflightErrors) {
@@ -508,6 +510,14 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    // Production mode: auto-release clean records immediately (bypasses hold timer).
+    // Fatal errors and document gate violations stay held for manual review.
+    let autoReleasedCount = 0;
+    if (isProductionMode() && preflightBatchId) {
+      autoReleasedCount = await holdQueueQueries.autoReleaseClean(resolvedCustomerId, preflightBatchId);
+      console.log(`Production mode: auto-released ${autoReleasedCount} of ${records.length} records (preflight ${preflightId})`);
+    }
+
     return NextResponse.json({
       success: true,
       preflightId,
@@ -516,6 +526,7 @@ export async function POST(request: NextRequest) {
       errorRecords: records.length - validRecords.length,
       fatalErrors: fatalCount,
       warnings: warningCount,
+      autoReleasedCount,
       scheduledSubmission: submissionTime.toISOString(),
       fixFile: fixFileResult
         ? {

@@ -2029,6 +2029,29 @@ export const holdQueueQueries = {
   },
 
   /**
+   * Bulk release all clean, eligible records for a customer.
+   * "Clean" = validation_passed = TRUE, no unresolved FATAL errors,
+   * currently in 'holding' status (not awaiting_document, flagged, etc.).
+   */
+  async bulkReleaseClean(customerId: number, releasedBy: string) {
+    return execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'manually_released',
+          released_at = NOW(),
+          release_type = 'manual',
+          released_by = $2,
+          updated_at = NOW()
+      WHERE customer_id = $1
+        AND hold_status = 'holding'
+        AND validation_passed = TRUE
+        AND NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(validation_errors_json) AS err
+          WHERE err->>'severity' = 'FATAL'
+        )
+    `, [customerId, releasedBy]);
+  },
+
+  /**
    * Extend a hold — resets hold_until to NOW() + N days, increments extend_count.
    * Preserves original_hold_until on first extension.
    */
@@ -2084,11 +2107,13 @@ export const holdQueueQueries = {
         validation_passed, validation_errors_json,
         document_required, message_type, preflight_batch_id
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-      ON CONFLICT (message_id) WHERE hold_status NOT IN ('submitted', 'cancelled')
+      ON CONFLICT (patient_id, visit_id) WHERE hold_status NOT IN ('submitted', 'cancelled')
       DO UPDATE SET
         hold_until = EXCLUDED.hold_until,
         validation_passed = EXCLUDED.validation_passed,
         validation_errors_json = EXCLUDED.validation_errors_json,
+        message_type = COALESCE(EXCLUDED.message_type, submission_hold_queue.message_type),
+        preflight_batch_id = COALESCE(EXCLUDED.preflight_batch_id, submission_hold_queue.preflight_batch_id),
         updated_at = NOW()
       RETURNING *
     `, [
@@ -2389,6 +2414,149 @@ export const holdQueueQueries = {
       ORDER BY id
     `, [preflightBatchId, visitId]);
   },
+
+  /**
+   * Get released records ready for batch submission.
+   * Joins to patients/visits/zaa for full record data.
+   * Enforces fatal error gate: excludes records with unresolved FATAL errors.
+   */
+  async getReleasedForSubmission(customerId: number) {
+    return query(`
+      SELECT
+        shq.id AS hold_queue_id,
+        p.id AS patient_id,
+        v.id AS visit_id,
+        p.consumer_id,
+        p.first_name,
+        p.last_name,
+        p.middle_name,
+        p.date_of_birth,
+        p.gender_code,
+        p.race_code,
+        p.hispanic_origin_code,
+        p.military_status,
+        p.ssn,
+        p.street_address,
+        p.city,
+        p.state,
+        p.zip_code,
+        p.county_fips,
+        p.phone,
+        p.email,
+        v.visit_number,
+        v.patient_class,
+        v.referral_source_code,
+        v.admission_date,
+        v.discharge_date,
+        v.discharge_status,
+        COALESCE(shq.message_type, v.message_type) AS message_type,
+        z.type_of_residence,
+        z.school_attendance,
+        z.education_level,
+        z.employment_status,
+        z.prior_episodes,
+        z.drug_type_primary,
+        z.method_primary,
+        z.frequency_primary,
+        z.age_first_use_primary,
+        z.drug_type_secondary,
+        z.method_secondary,
+        z.frequency_secondary,
+        z.age_first_use_secondary,
+        z.drug_type_tertiary,
+        z.method_tertiary,
+        z.frequency_tertiary,
+        z.age_first_use_tertiary,
+        z.pregnant_status,
+        z.gender_identity,
+        z.smi_sed_status,
+        z.independent_living_status,
+        z.first_available_appointment,
+        z.system_transaction_type,
+        z.client_transaction_type,
+        z.discharge_client_transaction_type,
+        z.arrests_prior_30_days,
+        z.social_connectedness,
+        z.female_with_dependent_children,
+        z.assessment_columbia_date,
+        z.assessment_columbia_value,
+        z.assessment_bmi_date,
+        z.assessment_bmi_value,
+        z.assessment_bmi_followup_date,
+        z.assessment_bmi_followup_value,
+        z.assessment_phq9_date,
+        z.assessment_phq9_value,
+        z.assessment_same_day_access_date,
+        z.assessment_same_day_access_value,
+        z.assessment_first_appt_offered_date,
+        z.assessment_first_appt_offered_value,
+        z.assessment_primary_care_date,
+        z.assessment_primary_care_value,
+        z.assessment_antipsychotic_date,
+        z.assessment_antipsychotic_value,
+        z.assessment_metabolic_date,
+        z.assessment_metabolic_value,
+        z.assessment_dla20_date,
+        z.assessment_dla20_value,
+        z.assessment_referral_dest_date,
+        z.assessment_referral_dest_value,
+        z.assessment_tuberculosis_date,
+        z.assessment_tuberculosis_value
+      FROM submission_hold_queue shq
+      JOIN patients p ON shq.patient_id = p.id
+      JOIN patient_visits v ON shq.visit_id = v.id
+      LEFT JOIN zaa_segments z ON v.id = z.visit_id
+      WHERE shq.customer_id = $1
+        AND shq.hold_status IN ('manually_released', 'auto_released')
+        AND NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(shq.validation_errors_json) AS err
+          WHERE err->>'severity' = 'FATAL'
+        )
+      ORDER BY shq.released_at ASC
+    `, [customerId]);
+  },
+
+  /**
+   * Lightweight count of released records ready for submission (for confirmation modal).
+   */
+  async getReleasedCount(customerId: number) {
+    return queryOne<{ total: string; manually_released: string; auto_released: string }>(`
+      SELECT
+        COUNT(*) FILTER (WHERE hold_status IN ('manually_released', 'auto_released')
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(validation_errors_json) AS err
+            WHERE err->>'severity' = 'FATAL'
+          )
+        ) AS total,
+        COUNT(*) FILTER (WHERE hold_status = 'manually_released') AS manually_released,
+        COUNT(*) FILTER (WHERE hold_status = 'auto_released') AS auto_released
+      FROM submission_hold_queue
+      WHERE customer_id = $1
+        AND hold_status IN ('manually_released', 'auto_released')
+    `, [customerId]);
+  },
+
+  /**
+   * Production mode: auto-release clean records from a specific preflight batch.
+   * Bypasses hold timer. Fatal errors and document gate violations stay held.
+   */
+  async autoReleaseClean(customerId: number, preflightBatchId: number) {
+    const result = await execute(`
+      UPDATE submission_hold_queue
+      SET hold_status = 'auto_released',
+          released_at = NOW(),
+          release_type = 'auto',
+          released_by = 'system',
+          updated_at = NOW()
+      WHERE customer_id = $1
+        AND preflight_batch_id = $2
+        AND hold_status = 'holding'
+        AND validation_passed = TRUE
+        AND (document_required = FALSE OR document_locked_at IS NOT NULL)
+    `, [customerId, preflightBatchId]);
+    return result.rowCount || 0;
+  },
+
 };
 
 // ============================================
