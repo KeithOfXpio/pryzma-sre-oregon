@@ -1,75 +1,45 @@
 # Pryzma SRE — Git Workflow
 
-## Repository Setup
+## One Repo, Feature Branches
 
-- **Upstream (Thad):** `thaddickson/pryzma-sre-demo` — production master, API logic, architecture docs
-- **Fork (Keith):** `KeithOfXpio/pryzma-sre-demo` — UI features, pending workflow, clinician dashboard
+We work in **one repository**: `thaddickson/pryzma-sre-demo`. No forks.
 
-## For Keith: Working on Features
+Keith: your fork at `KeithOfXpio/pryzma-sre-demo` has been fully merged into master. **Stop using the fork.** Clone the main repo directly and work on feature branches.
 
-### Initial Setup (one time)
+## Setup (one time)
 
 ```bash
-# Add upstream remote to your fork
-git remote add upstream https://github.com/thaddickson/pryzma-sre-demo.git
-git fetch upstream
+# Clone the main repo (not your fork)
+git clone https://github.com/thaddickson/pryzma-sre-demo.git
+cd pryzma-sre-demo
 ```
 
-### Before Starting New Work
-
-Always sync your fork with upstream first:
-
+If you already have the fork cloned, switch your origin:
 ```bash
+git remote set-url origin https://github.com/thaddickson/pryzma-sre-demo.git
+git fetch origin
 git checkout master
-git fetch upstream
-git merge upstream/master
-git push origin master
+git reset --hard origin/master
 ```
 
-This pulls in any API logic or architecture changes from upstream without overwriting your work.
+## Feature Development
 
-### Feature Development
-
-Work on feature branches, not master:
+All new work goes on feature branches:
 
 ```bash
+# Always start from current master
+git checkout master
+git pull origin master
+
+# Create your feature branch
 git checkout -b feature/hold-queue-ui
-# ... do work ...
-git commit -m "feat: hold queue management page"
+# ... do work, commit as you go ...
 git push origin feature/hold-queue-ui
 ```
 
-### Getting Your Work Into Upstream
+When done, open a PR from `feature/hold-queue-ui` → `master` for review. Or tell Thad to merge it directly.
 
-Option A — **Pull Request** (preferred for review):
-```bash
-# Push your feature branch to your fork
-git push origin feature/hold-queue-ui
-# Open PR from KeithOfXpio:feature/hold-queue-ui → thaddickson:master
-```
-
-Option B — **Thad merges directly** (for quick integration):
-Thad runs:
-```bash
-git fetch keith
-git merge keith/master
-```
-
-### Staying Current
-
-Sync weekly (or before starting new work):
-```bash
-git fetch upstream
-git merge upstream/master
-```
-
-If there are conflicts (unlikely — we're working on different files):
-```bash
-# Git will tell you which files conflict
-# Edit them, then:
-git add <resolved-files>
-git commit
-```
+**Never commit directly to master.** Feature branches only.
 
 ## What Lives Where
 
@@ -77,15 +47,17 @@ git commit
 |------|-------|---------|
 | UI components, pages | Keith | `app/pending/`, `components/ui/`, page layouts |
 | API routes (NextGen, webhook) | Thad | `app/api/webhook/`, NextGen API integration |
-| Database migrations | Both | `database/migrations/` — coordinate on numbering |
+| VIDES pipeline | Keith | `app/api/*/vides/`, `lib/submission/vides-*` |
+| Database migrations | Both | `database/migrations/` — coordinate on numbering (currently at 019) |
 | Architecture docs | Thad | `docs/`, PPT files, spec JSON |
 | `CLAUDE.md` | Both | Keith: UI patterns. Thad: API/architecture notes |
 | `lib/db.ts`, `tailwind.config.ts` | Keith (UI config) | Thad will avoid touching these |
 
 ## Rules
 
-1. **Never force-push master** — either fork
-2. **Feature branches for all new work** — merge to master when done
-3. **Sync before starting** — `git fetch upstream && git merge upstream/master`
-4. **Database migrations** — use sequential numbers, check what exists before creating new ones (Keith is at 018)
-5. **If in doubt, PR it** — PRs give us a chance to review before merging
+1. **No forks** — one repo, feature branches
+2. **Never force-push master**
+3. **Never commit directly to master** — feature branches + PR or merge
+4. **Pull before branching** — `git pull origin master` before creating a feature branch
+5. **Database migrations** — use sequential numbers, check what exists before creating new ones (currently at 019)
+6. **Name branches clearly** — `feature/thing`, `fix/thing`, `docs/thing`
