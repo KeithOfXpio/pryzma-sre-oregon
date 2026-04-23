@@ -1485,7 +1485,8 @@ export async function POST() {
             applies_to: ['A03'], description: 'Discharge date must be after admission', error_template: 'Discharge date must be on or after admission date' },
 
           // Cross-field rules
-          { rule_code: 'CROSS-PREGNANT-GENDER', rule_type: 'cross_field', severity: 'WARNING', field_name: 'pregnant', segment: 'ZAA', field_number: '18',
+          // NOTE: CROSS-PREGNANT-GENDER is FATAL per spec (BR-ERR-009) — mismatch causes rejection
+          { rule_code: 'CROSS-PREGNANT-GENDER', rule_type: 'cross_field', severity: 'FATAL', field_name: 'pregnant', segment: 'ZAA', field_number: '18',
             applies_to: ['A01','A03'], description: 'Pregnant status requires female gender', error_template: 'Pregnant status is only valid when gender is Female (02A)',
             custom_validator_key: 'pregnant_gender_check' },
           { rule_code: 'CROSS-SMISED-AGE', rule_type: 'cross_field', severity: 'WARNING', field_name: 'smi_sed', segment: 'ZAA', field_number: '20',
@@ -1494,6 +1495,106 @@ export async function POST() {
           { rule_code: 'CROSS-DISCH-DATE-STATUS', rule_type: 'cross_field', severity: 'FATAL', field_name: 'discharge_date', segment: 'PV1', field_number: '45',
             applies_to: ['A03'], description: 'Discharge requires both date and status', error_template: 'Discharge date and status must both be present for A03',
             condition_json: '{"requires_field":"discharge_status","on_message_type":"A03"}' },
+
+          // ── Gap-fill rules added from CCS3 + CSB Data Business Rules spec comparison ──
+
+          // Format rules — severity corrections + new pattern checks
+          // FMT-SSN severity upgraded to FATAL per spec (BR-PID-008)
+          { rule_code: 'FMT-SSN-PATTERN', rule_type: 'format', severity: 'FATAL', field_name: 'ssn', segment: 'PID', field_number: '19',
+            applies_to: ['A01','A03'], description: 'SSN cannot be an invalid identity pattern',
+            error_template: 'SSN (PID-19) value "{value}" is not a valid SSN — cannot be all-zeros, all-same-digit, or prohibited sequences (000-xx-xxxx, 666-xx-xxxx, 900-999-xxxx)',
+            custom_validator_key: 'ssn_identity_check', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'FMT-PHONE-PATTERN', rule_type: 'format', severity: 'WARNING', field_name: 'phone', segment: 'PID', field_number: '13',
+            applies_to: ['A01','A03'], description: 'Phone cannot be all-zeros, all-nines, or sequential digits',
+            error_template: 'Phone (PID-13) value "{value}" appears to be a placeholder — cannot be 0000000000, 9999999999, or 1234567890',
+            custom_validator_key: 'phone_pattern_check', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'FMT-EMAIL', rule_type: 'format', severity: 'WARNING', field_name: 'email', segment: 'PID', field_number: '13.4',
+            applies_to: ['A01','A03'], description: 'Email must contain exactly one @ symbol if provided',
+            error_template: 'Email address (PID-13.4) value "{value}" is invalid — must contain exactly one "@" with text on both sides',
+            validation_regex: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', condition_json: '{"only_when_populated":true}' },
+
+          // FMT-MEDICAID guard: only validate when populated (spec: "can be blank if unknown")
+          { rule_code: 'FMT-MEDICAID', rule_type: 'format', severity: 'WARNING', field_name: 'medicaid_number', segment: 'IN1', field_number: '15',
+            applies_to: ['A01','A03'], description: 'Medicaid number must be 12 digits when provided', error_template: 'Medicaid number must be exactly 12 digits',
+            validation_regex: '^\\d{12}$', condition_json: '{"only_when_populated":true}' },
+
+          // ZAA secondary / tertiary drug code tables (same lkpTypeOfDrug as primary)
+          { rule_code: 'CT-ZAA-07', rule_type: 'code_table', severity: 'WARNING', field_name: 'secondary_drug', segment: 'ZAA', field_number: '7',
+            applies_to: ['A01','A03'], description: 'Secondary drug type must be a valid DBHDS code',
+            error_template: 'Secondary drug type (ZAA-7) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'drug_type', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZAA-08', rule_type: 'code_table', severity: 'WARNING', field_name: 'tertiary_drug', segment: 'ZAA', field_number: '8',
+            applies_to: ['A01','A03'], description: 'Tertiary drug type must be a valid DBHDS code',
+            error_template: 'Tertiary drug type (ZAA-8) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'drug_type', condition_json: '{"only_when_populated":true}' },
+
+          // ZAA method of use (lkpMethodOfUse — 01A-Oral … 20A-Other, 96A-98A)
+          { rule_code: 'CT-ZAA-09', rule_type: 'code_table', severity: 'WARNING', field_name: 'primary_method', segment: 'ZAA', field_number: '9',
+            applies_to: ['A01','A03'], description: 'Primary method of use must be a valid DBHDS code',
+            error_template: 'Primary method of use (ZAA-9) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'method_of_use', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZAA-10', rule_type: 'code_table', severity: 'WARNING', field_name: 'secondary_method', segment: 'ZAA', field_number: '10',
+            applies_to: ['A01','A03'], description: 'Secondary method of use must be a valid DBHDS code',
+            error_template: 'Secondary method of use (ZAA-10) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'method_of_use', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZAA-11', rule_type: 'code_table', severity: 'WARNING', field_name: 'tertiary_method', segment: 'ZAA', field_number: '11',
+            applies_to: ['A01','A03'], description: 'Tertiary method of use must be a valid DBHDS code',
+            error_template: 'Tertiary method of use (ZAA-11) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'method_of_use', condition_json: '{"only_when_populated":true}' },
+
+          // ZAA frequency of use (lkpFrequencyOfUse — 01A-05A, 96A-98A)
+          { rule_code: 'CT-ZAA-12', rule_type: 'code_table', severity: 'WARNING', field_name: 'primary_frequency', segment: 'ZAA', field_number: '12',
+            applies_to: ['A01','A03'], description: 'Primary frequency of use must be a valid DBHDS code',
+            error_template: 'Primary frequency of use (ZAA-12) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'frequency_of_use', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZAA-13', rule_type: 'code_table', severity: 'WARNING', field_name: 'secondary_frequency', segment: 'ZAA', field_number: '13',
+            applies_to: ['A01','A03'], description: 'Secondary frequency of use must be a valid DBHDS code',
+            error_template: 'Secondary frequency of use (ZAA-13) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'frequency_of_use', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZAA-14', rule_type: 'code_table', severity: 'WARNING', field_name: 'tertiary_frequency', segment: 'ZAA', field_number: '14',
+            applies_to: ['A01','A03'], description: 'Tertiary frequency of use must be a valid DBHDS code',
+            error_template: 'Tertiary frequency of use (ZAA-14) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'frequency_of_use', condition_json: '{"only_when_populated":true}' },
+
+          // ZAA education level + school attendance
+          { rule_code: 'CT-ZAA-02', rule_type: 'code_table', severity: 'WARNING', field_name: 'school_attendance', segment: 'ZAA', field_number: '2',
+            applies_to: ['A01','A03'], description: 'School attendance status must be a valid DBHDS code',
+            error_template: 'School attendance (ZAA-2) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'school_attendance', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZAA-03', rule_type: 'code_table', severity: 'WARNING', field_name: 'education_level', segment: 'ZAA', field_number: '3',
+            applies_to: ['A01','A03'], description: 'Education level must be a valid DBHDS code',
+            error_template: 'Education level (ZAA-3) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'education_level', condition_json: '{"only_when_populated":true}' },
+
+          // ZAA age at first use — numeric, ≤ 120
+          { rule_code: 'FMT-ZAA-15', rule_type: 'format', severity: 'WARNING', field_name: 'age_first_use_primary', segment: 'ZAA', field_number: '15',
+            applies_to: ['A01','A03'], description: 'Age at first use (primary) must be a non-negative integer ≤ 120',
+            error_template: 'Age at first use — primary (ZAA-15) value "{value}" is not a valid age',
+            validation_regex: '^\\d{1,3}$', condition_json: '{"only_when_populated":true,"max_value":120}' },
+          { rule_code: 'FMT-ZAA-16', rule_type: 'format', severity: 'WARNING', field_name: 'age_first_use_secondary', segment: 'ZAA', field_number: '16',
+            applies_to: ['A01','A03'], description: 'Age at first use (secondary) must be a non-negative integer ≤ 120',
+            error_template: 'Age at first use — secondary (ZAA-16) value "{value}" is not a valid age',
+            validation_regex: '^\\d{1,3}$', condition_json: '{"only_when_populated":true,"max_value":120}' },
+          { rule_code: 'FMT-ZAA-17', rule_type: 'format', severity: 'WARNING', field_name: 'age_first_use_tertiary', segment: 'ZAA', field_number: '17',
+            applies_to: ['A01','A03'], description: 'Age at first use (tertiary) must be a non-negative integer ≤ 120',
+            error_template: 'Age at first use — tertiary (ZAA-17) value "{value}" is not a valid age',
+            validation_regex: '^\\d{1,3}$', condition_json: '{"only_when_populated":true,"max_value":120}' },
+
+          // ZBB dependent children + independent living (lkpYESNO: 01A/02A/96A-98A)
+          { rule_code: 'CT-ZBB-08', rule_type: 'code_table', severity: 'WARNING', field_name: 'dependent_children', segment: 'ZBB', field_number: '8',
+            applies_to: ['A01','A03'], description: 'Female with dependent children must be a valid DBHDS code',
+            error_template: 'Female with dependent children (ZBB-8) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'yes_no', condition_json: '{"only_when_populated":true}' },
+          { rule_code: 'CT-ZBB-09', rule_type: 'code_table', severity: 'WARNING', field_name: 'independent_living', segment: 'ZBB', field_number: '9',
+            applies_to: ['A01','A03'], description: 'Independent living status must be a valid DBHDS code',
+            error_template: 'Independent living status (ZBB-9) value "{value}" is not a valid DBHDS code',
+            code_table_name: 'yes_no', condition_json: '{"only_when_populated":true}' },
+
+          // DG1 — primary diagnosis required when segment is present
+          { rule_code: 'REQ-DG1-03', rule_type: 'required_field', severity: 'FATAL', field_name: 'primary_diagnosis', segment: 'DG1', field_number: '3',
+            applies_to: ['A01','A03'], description: 'Primary diagnosis code (ICD-10) required when DG1 segment is present',
+            error_template: 'Diagnosis code (DG1-3) is required when a diagnosis segment is included',
+            condition_json: '{"only_when_segment_present":"DG1"}' },
         ];
 
         for (const rule of validationRules) {

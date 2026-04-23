@@ -24,12 +24,14 @@ import {
   CheckCheck,
   Ban,
   Upload,
+  X,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import Drawer from '@/components/ui/Drawer';
 import Pagination from '@/components/ui/Pagination';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { useSubmissionType } from '@/lib/submission-type-context';
+import { useRole } from '@/lib/role-context';
 
 // =============================================================================
 // ADT Types
@@ -133,6 +135,7 @@ const PAGE_SIZE = 50;
 
 export default function BatchesPage() {
   const { isVIDES } = useSubmissionType();
+  const { customerId } = useRole();
   const batchesApiBase = isVIDES ? '/api/batches/vides' : '/api/batches';
 
   // ADT state
@@ -154,6 +157,9 @@ export default function BatchesPage() {
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [runningBatch, setRunningBatch] = useState(false);
+  const [noRecordsModalOpen, setNoRecordsModalOpen] = useState(false);
+  const [noRecordsMessage, setNoRecordsMessage] = useState('');
 
   const fetchBatches = useCallback(async (newOffset: number) => {
     setLoading(true);
@@ -194,6 +200,31 @@ export default function BatchesPage() {
 
   function handlePageChange(newOffset: number) {
     setOffset(newOffset);
+  }
+
+  async function runBatch() {
+    if (!customerId) return;
+    setRunningBatch(true);
+    try {
+      const endpoint = isVIDES ? '/api/batches/vides/submit' : '/api/batches/submit';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_id: customerId }),
+      });
+      const data = await res.json();
+      if (data.noReleasedRecords) {
+        setNoRecordsMessage(data.message || 'No released records available for batching.');
+        setNoRecordsModalOpen(true);
+        return;
+      }
+      await fetchBatches(0);
+      setOffset(0);
+    } catch {
+      // fetchBatches handles its own error state
+    } finally {
+      setRunningBatch(false);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -360,13 +391,14 @@ export default function BatchesPage() {
         subtitle={isVIDES ? 'View past VIDES assessment submissions and WaMS responses' : 'View past submissions and validation results'}
         icon={isVIDES ? <Upload className="w-7 h-7" /> : <FileText className="w-7 h-7" />}
         actions={
-          <Link
-            href="/pipeline"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-primary text-white rounded hover:bg-primary-hover transition-colors"
+          <button
+            onClick={runBatch}
+            disabled={runningBatch || !customerId}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-primary text-white rounded hover:bg-primary-hover transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <RefreshCw className="w-4 h-4" />
-            Run New Batch
-          </Link>
+            <RefreshCw className={`w-4 h-4 ${runningBatch ? 'animate-spin' : ''}`} />
+            {runningBatch ? 'Running…' : 'Run New Batch'}
+          </button>
         }
       />
 
@@ -959,6 +991,39 @@ export default function BatchesPage() {
             </div>
           )}
         </Drawer>
+      )}
+
+      {/* ===================================================================== */}
+      {/* No Released Records Modal                                              */}
+      {/* ===================================================================== */}
+      {noRecordsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4 p-6">
+            <div className="flex items-start gap-3 mb-4">
+              <AlertTriangle className="w-6 h-6 text-yellow-500 flex-shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-semibold text-gray-900">No Released Records</h2>
+                <p className="text-sm text-gray-600 mt-1">{noRecordsMessage}</p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Link
+                href="/pending"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary text-white rounded hover:bg-primary-hover transition-colors"
+                onClick={() => setNoRecordsModalOpen(false)}
+              >
+                Go to Pending Queue
+              </Link>
+              <button
+                onClick={() => setNoRecordsModalOpen(false)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
+              >
+                <X className="w-4 h-4" />
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
