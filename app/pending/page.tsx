@@ -15,14 +15,29 @@
  *  2. Allow hold/release of individual records or groups
  *  3. Verify supporting documents are attached before release
  *  4. Notify end users in NextGen of pending submissions or issues
- *  5. Create submission batches when records are released
+ *  5. Mark records as eligible for the next submission batch
  *
- * ADT mode: Holds HL7 messages in submission_hold_queue. Release
- *   triggers batch creation and submission via Direct API or Mirth.
+ * IMPORTANT — "Release" ≠ "Send to DBHDS":
+ *   Releasing a record (manually or via auto-expiry of the hold duration)
+ *   sets hold_status to 'manually_released' or 'auto_released'. This makes
+ *   the record ELIGIBLE for the next submission batch — it does NOT
+ *   immediately transmit anything to DBHDS. Actual transmission to DBHDS
+ *   happens only when a batch is generated (scheduled or via the
+ *   "Run New Batch" button on the Batches page), which sweeps all released
+ *   records and submits them as a unit.
  *
- * VIDES mode: Holds staged VIDES JSON files. Release triggers batch
- *   creation and SFTP upload to DBHDS, followed by response polling
- *   (5-min intervals, 30-min timeout).
+ *   Hold lifecycle: holding → manually_released | auto_released → submitted
+ *   'submitted' is set only when submission_hold_queue.submission_batch_id
+ *   is populated by the batch generation step.
+ *
+ * ADT mode: Holds HL7 messages in submission_hold_queue. Released records
+ *   are picked up by POST /api/batches/submit, which generates an HL7
+ *   batch file and transmits to DBHDS EDW via Direct API or Mirth Connect.
+ *
+ * VIDES mode: Holds staged VIDES JSON files. Released records are picked
+ *   up by POST /api/batches/vides/submit, which uploads JSON files to
+ *   DBHDS WaMS via SFTP, then polls for response (5-min intervals,
+ *   30-min timeout).
  *
  * Compare with Pre-Flight (/preflight): Pre-Flight is the ERROR FIX
  * step where data quality staff identify and correct validation errors
