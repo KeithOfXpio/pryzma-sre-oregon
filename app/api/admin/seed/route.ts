@@ -900,6 +900,13 @@ export async function POST() {
             dbhdsApiMode: 'test',
             submitEndpoint: 'https://biapit.dbhds.virginia.gov/adt-hl7-file-upload/adt-hl7-submit',
             authEndpoint: 'https://biapit.dbhds.virginia.gov/auth',
+            // WaMS VIDES submission config
+            wamsCsbCode: '023',  // 3-digit WaMS CSB code for Fairfax-Falls Church CSB
+            sftp: {
+              inboundFolder: '/inbound/',
+              outboundFolder: '/outbound/',
+              archiveFolder: '/archive/',
+            },
           },
         },
       ];
