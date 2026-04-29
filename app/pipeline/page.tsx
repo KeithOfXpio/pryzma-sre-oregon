@@ -246,9 +246,14 @@ export default function PipelinePage() {
   const [scanResults, setScanResults] = useState<{
     success: boolean;
     recordsDetected: number;
+    // ADT fields
     a01Count: number;
     a03Count: number;
     a08Count: number;
+    // VIDES fields
+    adultCount?: number;
+    childCount?: number;
+    infantCount?: number;
     durationMs: number;
     message: string;
     scanDetails?: {
@@ -315,13 +320,14 @@ export default function PipelinePage() {
     }
   };
 
-  // Run manual ETL scan
+  // Run manual ETL scan — routes to VIDES or ADT endpoint
   const runEtlScan = async () => {
     setEtlScanning(true);
     setScanResults(null);
     setShowScanModal(true);
     try {
-      const response = await fetch('/api/etl/scan', { method: 'POST' });
+      const scanEndpoint = isVIDES ? '/api/etl/scan/vides' : '/api/etl/scan';
+      const response = await fetch(scanEndpoint, { method: 'POST' });
       const data = await response.json();
       setScanResults(data);
       if (data.success) {
@@ -2206,15 +2212,15 @@ export default function PipelinePage() {
                 {isVIDES ? (
                   <>
                     <div className="bg-teal-100 rounded-lg p-4 text-center">
-                      <div className="text-3xl font-bold text-teal-700">{scanResults?.a01Count}</div>
+                      <div className="text-3xl font-bold text-teal-700">{scanResults?.adultCount ?? 0}</div>
                       <div className="text-sm font-medium text-teal-700">Adult</div>
                     </div>
                     <div className="bg-cyan-100 rounded-lg p-4 text-center">
-                      <div className="text-3xl font-bold text-cyan-700">{scanResults?.a03Count}</div>
+                      <div className="text-3xl font-bold text-cyan-700">{scanResults?.childCount ?? 0}</div>
                       <div className="text-sm font-medium text-cyan-700">Child</div>
                     </div>
                     <div className="bg-sky-100 rounded-lg p-4 text-center">
-                      <div className="text-3xl font-bold text-sky-700">{scanResults?.a08Count}</div>
+                      <div className="text-3xl font-bold text-sky-700">{scanResults?.infantCount ?? 0}</div>
                       <div className="text-sm font-medium text-sky-700">Infant</div>
                     </div>
                   </>
