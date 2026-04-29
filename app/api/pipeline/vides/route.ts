@@ -432,89 +432,115 @@ export async function POST(request: NextRequest) {
       ehrSystem: 'NextGen',
     };
 
-    // ── EXTRACT: Query real patients from the DB ───────────────────────────────
-    // Selects patients that have a date_of_birth (required for VIDES assessment
-    // type routing). consumer_id doubles as the WaMS PersonID for DBHDS clients.
-    // Limited to 20 to bound SFTP upload size during UAT testing.
-    let dbPatients: Array<{
-      id: number;
+    // ── EXTRACT: Query pending records from VIDES assessment tables ───────────
+    // Drives from vides_adult_assessments and vides_child_assessments (status =
+    // 'pending'), joined to patients for demographics and identifiers.
+    // consumer_id is the DBHDS WaMS PersonID for these test clients.
+    // q_* answer values are generated synthetically from patient DOB until
+    // Mirth populates the opt_* columns with real NextGen assessment data.
+    type AssessmentRow = {
+      assessment_id: number;
+      patient_id: number;
       consumer_id: string;
       first_name: string;
       last_name: string;
       middle_name: string | null;
       date_of_birth: string;
       ssn: string | null;
-    }> = [];
+    };
+
+    let adultRows: AssessmentRow[] = [];
+    let childRows:  AssessmentRow[] = [];
+    let infantRows: AssessmentRow[] = [];
 
     try {
-      dbPatients = await query<{
-        id: number;
-        consumer_id: string;
-        first_name: string;
-        last_name: string;
-        middle_name: string | null;
-        date_of_birth: string;
-        ssn: string | null;
-      }>(
-        `SELECT id, consumer_id, first_name, last_name, middle_name,
-                date_of_birth, ssn
-         FROM patients
-         WHERE date_of_birth IS NOT NULL
-         ORDER BY id DESC
-         LIMIT 20`
-      );
+      [adultRows, childRows, infantRows] = await Promise.all([
+        query<AssessmentRow>(
+          `SELECT va.id AS assessment_id,
+                  p.id  AS patient_id,
+                  p.consumer_id, p.first_name, p.last_name, p.middle_name,
+                  p.date_of_birth, p.ssn
+           FROM vides_adult_assessments va
+           JOIN patients p ON p.id = va.patient_id
+           WHERE va.status = 'pending'
+           ORDER BY va.id`
+        ),
+        query<AssessmentRow>(
+          `SELECT vc.id AS assessment_id,
+                  p.id  AS patient_id,
+                  p.consumer_id, p.first_name, p.last_name, p.middle_name,
+                  p.date_of_birth, p.ssn
+           FROM vides_child_assessments vc
+           JOIN patients p ON p.id = vc.patient_id
+           WHERE vc.status = 'pending'
+           ORDER BY vc.id`
+        ),
+        query<AssessmentRow>(
+          `SELECT vi.id AS assessment_id,
+                  p.id  AS patient_id,
+                  p.consumer_id, p.first_name, p.last_name, p.middle_name,
+                  p.date_of_birth, p.ssn
+           FROM vides_infant_assessments vi
+           JOIN patients p ON p.id = vi.patient_id
+           WHERE vi.status = 'pending'
+           ORDER BY vi.id`
+        ),
+      ]);
     } catch (dbErr) {
-      console.error('[VIDES] Patient query failed:', dbErr);
+      console.error('[VIDES] Assessment table query failed:', dbErr);
     }
 
-    // ── BUILD assessment records from DB patients ─────────────────────────────
+    // ── BUILD VidesAssessmentRecord pairs from DB rows ────────────────────────
     const now = new Date().toISOString();
-    const pairsFromDb: Array<{
-      assessment: VidesAssessmentRecord;
-      patient: VidesPatientContext;
-    }> = dbPatients.map((row, idx) => {
-      const type = getAssessmentType(row.date_of_birth);
-      const questions = generateQuestions(type);
 
-      const patient: VidesPatientContext = {
-        patient_id: row.id,
-        consumer_id: row.consumer_id,
-        first_name: row.first_name,
-        last_name: row.last_name,
-        middle_name: row.middle_name,
-        date_of_birth: row.date_of_birth,
-        ssn: row.ssn,
-        // consumer_id is the DBHDS WaMS PersonID for these test clients
-        wams_person_id: row.consumer_id,
-      };
+    function buildPairs(
+      rows: AssessmentRow[],
+      assessmentType: VidesAssessmentType,
+      idxOffset: number,
+    ): Array<{ assessment: VidesAssessmentRecord; patient: VidesPatientContext }> {
+      return rows.map((row, i) => {
+        const questions = generateQuestions(assessmentType);
+        const patient: VidesPatientContext = {
+          patient_id: row.patient_id,
+          consumer_id: row.consumer_id,
+          first_name: row.first_name,
+          last_name: row.last_name,
+          middle_name: row.middle_name,
+          date_of_birth: row.date_of_birth,
+          ssn: row.ssn,
+          wams_person_id: row.consumer_id, // consumer_id IS the WaMS PersonID for DBHDS clients
+        };
+        const assessment: VidesAssessmentRecord = {
+          id: row.assessment_id,
+          patient_id: row.patient_id,
+          customer_id: customerId,
+          assessment_type: assessmentType,
+          version: '1.1',
+          action_type: 'N',
+          record_id: `${row.consumer_id}-VIDES-${String(idxOffset + i + 1).padStart(3, '0')}`,
+          csb_code: csbCode,
+          medicaid: null,
+          ssn: row.ssn,
+          wams_person_id: row.consumer_id,
+          status: 'pending',
+          batch_id: null,
+          submitted_at: null,
+          response_code: null,
+          response_message: null,
+          response_at: null,
+          created_at: now,
+          updated_at: now,
+          ...questions,
+        };
+        return { assessment, patient };
+      });
+    }
 
-      const assessment: VidesAssessmentRecord = {
-        id: idx + 1,
-        patient_id: row.id,
-        customer_id: customerId,
-        assessment_type: type,
-        version: '1.1',
-        action_type: 'N',
-        record_id: `${row.consumer_id}-VIDES-${String(idx + 1).padStart(3, '0')}`,
-        csb_code: csbCode,
-        medicaid: null,  // Medicaid not stored in patients table; DBHDS will match on SSN + PersonID
-        ssn: row.ssn,
-        wams_person_id: row.consumer_id,
-        status: 'pending',
-        batch_id: null,
-        submitted_at: null,
-        response_code: null,
-        response_message: null,
-        response_at: null,
-        created_at: now,
-        updated_at: now,
-        ...questions,
-      };
-
-      return { assessment, patient };
-    });
-
-    const sourcePairs = pairsFromDb;
+    const sourcePairs = [
+      ...buildPairs(adultRows,  'adult',  0),
+      ...buildPairs(childRows,  'child',  adultRows.length),
+      ...buildPairs(infantRows, 'infant', adultRows.length + childRows.length),
+    ];
 
     // ── VALIDATE + BUILD ─────────────────────────────────────────────────────
     const builder = new VidesBuilder();
