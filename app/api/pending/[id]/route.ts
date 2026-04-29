@@ -29,18 +29,8 @@ export async function GET(
       );
     }
 
-    // Fetch preflight error details if this record has a preflight linkage
-    let preflightErrors: any[] = [];
-    if (record.preflight_batch_id && record.visit_id) {
-      try {
-        preflightErrors = await holdQueueQueries.getPreflightErrors(
-          record.preflight_batch_id,
-          record.visit_id
-        );
-      } catch {
-        // preflight_error_status table may not exist — not fatal
-      }
-    }
+    // Preflight error detail lookup reserved for future implementation
+    const preflightErrors: any[] = [];
 
     return NextResponse.json({ record, preflightErrors });
 

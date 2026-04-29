@@ -456,29 +456,9 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // ── Populate submission hold queue ──
-      // Every validated record enters the hold queue (clean or with errors).
-      // The hold duration comes from the customer's config_json.holdDurationDays.
-      const holdUntil = new Date(now.getTime() + holdDurationDays * 24 * 60 * 60 * 1000);
-
-      for (const { record, passed, errors: recErrors } of recordResults) {
-        const recordDate = record.admission_date
-          ? new Date(String(record.admission_date)).toISOString().slice(0, 10)
-          : now.toISOString().slice(0, 10);
-
-        await holdQueueQueries.insert({
-          patient_id: record.patient_id,
-          visit_id: record.visit_id,
-          customer_id: resolvedCustomerId,
-          hold_until: holdUntil.toISOString(),
-          record_date: recordDate,
-          validation_passed: passed,
-          validation_errors_json: recErrors.length > 0 ? recErrors : null,
-          document_required: record.message_type === 'A01',
-          message_type: record.message_type,
-          preflight_batch_id: preflightBatchId,
-        });
-      }
+      // Hold queue population belongs to the main pipeline (post-HL7 generation),
+      // not preflight. submission_hold_queue.message_id is NOT NULL and references
+      // hl7_messages — no message IDs exist at preflight time.
 
       // Create notification records if notifications enabled
       if (sendNotifications && preflightErrors.length > 0) {
