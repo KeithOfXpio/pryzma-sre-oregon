@@ -620,6 +620,15 @@ npm run build  # Must pass before pushing
 
 7. **Seed endpoint must upsert.** The `POST /api/admin/seed` route checks for existing records and UPDATEs them (not just INSERT if new). This ensures field_name fixes and other corrections propagate on re-seed.
 
+### SQL Artifacts
+
+When writing or modifying any SQL (views, stored procedures, migration scripts, query templates), follow the standards in **`docs/SQL_STANDARDS.md`**. Key rules:
+- Meaningful aliases with `AS` keyword on every table and column alias
+- Full `TableAlias.ColumnName` qualification throughout, including JOIN conditions
+- Header block on every artifact; inline comments where business logic warrants explanation
+- Uppercase SQL keywords, 4-space indentation, standard `AS AliasName` syntax (no `[brackets]` or `'quoted'` aliases)
+- Hardcoded literals must carry an inline comment explaining why they are hardcoded and their source
+
 ### Context Management
 
 **DO NOT load on startup:**

@@ -41,6 +41,7 @@ import Button from '@/components/ui/Button';
 import InteractionModal from '@/components/ui/InteractionModal';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { useSubmissionType } from '@/lib/submission-type-context';
+import { useRole } from '@/lib/role-context';
 
 interface PreflightBatch {
   id: number;
@@ -112,6 +113,7 @@ interface PreflightData {
 
 export default function PreflightDashboard() {
   const { typeCode, isVIDES } = useSubmissionType();
+  const { customerId } = useRole();
   const [data, setData] = useState<PreflightData | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -156,9 +158,10 @@ export default function PreflightDashboard() {
 
   const fetchData = useCallback(async () => {
     try {
+      const customerParam = customerId ? `&customer_id=${customerId}` : '';
       const url = selectedBatchId
-        ? `${preflightApiBase}?id=${selectedBatchId}&error_source=preflight`
-        : `${preflightApiBase}?error_source=preflight`;
+        ? `${preflightApiBase}?id=${selectedBatchId}&error_source=preflight${customerParam}`
+        : `${preflightApiBase}?error_source=preflight${customerParam}`;
 
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch preflight data');
@@ -171,7 +174,7 @@ export default function PreflightDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [selectedBatchId, preflightApiBase]);
+  }, [selectedBatchId, preflightApiBase, customerId]);
 
   const fetchStateNakErrors = useCallback(async () => {
     try {

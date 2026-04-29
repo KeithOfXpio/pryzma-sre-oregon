@@ -396,7 +396,7 @@ export default function Dashboard() {
   const customerName = currentCustomer?.name || 'Fairfax-Falls Church CSB';
   // Use WaMS CSB code for VIDES, agency_reporting_code for ADT
   const agencyCode = isVIDES
-    ? ((currentCustomer as Record<string, unknown>)?.wams_csb_code as string || '023')
+    ? ((currentCustomer as unknown as Record<string, unknown>)?.wams_csb_code as string || '023')
     : (currentCustomer?.agency_reporting_code || currentAgency.code);
   const ehrSystem = currentCustomer?.ehr_system || 'NextGen';
   const submissionFormat = currentCustomer?.submission_format || 'hl7_v28';
@@ -446,7 +446,7 @@ export default function Dashboard() {
   }
 
   // ADT stat cards
-  const adtStatCards = [
+  const adtStatCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = [
     {
       title: 'Total Patients',
       value: stats?.totalPatients || 0,
@@ -493,7 +493,7 @@ export default function Dashboard() {
   ];
 
   // VIDES stat cards
-  const videsStatCards = [
+  const videsStatCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = [
     {
       title: 'Total Individuals',
       value: stats?.totalPatients || 0,
@@ -538,7 +538,7 @@ export default function Dashboard() {
     },
   ];
 
-  const statCards = isVIDES ? videsStatCards : adtStatCards;
+  const statCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = isVIDES ? videsStatCards : adtStatCards;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

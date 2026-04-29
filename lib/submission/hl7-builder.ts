@@ -168,6 +168,11 @@ function buildHL7Message(
   segments.push(`ZAA|${zaaFields.join('|')}`);
 
   // DG1 - Diagnosis (repeatable)
+  // DBHDS rule: PRIMARY diagnosis = FIRST DG1 segment (set_id 1, index 0).
+  // Secondary/tertiary diagnoses follow as set_id 2, 3, etc.
+  // The diagnoses array must already be sorted primary-first before reaching
+  // this builder — set_id order alone determines primacy; DBHDS uses no
+  // separate "primary" flag in the DG1 segment.
   diagnoses.forEach((dx, index) => {
     const dxStartDate = formatHL7Date(dx.diagnosis_start_date);
     const dxEndDate = formatHL7Date(dx.diagnosis_end_date);
