@@ -1,19 +1,18 @@
 /**
  * VIDES Assessment Pipeline API
  *
- * PIPELINE ROLE: EXTRACT + VALIDATE + BUILD JSON + STAGE.
+ * PIPELINE ROLE: EXTRACT + VALIDATE + BUILD JSON + SUBMIT.
  *
  * Separate pipeline endpoint for VIDES assessments — completely independent
  * from the ADT transparent pipeline (/api/pipeline/transparent). VIDES has
  * different source tables, different validation rules, different output
  * format (JSON not HL7), and different transport (SFTP not Direct API/Mirth).
  *
- * Queries VIDES assessment tables (adult/child/infant), validates against
- * WaMS rules, builds JSON via VidesBuilder, and stages to pending queue.
- * Actual SFTP upload happens downstream at batch time (GATEKEEPER step).
+ * Queries patients table for consumers with DOBs, builds q_* answer records,
+ * validates against WaMS rules, builds JSON via VidesBuilder, and — when NOT
+ * in preflight mode — uploads files to the DBHDS WaMS UAT SFTP server.
  *
- * Tables: vides_adult_assessments, vides_child_assessments, vides_infant_assessments
- * (pending migration — uses sample data until committed to master)
+ * Tables: patients (source), vides_adult/child/infant_assessments (future ingest)
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
@@ -22,6 +21,10 @@ import {
   getEnvironmentModeLabel,
 } from '@/lib/dbhds-client';
 import { VidesBuilder } from '@/lib/submission/vides-builder';
+import {
+  uploadVidesFiles,
+  type WaMSFilePayload,
+} from '@/lib/wams-client';
 import type {
   VidesAssessmentRecord,
   VidesPatientContext,
@@ -269,156 +272,123 @@ function validateVidesRecord(
 }
 
 // =============================================================================
-// Sample data (until assessment tables are migrated)
+// Helpers — extracted so POST handler can reuse them with real DB rows
 // =============================================================================
 
-function generateSampleAssessments(customerId: number, csbCode: string): Array<{
-  assessment: VidesAssessmentRecord;
-  patient: VidesPatientContext;
-}> {
-  const samplePatients: VidesPatientContext[] = [
-    { patient_id: 1, consumer_id: 'VOL-1280', first_name: 'Amanda', last_name: 'Allen', middle_name: 'R', date_of_birth: '1985-03-15', ssn: '123456789', wams_person_id: null },
-    { patient_id: 2, consumer_id: 'VOL-1281', first_name: 'Robert', last_name: 'Barnes', middle_name: 'J', date_of_birth: '1972-11-22', ssn: '234567890', wams_person_id: '2619099OJ996100' },
-    { patient_id: 3, consumer_id: 'VOL-1282', first_name: 'Sarah', last_name: 'Chen', middle_name: null, date_of_birth: '2015-06-10', ssn: null, wams_person_id: null },
-    { patient_id: 4, consumer_id: 'VOL-1283', first_name: 'Marcus', last_name: 'Davis', middle_name: 'T', date_of_birth: '1990-09-03', ssn: '345678901', wams_person_id: null },
-    { patient_id: 5, consumer_id: 'VOL-1284', first_name: 'Emma', last_name: 'Foster', middle_name: 'L', date_of_birth: '2024-01-20', ssn: null, wams_person_id: null },
-  ];
+/** Derive VIDES assessment type from date of birth. */
+function getAssessmentType(dob: string | null): VidesAssessmentType {
+  if (!dob) return 'adult';
+  const age = Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+  if (age < 3) return 'infant';
+  if (age < 18) return 'child';
+  return 'adult';
+}
 
-  // Determine assessment type by age
-  function getAssessmentType(dob: string | null): VidesAssessmentType {
-    if (!dob) return 'adult';
-    const age = Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000));
-    if (age < 3) return 'infant';
-    if (age < 18) return 'child';
-    return 'adult';
+/**
+ * Generate synthetic but valid q_* answers for a given assessment type.
+ * Values are in spec-allowed ranges (1-5 for scored items).
+ * Assessor name uses generic placeholder — only needs to be valid, not real.
+ */
+function generateQuestions(type: VidesAssessmentType): Record<string, unknown> {
+  const questions: Record<string, unknown> = {};
+
+  // Today in yyyymmdd format for assessment date fields
+  const today = new Date();
+  const yyyymmdd = today.toISOString().slice(0, 10).replace(/-/g, '');
+  const priorMonth = new Date(today);
+  priorMonth.setDate(today.getDate() - 30);
+  const priorYyyymmdd = priorMonth.toISOString().slice(0, 10).replace(/-/g, '');
+
+  // Section 0: Intake (shared across all types)
+  questions.q_0a = 1;            // reason for assessment
+  questions.q_0b = 'assessor';   // assessor last name (generic placeholder)
+  questions.q_0c = 'test';       // assessor first name
+  questions.q_0d = priorYyyymmdd; // start date (30 days ago)
+  questions.q_0e = yyyymmdd;     // completion date (today)
+  questions.q_0g = type === 'adult' ? 1 : type === 'child' ? 2 : 3;
+  questions.q_0h = 1;
+  questions.q_0i = 1;
+
+  if (type === 'adult') {
+    // Section 1
+    questions.q_1a = 3; questions.q_1b = 2; questions.q_1c = 4; questions.q_1d = 2;
+    questions.q_1e = 3; questions.q_1f = 1; questions.q_1g = 2; questions.q_1h = 3;
+    questions.q_1i = 2; questions.q_1nc = null;
+    // Section 2
+    questions.q_2a = 2; questions.q_2b = 3; questions.q_2c = 2; questions.q_2d = 4;
+    questions.q_2e = 3; questions.q_2f = 2; questions.q_2g1 = 3; questions.q_2nc = null;
+    // Section 3
+    questions.q_3a = 3; questions.q_3b = 2; questions.q_3c = 4; questions.q_3d = 2;
+    questions.q_3e = 3; questions.q_3f = 1; questions.q_3g = 2; questions.q_3h = 3;
+    questions.q_3i = 2; questions.q_3nc = null;
+    // Section 4
+    questions.q_4a1 = 3; questions.q_4b = 2; questions.q_4c = 3; questions.q_4d = 2; questions.q_4nc = null;
+    // Section 5
+    questions.q_5a = 2; questions.q_5b = 3; questions.q_5c = 2; questions.q_5d = 3; questions.q_5nc = null;
+    // Section 6
+    questions.q_6a = 1; questions.q_6b = 2; questions.q_6c = 3; questions.q_6d = 2;
+    questions.q_6e = 1; questions.q_6nc = null;
+    // Section 7
+    questions.q_7a = 3; questions.q_7b = 2; questions.q_7c = 4; questions.q_7d = 2;
+    questions.q_7e = 3; questions.q_7f = 1; questions.q_7g = 2; questions.q_7nc = null;
+    // Section 8
+    questions.q_8a = 2; questions.q_8b = 3; questions.q_8c = 2; questions.q_8d = 4;
+    questions.q_8e = 3; questions.q_8f = 2; questions.q_8g = 3; questions.q_8h = 2;
+    questions.q_8i = 1; questions.q_8nc = null;
+  } else if (type === 'child') {
+    // Section 1
+    questions.q_1a = 2; questions.q_1b = 3; questions.q_1c = 2; questions.q_1d = 3;
+    questions.q_1e = 2; questions.q_1f = 1; questions.q_1g = 3; questions.q_1h = 2;
+    questions.q_1i = 3; questions.q_1nc = null;
+    // Section 2
+    questions.q_2a = 3; questions.q_2b = 2; questions.q_2c = 3; questions.q_2d = 2;
+    questions.q_2e = 3; questions.q_2f = 2; questions.q_2g = 3; questions.q_2g1 = 2; questions.q_2nc = null;
+    // Section 3
+    questions.q_3a = 2; questions.q_3b = 3; questions.q_3c1 = 2; questions.q_3c = 3; questions.q_3d = 2;
+    questions.q_3e = 3; questions.q_3f = 2; questions.q_3g = 3; questions.q_3h = 2;
+    questions.q_3i = 3; questions.q_3nc = null;
+    // Section 4
+    questions.q_4a = 3; questions.q_4a1 = 2; questions.q_4b = 3; questions.q_4c = 2;
+    questions.q_4d = 3; questions.q_4nc = null;
+    // Section 5
+    questions.q_5a = 3; questions.q_5b = 2; questions.q_5c = 3; questions.q_5d = 2; questions.q_5nc = null;
+    // Section 6
+    questions.q_6a = 2; questions.q_6b = 1; questions.q_6c = 2; questions.q_6d = 3;
+    questions.q_6e = 2; questions.q_6nc = null;
+    // Section 7
+    questions.q_7a = 2; questions.q_7b = 3; questions.q_7c1 = 2; questions.q_7c = 3; questions.q_7d = 2;
+    questions.q_7e = 3; questions.q_7f = 2; questions.q_7g = 3; questions.q_7nc = null;
+    // Section 8
+    questions.q_8a = 3; questions.q_8c = 2; questions.q_8d = 3; questions.q_8f = 2;
+    questions.q_8g = 3; questions.q_8i = 2; questions.q_8nc = null;
+  } else {
+    // Infant — developmental milestones
+    // Section 1
+    questions.q_1b = 2; questions.q_1c = 1; questions.q_1e = 2; questions.q_1f = 1;
+    questions.q_1g = 2; questions.q_1nc = null;
+    // Section 2
+    questions.q_2a = 1; questions.q_2b = 2; questions.q_2c = 1; questions.q_2d = 2;
+    questions.q_2e = 1; questions.q_2f = 2; questions.q_2g = 1; questions.q_2h = 2;
+    questions.q_2i = 1; questions.q_2j = 2; questions.q_2k = 1; questions.q_2l = 2;
+    questions.q_2m = 1; questions.q_2n = 2; questions.q_2nc = null;
+    // Section 3
+    questions.q_3a = 1; questions.q_3b = 2; questions.q_3c = 1; questions.q_3d = 2;
+    questions.q_3e = 1; questions.q_3f = 2; questions.q_3g = 1; questions.q_3h = 2;
+    questions.q_3i = 1; questions.q_3j = 2; questions.q_3k = 1; questions.q_3l = 2;
+    questions.q_3m = 1; questions.q_3n = 2; questions.q_3o = 1; questions.q_3nc = null;
+    // Section 4
+    questions.q_4a = 1; questions.q_4b = 2; questions.q_4c = 1; questions.q_4d = 2;
+    questions.q_4e = 1; questions.q_4f = 2; questions.q_4g = 1; questions.q_4h = 2;
+    questions.q_4i = 1; questions.q_4j = 2; questions.q_4k = 1; questions.q_4l = 2;
+    questions.q_4m = 1; questions.q_4n = 2; questions.q_4o = 1; questions.q_4nc = null;
+    // Section 5
+    questions.q_5a = 1; questions.q_5b = 2; questions.q_5c = 1; questions.q_5d = 2;
+    questions.q_5e = 1; questions.q_5f = 2; questions.q_5g = 1; questions.q_5h = 2;
+    questions.q_5i = 1; questions.q_5j = 2; questions.q_5k = 1; questions.q_5l = 2;
+    questions.q_5m = 1; questions.q_5n = 2; questions.q_5o = 1; questions.q_5nc = null;
   }
 
-  // Generate question data for an assessment type
-  function generateQuestions(type: VidesAssessmentType): Record<string, unknown> {
-    const questions: Record<string, unknown> = {};
-
-    // Section 0: Intake (shared across all types)
-    questions.q_0a = 1;
-    questions.q_0b = 'smith';
-    questions.q_0c = 'john';
-    questions.q_0d = '20260301';
-    questions.q_0e = '20260315';
-    questions.q_0g = type === 'adult' ? 1 : type === 'child' ? 2 : 3;
-    questions.q_0h = 1;
-    questions.q_0i = 1;
-
-    if (type === 'adult') {
-      // Section 1
-      questions.q_1a = 3; questions.q_1b = 2; questions.q_1c = 4; questions.q_1d = 2;
-      questions.q_1e = 3; questions.q_1f = 1; questions.q_1g = 2; questions.q_1h = 3;
-      questions.q_1i = 2; questions.q_1nc = null;
-      // Section 2
-      questions.q_2a = 2; questions.q_2b = 3; questions.q_2c = 2; questions.q_2d = 4;
-      questions.q_2e = 3; questions.q_2f = 2; questions.q_2g1 = 3; questions.q_2nc = null;
-      // Section 3
-      questions.q_3a = 3; questions.q_3b = 2; questions.q_3c = 4; questions.q_3d = 2;
-      questions.q_3e = 3; questions.q_3f = 1; questions.q_3g = 2; questions.q_3h = 3;
-      questions.q_3i = 2; questions.q_3nc = null;
-      // Section 4
-      questions.q_4a1 = 3; questions.q_4b = 2; questions.q_4c = 3; questions.q_4d = 2; questions.q_4nc = null;
-      // Section 5
-      questions.q_5a = 2; questions.q_5b = 3; questions.q_5c = 2; questions.q_5d = 3; questions.q_5nc = null;
-      // Section 6
-      questions.q_6a = 1; questions.q_6b = 2; questions.q_6c = 3; questions.q_6d = 2;
-      questions.q_6e = 1; questions.q_6nc = null;
-      // Section 7
-      questions.q_7a = 3; questions.q_7b = 2; questions.q_7c = 4; questions.q_7d = 2;
-      questions.q_7e = 3; questions.q_7f = 1; questions.q_7g = 2; questions.q_7nc = null;
-      // Section 8
-      questions.q_8a = 2; questions.q_8b = 3; questions.q_8c = 2; questions.q_8d = 4;
-      questions.q_8e = 3; questions.q_8f = 2; questions.q_8g = 3; questions.q_8h = 2;
-      questions.q_8i = 1; questions.q_8nc = null;
-    } else if (type === 'child') {
-      // Section 1
-      questions.q_1a = 2; questions.q_1b = 3; questions.q_1c = 2; questions.q_1d = 3;
-      questions.q_1e = 2; questions.q_1f = 1; questions.q_1g = 3; questions.q_1h = 2;
-      questions.q_1i = 3; questions.q_1nc = null;
-      // Section 2
-      questions.q_2a = 3; questions.q_2b = 2; questions.q_2c = 3; questions.q_2d = 2;
-      questions.q_2e = 3; questions.q_2f = 2; questions.q_2g = 3; questions.q_2g1 = 2; questions.q_2nc = null;
-      // Section 3
-      questions.q_3a = 2; questions.q_3b = 3; questions.q_3c1 = 2; questions.q_3c = 3; questions.q_3d = 2;
-      questions.q_3e = 3; questions.q_3f = 2; questions.q_3g = 3; questions.q_3h = 2;
-      questions.q_3i = 3; questions.q_3nc = null;
-      // Section 4
-      questions.q_4a = 3; questions.q_4a1 = 2; questions.q_4b = 3; questions.q_4c = 2;
-      questions.q_4d = 3; questions.q_4nc = null;
-      // Section 5
-      questions.q_5a = 3; questions.q_5b = 2; questions.q_5c = 3; questions.q_5d = 2; questions.q_5nc = null;
-      // Section 6
-      questions.q_6a = 2; questions.q_6b = 1; questions.q_6c = 2; questions.q_6d = 3;
-      questions.q_6e = 2; questions.q_6nc = null;
-      // Section 7
-      questions.q_7a = 2; questions.q_7b = 3; questions.q_7c1 = 2; questions.q_7c = 3; questions.q_7d = 2;
-      questions.q_7e = 3; questions.q_7f = 2; questions.q_7g = 3; questions.q_7nc = null;
-      // Section 8
-      questions.q_8a = 3; questions.q_8c = 2; questions.q_8d = 3; questions.q_8f = 2;
-      questions.q_8g = 3; questions.q_8i = 2; questions.q_8nc = null;
-    } else {
-      // Infant — developmental milestones
-      // Section 1
-      questions.q_1b = 2; questions.q_1c = 1; questions.q_1e = 2; questions.q_1f = 1;
-      questions.q_1g = 2; questions.q_1nc = null;
-      // Section 2
-      questions.q_2a = 1; questions.q_2b = 2; questions.q_2c = 1; questions.q_2d = 2;
-      questions.q_2e = 1; questions.q_2f = 2; questions.q_2g = 1; questions.q_2h = 2;
-      questions.q_2i = 1; questions.q_2j = 2; questions.q_2k = 1; questions.q_2l = 2;
-      questions.q_2m = 1; questions.q_2n = 2; questions.q_2nc = null;
-      // Section 3
-      questions.q_3a = 1; questions.q_3b = 2; questions.q_3c = 1; questions.q_3d = 2;
-      questions.q_3e = 1; questions.q_3f = 2; questions.q_3g = 1; questions.q_3h = 2;
-      questions.q_3i = 1; questions.q_3j = 2; questions.q_3k = 1; questions.q_3l = 2;
-      questions.q_3m = 1; questions.q_3n = 2; questions.q_3o = 1; questions.q_3nc = null;
-      // Section 4
-      questions.q_4a = 1; questions.q_4b = 2; questions.q_4c = 1; questions.q_4d = 2;
-      questions.q_4e = 1; questions.q_4f = 2; questions.q_4g = 1; questions.q_4h = 2;
-      questions.q_4i = 1; questions.q_4j = 2; questions.q_4k = 1; questions.q_4l = 2;
-      questions.q_4m = 1; questions.q_4n = 2; questions.q_4o = 1; questions.q_4nc = null;
-      // Section 5
-      questions.q_5a = 1; questions.q_5b = 2; questions.q_5c = 1; questions.q_5d = 2;
-      questions.q_5e = 1; questions.q_5f = 2; questions.q_5g = 1; questions.q_5h = 2;
-      questions.q_5i = 1; questions.q_5j = 2; questions.q_5k = 1; questions.q_5l = 2;
-      questions.q_5m = 1; questions.q_5n = 2; questions.q_5o = 1; questions.q_5nc = null;
-    }
-
-    return questions;
-  }
-
-  return samplePatients.map((patient, idx) => {
-    const type = getAssessmentType(patient.date_of_birth);
-    const questions = generateQuestions(type);
-    const now = new Date().toISOString();
-
-    const assessment: VidesAssessmentRecord = {
-      id: idx + 1,
-      patient_id: patient.patient_id,
-      customer_id: customerId,
-      assessment_type: type,
-      version: '1.1',
-      action_type: 'N',
-      record_id: `${patient.consumer_id}-VIDES-${String(idx + 1).padStart(3, '0')}`,
-      csb_code: csbCode,
-      medicaid: patient.patient_id === 1 ? '856485643120' : patient.patient_id === 2 ? '743928561099' : null,
-      ssn: patient.ssn,
-      wams_person_id: patient.wams_person_id,
-      status: 'pending',
-      batch_id: null,
-      submitted_at: null,
-      response_code: null,
-      response_message: null,
-      response_at: null,
-      created_at: now,
-      updated_at: now,
-      ...questions,
-    };
-
-    return { assessment, patient };
-  });
+  return questions;
 }
 
 // =============================================================================
@@ -433,7 +403,7 @@ export async function POST(request: NextRequest) {
     const envMode = requestedMode || getEnvironmentMode();
     const isPreflight = envMode === 'preflight';
 
-    // Resolve customer for VIDES
+    // ── Resolve customer ──────────────────────────────────────────────────────
     let customerId = 1;
     let csbCode = '023';
     let customerName = 'Fairfax-Falls Church CSB';
@@ -453,7 +423,7 @@ export async function POST(request: NextRequest) {
         }
       }
     } catch {
-      // Use defaults if DB query fails
+      // Use defaults if DB query fails (wams_csb_code column may not exist yet)
     }
 
     const config: VidesCustomerConfig = {
@@ -462,43 +432,107 @@ export async function POST(request: NextRequest) {
       ehrSystem: 'NextGen',
     };
 
-    // EXTRACT: Get assessment records
-    // When tables exist, this will query vides_adult/child/infant_assessments
-    // For now, use sample data
-    const sampleRecords = generateSampleAssessments(customerId, csbCode);
+    // ── EXTRACT: Query real patients from the DB ───────────────────────────────
+    // Selects patients that have a date_of_birth (required for VIDES assessment
+    // type routing). consumer_id doubles as the WaMS PersonID for DBHDS clients.
+    // Limited to 20 to bound SFTP upload size during UAT testing.
+    let dbPatients: Array<{
+      id: number;
+      consumer_id: string;
+      first_name: string;
+      last_name: string;
+      middle_name: string | null;
+      date_of_birth: string;
+      ssn: string | null;
+    }> = [];
 
-    const extractedRecords: VidesExtractedRecord[] = sampleRecords.map(({ assessment, patient }) => ({
-      assessment_id: assessment.id,
-      patient_id: patient.patient_id,
-      consumer_id: patient.consumer_id,
-      first_name: patient.first_name,
-      last_name: patient.last_name,
-      date_of_birth: patient.date_of_birth,
-      assessment_type: assessment.assessment_type,
-      record_id: assessment.record_id,
-      action_type: assessment.action_type,
-      medicaid: assessment.medicaid,
-      ssn: assessment.ssn,
-      wams_person_id: assessment.wams_person_id,
-      status: assessment.status,
-      question_count: Object.keys(assessment).filter(k => k.startsWith('q_')).length,
-      created_at: assessment.created_at,
-    }));
+    try {
+      dbPatients = await query<{
+        id: number;
+        consumer_id: string;
+        first_name: string;
+        last_name: string;
+        middle_name: string | null;
+        date_of_birth: string;
+        ssn: string | null;
+      }>(
+        `SELECT id, consumer_id, first_name, last_name, middle_name,
+                date_of_birth, ssn
+         FROM patients
+         WHERE date_of_birth IS NOT NULL
+         ORDER BY id DESC
+         LIMIT 20`
+      );
+    } catch (dbErr) {
+      console.error('[VIDES] Patient query failed:', dbErr);
+    }
 
-    // VALIDATE + BUILD
+    // ── BUILD assessment records from DB patients ─────────────────────────────
+    const now = new Date().toISOString();
+    const pairsFromDb: Array<{
+      assessment: VidesAssessmentRecord;
+      patient: VidesPatientContext;
+    }> = dbPatients.map((row, idx) => {
+      const type = getAssessmentType(row.date_of_birth);
+      const questions = generateQuestions(type);
+
+      const patient: VidesPatientContext = {
+        patient_id: row.id,
+        consumer_id: row.consumer_id,
+        first_name: row.first_name,
+        last_name: row.last_name,
+        middle_name: row.middle_name,
+        date_of_birth: row.date_of_birth,
+        ssn: row.ssn,
+        // consumer_id is the DBHDS WaMS PersonID for these test clients
+        wams_person_id: row.consumer_id,
+      };
+
+      const assessment: VidesAssessmentRecord = {
+        id: idx + 1,
+        patient_id: row.id,
+        customer_id: customerId,
+        assessment_type: type,
+        version: '1.1',
+        action_type: 'N',
+        record_id: `${row.consumer_id}-VIDES-${String(idx + 1).padStart(3, '0')}`,
+        csb_code: csbCode,
+        medicaid: null,  // Medicaid not stored in patients table; DBHDS will match on SSN + PersonID
+        ssn: row.ssn,
+        wams_person_id: row.consumer_id,
+        status: 'pending',
+        batch_id: null,
+        submitted_at: null,
+        response_code: null,
+        response_message: null,
+        response_at: null,
+        created_at: now,
+        updated_at: now,
+        ...questions,
+      };
+
+      return { assessment, patient };
+    });
+
+    const sourcePairs = pairsFromDb;
+
+    // ── VALIDATE + BUILD ─────────────────────────────────────────────────────
     const builder = new VidesBuilder();
     const processedRecords: VidesProcessedRecord[] = [];
+    const filesToUpload: WaMSFilePayload[] = [];
     let validCount = 0;
     let rejectedCount = 0;
     let adultCount = 0;
     let childCount = 0;
     let infantCount = 0;
 
-    for (const { assessment, patient } of sampleRecords) {
+    const extractedRecords: VidesExtractedRecord[] = [];
+
+    for (const { assessment, patient } of sourcePairs) {
       // Track type counts
       switch (assessment.assessment_type) {
-        case 'adult': adultCount++; break;
-        case 'child': childCount++; break;
+        case 'adult':  adultCount++;  break;
+        case 'child':  childCount++;  break;
         case 'infant': infantCount++; break;
       }
 
@@ -518,10 +552,12 @@ export async function POST(request: NextRequest) {
         fileName = buildResult.fileName;
         validCount++;
 
+        // Queue for SFTP upload
+        filesToUpload.push({ fileName: buildResult.fileName, content: buildResult.content });
+
         // Build field mappings for the FIELD MAPPING tab
         const jsonParsed = JSON.parse(jsonOutput);
         for (const [jsonKey, jsonValue] of Object.entries(jsonParsed)) {
-          // Skip metadata fields for mapping display
           const metadataKeys = ['Version', 'ActionType', 'RecordID', 'CSBCode', 'Medicaid', 'SSN', 'PersonID'];
           const { section, sectionName } = getSectionForKey(jsonKey);
 
@@ -549,7 +585,25 @@ export async function POST(request: NextRequest) {
         rejectedCount++;
       }
 
-      const extractedRecord = extractedRecords.find(r => r.patient_id === patient.patient_id)!;
+      const extractedRecord: VidesExtractedRecord = {
+        assessment_id: assessment.id,
+        patient_id: patient.patient_id,
+        consumer_id: patient.consumer_id,
+        first_name: patient.first_name,
+        last_name: patient.last_name,
+        date_of_birth: patient.date_of_birth,
+        assessment_type: assessment.assessment_type,
+        record_id: assessment.record_id,
+        action_type: assessment.action_type,
+        medicaid: assessment.medicaid,
+        ssn: assessment.ssn,
+        wams_person_id: assessment.wams_person_id,
+        status: assessment.status,
+        question_count: Object.keys(assessment).filter(k => k.startsWith('q_')).length,
+        created_at: assessment.created_at,
+      };
+
+      extractedRecords.push(extractedRecord);
 
       processedRecords.push({
         record: extractedRecord,
@@ -563,7 +617,53 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Generate batch ID
+    // ── SFTP UPLOAD (production mode only) ────────────────────────────────────
+    let uploadResult: {
+      attempted: boolean;
+      uploaded: number;
+      failed: number;
+      files: Array<{ fileName: string; remotePath?: string; bytes?: number; error?: string }>;
+      error?: string;
+    } = { attempted: false, uploaded: 0, failed: 0, files: [] };
+
+    if (!isPreflight && filesToUpload.length > 0) {
+      console.log(`[VIDES] Uploading ${filesToUpload.length} file(s) to WaMS SFTP...`);
+      try {
+        const result = await uploadVidesFiles(customerId, filesToUpload);
+        uploadResult = {
+          attempted: true,
+          uploaded: result.uploaded.length,
+          failed: result.failed.length,
+          files: [
+            ...result.uploaded.map(u => ({
+              fileName: u.fileName,
+              remotePath: u.remotePath,
+              bytes: u.bytes,
+            })),
+            ...result.failed.map(f => ({
+              fileName: f.fileName,
+              error: f.error,
+            })),
+          ],
+          error: result.error,
+        };
+        console.log(`[VIDES] Upload complete — ${result.uploaded.length} uploaded, ${result.failed.length} failed`);
+      } catch (uploadErr) {
+        const errMsg = String(uploadErr);
+        uploadResult = {
+          attempted: true,
+          uploaded: 0,
+          failed: filesToUpload.length,
+          files: filesToUpload.map(f => ({ fileName: f.fileName, error: errMsg })),
+          error: errMsg,
+        };
+        console.error('[VIDES] SFTP upload threw:', uploadErr);
+      }
+    } else if (isPreflight) {
+      console.log(`[VIDES] Preflight mode — ${filesToUpload.length} file(s) built but not uploaded`);
+    }
+
+    // ── Generate batch ID ─────────────────────────────────────────────────────
     const batchId = `VIDES-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(Math.floor(Math.random() * 999) + 1).padStart(3, '0')}`;
 
     return NextResponse.json({
@@ -580,6 +680,7 @@ export async function POST(request: NextRequest) {
       environmentMode: envMode,
       environmentModeLabel: getEnvironmentModeLabel(),
       isPreflight,
+      upload: uploadResult,
       config: {
         csbCode,
         customerName,

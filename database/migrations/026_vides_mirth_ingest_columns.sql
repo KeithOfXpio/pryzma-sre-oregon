@@ -27,12 +27,12 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 
 ALTER TABLE vides_adult_assessments
-    ADD ng_encounter_locked_by      INTEGER,
-        ng_encounter_lock_timestamp TIMESTAMPTZ,
-        modified_after_submission   BOOLEAN      NOT NULL DEFAULT FALSE,
-        ng_modify_ts_detected       TIMESTAMPTZ,
-        modification_detected_at    TIMESTAMPTZ,
-        ingest_change_type          VARCHAR(10);
+    ADD COLUMN ng_encounter_locked_by      INTEGER,
+    ADD COLUMN ng_encounter_lock_timestamp TIMESTAMPTZ,
+    ADD COLUMN modified_after_submission   BOOLEAN      NOT NULL DEFAULT FALSE,
+    ADD COLUMN ng_modify_ts_detected       TIMESTAMPTZ,
+    ADD COLUMN modification_detected_at    TIMESTAMPTZ,
+    ADD COLUMN ingest_change_type          VARCHAR(10);
 
 COMMENT ON COLUMN vides_adult_assessments.ng_encounter_locked_by IS
     'patient_encounters.locked_by captured at Mirth ingest time. Evidentiary only — '
@@ -72,12 +72,12 @@ CREATE INDEX idx_vides_adult_modified_flag
 -- ─────────────────────────────────────────────────────────────────────────────
 
 ALTER TABLE vides_child_assessments
-    ADD ng_encounter_locked_by      INTEGER,
-        ng_encounter_lock_timestamp TIMESTAMPTZ,
-        modified_after_submission   BOOLEAN      NOT NULL DEFAULT FALSE,
-        ng_modify_ts_detected       TIMESTAMPTZ,
-        modification_detected_at    TIMESTAMPTZ,
-        ingest_change_type          VARCHAR(10);
+    ADD COLUMN ng_encounter_locked_by      INTEGER,
+    ADD COLUMN ng_encounter_lock_timestamp TIMESTAMPTZ,
+    ADD COLUMN modified_after_submission   BOOLEAN      NOT NULL DEFAULT FALSE,
+    ADD COLUMN ng_modify_ts_detected       TIMESTAMPTZ,
+    ADD COLUMN modification_detected_at    TIMESTAMPTZ,
+    ADD COLUMN ingest_change_type          VARCHAR(10);
 
 COMMENT ON COLUMN vides_child_assessments.ng_encounter_locked_by IS
     'patient_encounters.locked_by captured at Mirth ingest time. Evidentiary only.';
