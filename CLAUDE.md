@@ -192,16 +192,22 @@ These NextGen SQL Server tables are the source for data Pryzma stores. Column na
 
 ### Submission Format Abstraction
 
-```typescript
-// lib/submission/index.ts
-interface SubmissionBuilder {
-  buildBatch(records, config): { content, fileName, contentType }
-}
+Three builders handle the three DBHDS submission paths. Two separate factory functions exist because ADT and VIDES have fundamentally different interfaces.
 
+```typescript
+// ADT / HL7
+// lib/submission/index.ts — SubmissionBuilder interface
 // lib/submission/builder-factory.ts
-getSubmissionBuilder("hl7_v28")  → HL7Builder
-getSubmissionBuilder("akaims_csv") → AkaimsBuilder
+getSubmissionBuilder("hl7_v28")    → HL7Builder     (HL7 v2.8 ADT batch file)
+getSubmissionBuilder("akaims_csv") → AkaimsBuilder  (proof-of-concept only, not a live integration)
+
+// VIDES / JSON
+// lib/submission/vides-builder.ts — VidesSubmissionBuilder interface
+// lib/submission/builder-factory.ts
+getVidesBuilder()                  → VidesBuilder   (one JSON file per assessment → SFTP to WaMS)
 ```
+
+**AKAIMS note:** Exists as a multi-agency architecture proof-of-concept. Not a real integration. Do not invest in it or reference it as a supported format in new documentation or UI.
 
 ### What Talks to What
 
@@ -270,9 +276,19 @@ id, agency_id (FK), table_name, hl7_segment, hl7_field, description, version, st
 id, code_table_id (FK), code ('01A'), description ('Male'), display_text, sort_order, active
 ```
 
-### Field Metadata Catalog (Migrations 005 + 006)
+### `customer_submission_types`
+Maps each customer to their enabled DBHDS submission types (ADT HL7, VIDES JSON, ISP JSON). Added in migration 019. This is the database backing for `SubmissionTypeContext` in the UI.
+```sql
+id, customer_id (FK → customers), submission_type_code ('ADT_HL7'/'VIDES'/'ISP'),
+builder_key ('hl7_v28'/'vides_json'), label, active, created_at
+```
+Submission types are **DBHDS requirements**, not customer preferences. All Virginia customers share the same submission types because DBHDS defines them for the state.
+
+### Field Metadata Catalog (Migration 006)
 
 Three tables that document every field's journey from EHR input through Pryzma storage to state agency output. Adding a new EHR system or agency is a data-only change — INSERT rows, no code deploy.
+
+**Note:** Migration 005 was planned but never created. The field_catalog data was seeded directly into the Railway database. Migration 006 adds the `validation_key` column to `field_catalog`. If the database is rebuilt from scratch, `field_catalog`, `ehr_field_mappings`, and `agency_field_mappings` will be empty — `buildValidationRecord()` falls back to a static map silently. A reproducible seed script for these tables is future work.
 
 ### `field_catalog`
 Central registry of every field Pryzma knows about.
@@ -311,7 +327,7 @@ required_by_agency, notes, active, created_at
 |-------|---------|
 | `patients` | Demographics (consumer_id, name, DOB, gender, SSN, address) + NextGen GUIDs (ng_person_id, ng_created_by, ng_modified_by) |
 | `patient_visits` | Admission/discharge records per patient + NextGen GUIDs (ng_encounter_id, ng_created_by, ng_modified_by) |
-| `zaa_segments` | Custom behavioral health data (54 columns: core ZAA.1-28, assessments ZAA.29-52, v2.1 extensions ZAA.53-60) |
+| `zaa_segments` | Custom behavioral health data (60 fields: core ZAA.1-28, assessments ZAA.29-52, v2.2 extensions ZAA.53-60) |
 | `diagnoses` | ICD-10 codes per visit |
 | `insurances` | Coverage information per patient |
 | `batches` | Submission batch tracking |
@@ -346,22 +362,46 @@ required_by_agency, notes, active, created_at
 
 | Route | Method | Purpose |
 |-------|--------|---------|
-| `/api/pipeline` | POST | Execute HL7 generation + submission for a customer |
-| `/api/pipeline/preflight` | POST | Pre-submission validation, generates fix files |
-| `/api/pipeline` | GET | Get pipeline status |
+| `/api/pipeline` | GET, POST | ADT HL7 pipeline status / execute HL7 generation + submission |
+| `/api/pipeline/preflight` | POST | ADT pre-submission validation, generates fix files |
+| `/api/pipeline/vides` | POST | VIDES JSON pipeline — build + SFTP to WaMS |
+| `/api/pipeline/preflight/vides` | GET, POST, PATCH | VIDES preflight validation; mark errors fixed |
+| `/api/pipeline/nak` | POST | Process NAK (rejection) responses from DBHDS |
+
+### Hold Queue APIs
+
+| Route | Method | Purpose |
+|-------|--------|---------|
+| `/api/pending` | GET | Grouped ADT hold queue (one row per patient with aggregate stats) |
+| `/api/pending` | PATCH | Release, hold, or flag ADT messages |
+| `/api/pending/vides` | GET | VIDES assessment hold queue |
+| `/api/pending/vides` | PATCH | Release, extend hold, or flag VIDES assessments |
 
 ### Data APIs
 
 | Route | Method | Purpose |
 |-------|--------|---------|
 | `/api/etl/patients` | GET | List patients with latest visits |
+| `/api/etl/status/vides` | GET | Live VIDES assessment counts (adult/child/infant/unique patients) |
 | `/api/patients` | GET, POST | Patient CRUD |
 | `/api/patients/[id]` | GET, PUT, DELETE | Patient detail |
 | `/api/patients/[id]/visits` | GET, POST | Patient visits |
 | `/api/rejections` | GET | Rejection queue |
 | `/api/rejections/[id]/fix` | POST | Mark rejection as fixed |
-| `/api/batches` | GET | Batch history |
-| `/api/batches/[id]` | GET | Batch detail |
+| `/api/batches` | GET | ADT batch history |
+| `/api/batches/[id]` | GET | ADT batch detail |
+| `/api/batches/vides` | GET | VIDES batch history |
+| `/api/submission-types` | GET | Customer submission type configuration (ADT/VIDES/ISP) |
+| `/api/v1/submission-status` | GET | Submission status for EHR systems |
+
+### NextGen Staging Simulation APIs
+
+| Route | Method | Purpose |
+|-------|--------|---------|
+| `/api/sp/save` | POST | Write form data to `nextgen_staging_outbound` (simulates clinician save) |
+| `/api/sp/run` | POST | Read pending staging records, transform, POST to `/api/v1/extract` |
+| `/api/sp/feedback` | POST | Read pipeline results, write to `nextgen_staging_inbound` |
+| `/api/sp/status` | GET | Status counts from both staging tables |
 
 ### Field Lineage APIs
 
@@ -402,8 +442,8 @@ Supports `&segment=ZAA` and `&search=drug` filters on all modes.
 - **EVN** - Event (event type, timestamp, facility)
 - **PID** - Patient Identification (demographics, SSN, address, county FIPS)
 - **PV1** - Patient Visit (class, admission/discharge dates, status)
-- **ZAA** - Custom DBHDS segment for behavioral health data (60 fields, spec v2.1)
-- **ZBB** - Custom DBHDS extended data segment (v2.1 addition, emitted when populated)
+- **ZAA** - Custom DBHDS segment for behavioral health data (60 fields, spec v2.2)
+- **ZBB** - Custom DBHDS extended data segment (v2.2 addition, emitted when populated)
 - **DG1** - Diagnosis (ICD-10 codes, repeatable)
 - **IN1** - Insurance (repeatable, includes plan effective/expiration dates)
 - **PR1** - Procedures (repeatable, emitted when `procedures` array populated)
@@ -450,26 +490,63 @@ ERR segment contains: error location, HL7 error code, severity (F/W/I), DBHDS ru
 
 ## 6. UI Architecture — Dynamic Multi-Agency
 
-All UI pages use `useRole()` context hook which provides:
+Two React contexts wrap the entire app at the root via `Providers` in `app/layout.tsx`. No Redux, Zustand, or other state libraries.
+
+### RoleContext (`lib/role-context.tsx`)
+
+Controls which customer (CSB) is being viewed. Xpio Health administrators see all customers and can switch between them. Customer end users see only their own CSB's data and cannot switch.
+
 ```typescript
+// useRole() hook provides:
 {
-  currentCustomer: Customer | null,  // Active customer selection
-  currentAgency: Agency,             // Derived from customer
-  availableCustomers: Customer[],    // All customers (admin sees all)
-  setCurrentCustomer: (c) => void,   // Switch customer (admin only)
+  viewMode: 'admin' | 'user',
+  currentCustomer: Customer | null,
+  availableCustomers: Customer[],
+  customerId: number | null,
+  agencyId: number | null,
+  brandColor: string,              // from customer config_json.brand_color
+  setCurrentCustomer: (c) => void,
+  setViewMode: (m) => void,
 }
 ```
 
-Pages that are fully dynamic (no hardcoded agency references):
-- Dashboard (`app/page.tsx`)
-- Help / Technical Reference (`app/help/page.tsx`)
-- Architecture Diagram (`app/architecture/page.tsx`) — includes metadata layer visualization
-- Demo Page (`app/demo/page.tsx`)
-- Admission Form (`app/admission/page.tsx`)
-- Field Lineage (`app/field-lineage/page.tsx`) — end-to-end data journey explorer (EHR → Pryzma → State)
-- NavBar (`components/NavBar.tsx`) — includes agency switcher for admins
+### SubmissionTypeContext (`lib/submission-type-context.tsx`)
 
-Code tables in the UI are loaded via `useLookups()` hook which calls `/api/lookups?agency_id=X`.
+Controls which DBHDS submission path (ADT HL7, VIDES JSON, eventually ISP JSON) is active. Submission types are **DBHDS requirements**, not customer preferences — all Virginia CSBs share the same types because DBHDS defines them for the state.
+
+```typescript
+// useSubmissionType() hook provides:
+{
+  currentType: SubmissionType | null,
+  availableTypes: SubmissionType[],
+  typeCode: 'adt' | 'vides' | 'isp',
+  isADT: boolean,
+  isVIDES: boolean,
+  setCurrentType: (t) => void,
+}
+```
+
+Reads from `/api/submission-types?customer_id={id}`. Database backing: `customer_submission_types` table (migration 019). Falls back to a synthesized default ADT type if the API is unavailable.
+
+### Context Relationship
+
+```
+RoleContext → which customer (CSB) am I viewing?
+  ↓
+SubmissionTypeContext → which DBHDS submission path am I working in? (ADT, VIDES, ISP)
+  ↓
+Page renders accordingly
+```
+
+### Pages (fully dynamic — no hardcoded agency references)
+- Dashboard (`app/page.tsx`) — context-aware stat cards, recent batches, quick actions
+- Help / Technical Reference (`app/help/page.tsx`)
+- Architecture Diagram (`app/architecture/page.tsx`)
+- Field Lineage (`app/field-lineage/page.tsx`) — end-to-end data journey explorer
+- NavBar (`components/NavBar.tsx`) — includes customer switcher for Xpio admins
+- NextGen Simulator (`app/nextgen-sim/page.tsx`) — bypasses LayoutShell chrome entirely
+
+Code tables in the UI are loaded via `useLookups()` hook which calls `/api/lookups?agency_id=X`. **Data fetching:** Plain `fetch()` in `useEffect()`. No SWR, React Query, tRPC, or server components. This is intentional — most vanilla approach, zero extra dependencies, no AWS hosting compatibility surprises. Do not introduce SWR or React Query.
 
 ---
 
@@ -558,7 +635,7 @@ npm run build  # Must pass before pushing
 
 | File | Purpose |
 |------|---------|
-| `db.ts` | PostgreSQL pool, all query objects (patientQueries, customerQueries, validationRuleQueries, fieldMetadataQueries, etc.) |
+| `db.ts` | PostgreSQL pool, all query objects (patientQueries, customerQueries, validationRuleQueries, fieldMetadataQueries, submissionTypeQueries, etc.) |
 | `field-metadata.ts` | Shared metadata module — cached EHR/agency field lookups, `buildValidationRecord()`, `buildValidationRecordFromExtract()` |
 | `validation-engine-db.ts` | DB-driven validation engine — loads rules from `validation_rules` table |
 | `db-lookups.ts` | Cached DB lookup provider for code tables |
@@ -571,22 +648,51 @@ npm run build  # Must pass before pushing
 | `ack-parser.ts` | Parse HL7 ACK/NAK messages from DBHDS |
 | `fix-file-generator.ts` | Generate XLSX fix files with dropdowns |
 | `dbhds-client.ts` | DBHDS submission (direct API, SFTP, Mirth) |
+| `dbhds-auth.ts` | DBHDS OAuth2 authentication (token refresh, 90-day rotation) |
 | `role-context.tsx` | React context for multi-customer/agency switching |
+| `submission-type-context.tsx` | React context for ADT/VIDES/ISP submission type toggle |
+| `pipeline-logger.ts` | Class-based pipeline audit logger — writes to `pipeline_logs` table with console fallback |
+| `email-notifier.ts` | Email notifications for pipeline events |
 
 ### Submission Builders (`/lib/submission`)
 
 | File | Purpose |
 |------|---------|
 | `index.ts` | `SubmissionBuilder` interface + `SubmissionRecord` types |
-| `hl7-builder.ts` | Generates HL7 v2.8 ADT messages |
-| `akaims-builder.ts` | Generates AKAIMS clinical file CSV |
-| `builder-factory.ts` | `getSubmissionBuilder(format)` factory |
+| `hl7-builder.ts` | Generates HL7 v2.8 ADT messages per DBHDS spec v2.2 |
+| `vides-builder.ts` | Generates VIDES JSON files (one per assessment) for WaMS SFTP |
+| `akaims-builder.ts` | Generates AKAIMS clinical file CSV (proof-of-concept only) |
+| `builder-factory.ts` | `getSubmissionBuilder(format)` for ADT; `getVidesBuilder()` for VIDES |
 
 ### React Hooks (`/lib/hooks`)
 
 | File | Purpose |
 |------|---------|
 | `use-lookups.ts` | `useLookup(table)` / `useLookups(tables[])` — DB-driven code table loading |
+
+### Shared UI Components (`/components/ui`)
+
+All components are custom-built with Tailwind. No shadcn, MUI, or Headless UI.
+
+| File | Purpose |
+|------|---------|
+| `Button.tsx` | 6 variants (primary/success/danger/warning/neutral/ghost), 3 sizes |
+| `Card.tsx` | Panel wrapper with optional title |
+| `StatusBadge.tsx` | Pill badge with auto-labeled states |
+| `InteractionModal.tsx` | Centered modal — for decisions/input, not information review |
+| `Drawer.tsx` | Right-slide detail panel (md/lg width); Escape/outside-click close |
+| `Pagination.tsx` | Offset-based (First/Prev/Next/Last), shows "X–Y of Z" |
+| `SearchInput.tsx` | Multi-token AND matching with clear button |
+| `AlertBanner.tsx` | Dismissible inline notification (warning/info/danger) |
+| `PageHeader.tsx` | Page title bar with brand color accent, icon, subtitle, back-link, actions slot |
+| `index.ts` | Re-exports all components |
+
+### Layout (`/components`)
+
+| File | Purpose |
+|------|---------|
+| `LayoutShell.tsx` | App chrome — NavBar + main content area + FooterBar |
+| `NavBar.tsx` | Global navigation with dropdown menus, customer switcher for admins |
 
 ### Database (`/database`)
 
@@ -596,9 +702,12 @@ npm run build  # Must pass before pushing
 | `migrations/001_preflight_tables.sql` | Preflight batch tracking |
 | `migrations/002_ai_rule_detection_and_ack.sql` | AI analysis + ACK tracking |
 | `migrations/003_multi_agency_tables.sql` | customers, validation_rules, submission_configs |
-| `migrations/005_metadata_architecture.sql` | field_catalog, ehr_field_mappings, agency_field_mappings (~320 rows) |
-| `migrations/006_validation_key_column.sql` | Adds validation_key bridge column to field_catalog (~70 mappings) |
+| `migrations/006_validation_key_column.sql` | Adds validation_key bridge column to field_catalog |
+| `migrations/015_nextgen_staging.sql` | nextgen_staging_outbound + nextgen_staging_inbound tables |
 | `migrations/018_nextgen_task_infrastructure.sql` | NextGen task push-back: ng_person_id/ng_encounter_id columns, nextgen_users, nextgen_tasks, nextgen_task_config |
+| `migrations/019_customer_submission_types.sql` | customer_submission_types table — database backing for ADT/VIDES/ISP toggle |
+
+**Note:** Migration numbers have gaps (no 004, 005, 014). Migration 005 was planned for field_catalog seed data but was never created — that data was inserted directly into Railway. Do not reference migration 005 in new documentation.
 
 ---
 
@@ -616,7 +725,7 @@ npm run build  # Must pass before pushing
 
 5. **API routes follow Next.js 15 app router conventions.** Use `NextRequest`/`NextResponse`. Return consistent JSON shapes.
 
-6. **HL7 message format precisely matches DBHDS spec v1.8.** Field positions are critical. Do not change without consulting the spec.
+6. **HL7 message format precisely matches DBHDS spec v2.2.** (`DBHDS-EDW-Modernization-CSB-EHR-Interface-Design-v2.2`). ZAA has 60 fields. Field positions are critical. Do not change without consulting the spec.
 
 7. **Seed endpoint must upsert.** The `POST /api/admin/seed` route checks for existing records and UPDATEs them (not just INSERT if new). This ensures field_name fixes and other corrections propagate on re-seed.
 
@@ -642,6 +751,8 @@ When writing or modifying any SQL (views, stored procedures, migration scripts, 
 - Read ONE file when you're about to edit it
 - Run `npm run build` to check for errors
 
+**For deeper design context,** read the relevant file in `docs/memory/` (see Section 12).
+
 ### Domain Terminology
 
 | Term | Meaning |
@@ -658,6 +769,23 @@ When writing or modifying any SQL (views, stored procedures, migration scripts, 
 | Field Catalog | Central registry of every field Pryzma knows about (`field_catalog` table) |
 | Field Lineage | End-to-end data journey: EHR source → Pryzma column → state agency output |
 | validation_key | Bridge column mapping canonical DB names to SHORT validation keys |
+
+---
+
+## 12. Design Reference Documents (`docs/memory/`)
+
+Detailed design rationale, conventions, and known issues live in `docs/memory/`. These documents are the authoritative source when CLAUDE.md is ambiguous or silent on a topic. **Read the relevant file before making design decisions in that area.**
+
+| File | When to read it |
+|------|----------------|
+| [`project_sre_purpose.md`](docs/memory/project_sre_purpose.md) | Before any design decision — who builds/uses/receives, data flow direction, party relationships, key implications |
+| [`design_api_conventions.md`](docs/memory/design_api_conventions.md) | Before adding or modifying any API route — error shapes, auth patterns, parameter parsing, graceful degradation, DB error detection |
+| [`design_db_patterns.md`](docs/memory/design_db_patterns.md) | Before adding queries or new tables — query object pattern, caching strategy, fire-and-forget, pipeline logger, migration numbering |
+| [`design_submission_pipeline.md`](docs/memory/design_submission_pipeline.md) | Before touching the pipeline — builder factory details, all pipeline phases (preflight→pending→submit→ACK), NextGen staging tables |
+| [`design_validation_engine.md`](docs/memory/design_validation_engine.md) | Before adding validation rules or modifying the engine — execution order, dependency checking, error deduplication, custom validators |
+| [`design_ui_patterns.md`](docs/memory/design_ui_patterns.md) | Before building or modifying any UI — component library, color tokens, layout structure, z-index, form patterns |
+| [`design_state_management.md`](docs/memory/design_state_management.md) | Before adding new pages or contexts — RoleContext, SubmissionTypeContext, fetch-in-useEffect pattern, lookup caching |
+| [`claude_md_issues.md`](docs/memory/claude_md_issues.md) | Tracks known contradictions, staleness, and ambiguities between this file and the codebase — check here when something seems off |
 
 ---
 
