@@ -51,18 +51,6 @@ const agencies = [
     active: true,
   },
   {
-    code: 'AKAIMS',
-    name: 'Alaska AKAIMS',
-    full_name: 'Alaska Automated Information Management System',
-    state_code: 'AK',
-    agency_type: 'behavioral_health',
-    website_url: 'https://dhss.alaska.gov/dbh',
-    spec_url: null,
-    hl7_version: '2.5.1',
-    message_types: JSON.stringify(['ADT^A01', 'ADT^A03']),
-    active: true,
-  },
-  {
     code: 'TEDS',
     name: 'Federal TEDS',
     full_name: 'Treatment Episode Data Set (SAMHSA)',
@@ -133,7 +121,6 @@ async function seedAgencies() {
     { agency_code: 'DBHDS', title: 'DBHDS EDW Modernization CSB EHR Interface Design', version: '1.8', doc_type: 'specification' },
     { agency_code: 'OHA-ROADS', title: 'OHA ROADS EDI Data Dictionary and Business Rules', version: '1.36', doc_type: 'specification' },
     { agency_code: 'IOWA-CDR', title: 'Iowa Central Data Repository Requirements', version: '2020', doc_type: 'specification' },
-    { agency_code: 'AKAIMS', title: 'AKAIMS Minimal Data Set Guide', version: '2018', doc_type: 'specification' },
     { agency_code: 'TEDS', title: 'TEDS Coding Instructions', version: '2020', doc_type: 'implementation_guide' },
     { agency_code: 'DARTS', title: 'DARTS Manual FY2023 SUD', version: 'FY2023', doc_type: 'specification' },
   ];

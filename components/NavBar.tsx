@@ -102,7 +102,7 @@ export default function NavBar() {
   const [submissionTypeOpen, setSubmissionTypeOpen] = useState(false);
 
   const { viewMode, setViewMode, currentAgency, isAdmin, currentCustomer, availableCustomers, setCurrentCustomer, brandColor } = useRole();
-  const { currentType, availableTypes, setCurrentType, typeCode } = useSubmissionType();
+  const { currentType, availableTypes, typeCode, isVIDES } = useSubmissionType();
 
   const closeAllMenus = () => {
     setOperationsOpen(false);
@@ -131,12 +131,16 @@ export default function NavBar() {
 
           {/* Navigation Links */}
           <div className="flex items-center gap-1.5">
-            {/* ── Submission Type Selector ── */}
+            {/* ── Submission Type Selector ──────────────────────────────────
+                Mode switching is navigation, not state mutation (ADR-001 §3.4).
+                Each type links to its pipeline home page. Active state is
+                derived from the URL via SubmissionTypeContext.
+                ──────────────────────────────────────────────────────────── */}
             {availableTypes.length > 1 ? (
               <NavDropdown
-                label={typeCode === 'vides' ? 'VIDES' : typeCode === 'isp' ? 'ISP' : (currentType?.display_name || 'ADT HL7')}
+                label={isVIDES ? 'VIDES' : typeCode === 'isp' ? 'ISP' : (currentType?.display_name || 'ADT HL7')}
                 buttonClassName={`min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center transition-colors flex items-center justify-center gap-1 ${
-                  typeCode === 'vides'
+                  isVIDES
                     ? 'bg-teal-600 hover:bg-teal-500'
                     : typeCode === 'isp'
                       ? 'bg-indigo-600 hover:bg-indigo-500'
@@ -151,16 +155,21 @@ export default function NavBar() {
                   SUBMISSION TYPE
                 </div>
                 {availableTypes.map((t) => (
-                  <button
+                  <Link
                     key={t.id}
-                    onClick={() => { setCurrentType(t); closeAllMenus(); }}
+                    href={
+                      t.submission_type === 'vides' ? '/pipeline/vides' :
+                      t.submission_type === 'isp'   ? '/pipeline/isp'   :
+                                                      '/pipeline/adt'
+                    }
+                    onClick={closeAllMenus}
                     className={`w-full text-left px-4 py-2 text-sm hover:bg-blue-50 hover:text-blue-800 transition-colors flex items-center gap-2 ${
-                      currentType?.submission_type === t.submission_type ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
+                      typeCode === t.submission_type ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
                     }`}
                   >
                     <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
                       t.submission_type === 'vides' ? 'bg-teal-500' :
-                      t.submission_type === 'isp' ? 'bg-indigo-500' : 'bg-blue-500'
+                      t.submission_type === 'isp'   ? 'bg-indigo-500' : 'bg-blue-500'
                     }`} />
                     <div className="min-w-0">
                       <div className="truncate">{t.display_name}</div>
@@ -168,10 +177,10 @@ export default function NavBar() {
                         {t.transport_type === 'sftp' ? 'SFTP' : t.transport_type === 'direct_api' ? 'Direct API' : t.transport_type}
                       </div>
                     </div>
-                    {currentType?.submission_type === t.submission_type && (
+                    {typeCode === t.submission_type && (
                       <CheckIconSolid className="w-4 h-4 ml-auto text-blue-600 flex-shrink-0" />
                     )}
-                  </button>
+                  </Link>
                 ))}
               </NavDropdown>
             ) : (

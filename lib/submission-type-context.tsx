@@ -1,101 +1,94 @@
 'use client';
 
+/**
+ * SubmissionTypeContext — route reader
+ *
+ * The URL is the single source of truth for the active submission mode.
+ * This context reads the pathname to derive isADT / isVIDES / typeCode;
+ * it does NOT hold mode as mutable state.
+ *
+ * Mode switching is a navigation action — links to /pipeline/adt or
+ * /pipeline/vides — not a call to setCurrentType().
+ *
+ * availableTypes is still fetched from /api/submission-types so the NavBar
+ * knows which mode links to render for the current customer.
+ *
+ * ADR-001 §3.4
+ */
+
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { useRole } from '@/lib/role-context';
 
-// ── Types ──
+// ── Types ──────────────────────────────────────────────────────────────────
 
 export interface SubmissionType {
   id: number;
   customer_id: number;
-  submission_type: string;   // 'adt', 'vides', 'isp'
-  display_name: string;      // 'ADT HL7', 'VIDES Assessment', 'ISP'
+  submission_type: string;   // 'adt' | 'vides' | 'isp'
+  display_name: string;      // 'ADT HL7' | 'VIDES Assessment' | 'ISP'
   active: boolean;
   builder_key: string | null;
   transport_type: string | null;
   config_json: Record<string, unknown> | null;
   sort_order: number;
+  color: string | null;      // hex color for PageHeader background (migration 027)
 }
 
 export interface SubmissionTypeContextType {
-  /** Currently selected submission type */
+  /** Submission type record matching the current URL mode */
   currentType: SubmissionType | null;
-  /** All active submission types for the current customer */
+  /** All active submission types for the current customer — drives NavBar links */
   availableTypes: SubmissionType[];
-  /** Switch submission type */
-  setCurrentType: (type: SubmissionType) => void;
-  /** Convenience: current type code ('adt', 'vides', 'isp') */
+  /** Current type code derived from URL: 'adt' | 'vides' | 'isp' */
   typeCode: string;
-  /** Convenience: is the current type ADT? */
+  /** True when the URL contains /adt/ or no mode segment (ADT is the default) */
   isADT: boolean;
-  /** Convenience: is the current type VIDES? */
+  /** True when the URL contains /vides/ */
   isVIDES: boolean;
-  /** Loading state */
+  /** Brand color for the current mode, from customer_submission_types.color */
+  color: string | null;
+  /** True while availableTypes is loading from the API */
   loading: boolean;
 }
+
+// ── Default context (used outside provider — should not happen in practice) ──
 
 const SubmissionTypeContext = createContext<SubmissionTypeContextType>({
   currentType: null,
   availableTypes: [],
-  setCurrentType: () => {},
   typeCode: 'adt',
   isADT: true,
   isVIDES: false,
+  color: null,
   loading: true,
 });
 
-// ── Provider ──
+// ── Provider ───────────────────────────────────────────────────────────────
 
 export function SubmissionTypeProvider({ children }: { children: ReactNode }) {
   const { customerId } = useRole();
-  const [currentType, setCurrentType] = useState<SubmissionType | null>(null);
+  const pathname = usePathname();
+
   const [availableTypes, setAvailableTypes] = useState<SubmissionType[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch submission types when customer changes
+  // ── Derive mode from URL ──
+  const isVIDES = pathname.includes('/vides');
+  const isISP   = pathname.includes('/isp');
+  const isADT   = !isVIDES && !isISP;
+  const typeCode = isVIDES ? 'vides' : isISP ? 'isp' : 'adt';
+
+  // ── Fetch available types when customer changes ──
   const loadTypes = useCallback(async (custId: number) => {
     try {
       setLoading(true);
       const res = await fetch(`/api/submission-types?customer_id=${custId}`);
       if (!res.ok) throw new Error('Failed to fetch submission types');
       const data = await res.json();
-      const types: SubmissionType[] = data.submissionTypes || [];
-
-      setAvailableTypes(types);
-
-      // Default to ADT if available, otherwise first type
-      if (types.length > 0) {
-        const adt = types.find(t => t.submission_type === 'adt');
-        setCurrentType(adt || types[0]);
-      } else {
-        // Fallback: no types configured — synthesize an ADT default
-        setCurrentType({
-          id: 0,
-          customer_id: custId,
-          submission_type: 'adt',
-          display_name: 'ADT HL7',
-          active: true,
-          builder_key: 'hl7_v28',
-          transport_type: 'direct_api',
-          config_json: null,
-          sort_order: 1,
-        });
-        setAvailableTypes([]);
-      }
+      setAvailableTypes(data.submissionTypes || []);
     } catch (err) {
       console.error('Failed to load submission types:', err);
-      // Fallback to ADT on error so the UI doesn't break
-      setCurrentType({
-        id: 0,
-        customer_id: custId,
-        submission_type: 'adt',
-        display_name: 'ADT HL7',
-        active: true,
-        builder_key: 'hl7_v28',
-        transport_type: 'direct_api',
-        config_json: null,
-        sort_order: 1,
-      });
       setAvailableTypes([]);
     } finally {
       setLoading(false);
@@ -108,17 +101,22 @@ export function SubmissionTypeProvider({ children }: { children: ReactNode }) {
     }
   }, [customerId, loadTypes]);
 
-  const typeCode = currentType?.submission_type || 'adt';
+  // ── Derive currentType from URL mode + availableTypes ──
+  const currentType =
+    availableTypes.find(t => t.submission_type === typeCode) ??
+    (availableTypes.length > 0 ? availableTypes[0] : null);
+
+  const color = currentType?.color ?? null;
 
   return (
     <SubmissionTypeContext.Provider
       value={{
         currentType,
         availableTypes,
-        setCurrentType,
         typeCode,
-        isADT: typeCode === 'adt',
-        isVIDES: typeCode === 'vides',
+        isADT,
+        isVIDES,
+        color,
         loading,
       }}
     >
@@ -126,6 +124,8 @@ export function SubmissionTypeProvider({ children }: { children: ReactNode }) {
     </SubmissionTypeContext.Provider>
   );
 }
+
+// ── Hook ───────────────────────────────────────────────────────────────────
 
 export function useSubmissionType() {
   const context = useContext(SubmissionTypeContext);

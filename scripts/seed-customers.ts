@@ -25,17 +25,7 @@ const customers = [
     agency_reporting_code: '23A',
     timezone: 'America/New_York',
   },
-  {
-    code: 'assets_ak',
-    name: 'Assets Inc.',
-    short_name: 'Assets',
-    agency_code: 'AKAIMS',
-    state_code: 'AK',
-    ehr_system: 'CareLogic',
-    submission_format: 'akaims_csv',
-    agency_reporting_code: null,
-    timezone: 'America/Anchorage',
-  },
+
 ];
 
 async function seedCustomers() {

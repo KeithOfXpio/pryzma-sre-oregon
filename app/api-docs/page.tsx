@@ -719,7 +719,7 @@ GET /api/v1/submission-status?api_key=xxx&since=2026-03-25T00:00:00Z&format=csv`
         notes: [
           'Admin users see all customers; non-admin users see only their assigned customer',
           'agency_reporting_code is the code sent in HL7 MSH-4 and used to match API keys',
-          'submission_format determines which builder is used: hl7_v28 (ADT) or akaims_csv',
+          'submission_format determines which builder is used: hl7_v28 (ADT HL7) or vides_json (VIDES)',
         ],
       },
       {
