@@ -381,9 +381,24 @@ interface RecentBatch {
   completed_at: string;
 }
 
+interface VidesBatch {
+  id: number;
+  batch_id: string;
+  status: string;
+  total_assessments: number;
+  adult_count: number;
+  child_count: number;
+  infant_count: number;
+  accepted_count: number;
+  rejected_count: number;
+  sftp_file_path: string | null;
+  completed_at: string | null;
+}
+
 export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentBatches, setRecentBatches] = useState<RecentBatch[]>([]);
+  const [videsRecentBatches, setVidesRecentBatches] = useState<VidesBatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeExplainer, setActiveExplainer] = useState<string | null>(null);
   const [explainerMode, setExplainerMode] = useState(false);
@@ -422,9 +437,15 @@ export default function Dashboard() {
 
   async function fetchDashboardData() {
     try {
-      const response = await fetch('/api/stats');
-      if (response.ok) {
-        const data = await response.json();
+      // Fetch ADT stats and VIDES batches in parallel — both are always
+      // fetched so switching the toggle doesn't require a page reload.
+      const [statsRes, videsRes] = await Promise.all([
+        fetch('/api/stats'),
+        fetch('/api/batches/vides'),
+      ]);
+
+      if (statsRes.ok) {
+        const data = await statsRes.json();
         setStats({
           totalPatients: data.totalPatients || 0,
           totalAdmissions: data.totalAdmissions || 0,
@@ -437,6 +458,12 @@ export default function Dashboard() {
           totalPendingRejections: data.totalPendingRejections || 0,
         });
         setRecentBatches(data.recentBatches || []);
+      }
+
+      if (videsRes.ok) {
+        const videsData = await videsRes.json();
+        // API returns { batches: [...] } — take the 5 most recent
+        setVidesRecentBatches((videsData.batches || []).slice(0, 5));
       }
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
@@ -782,140 +809,280 @@ export default function Dashboard() {
 
       {/* Recent Batches and Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Recent Batches */}
+        {/* Recent Batches — context-aware: ADT HL7 batches vs VIDES SFTP batches */}
         <div className="bg-white rounded-xl shadow-lg p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-bold text-gray-900">
-              {isAdmin ? 'Recent Batches' : 'Your Recent Batches'}
+              {isVIDES
+                ? (isAdmin ? 'Recent VIDES Batches' : 'Your Recent VIDES Batches')
+                : (isAdmin ? 'Recent Batches' : 'Your Recent Batches')}
             </h2>
             <Link
-              href="/batches"
+              href={isVIDES ? '/batches/vides' : '/batches'}
               className="text-blue-600 hover:text-blue-800 text-sm font-medium"
             >
               View All
             </Link>
           </div>
-          {recentBatches.length === 0 ? (
-            <div className="text-center py-8 text-gray-900">
-              <Clock className="w-12 h-12 mx-auto mb-2 text-gray-700" />
-              <p className="font-medium">No batches processed yet</p>
-              <p className="text-sm mt-1 text-gray-700">
-                Submit an admission to start processing
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {recentBatches.map((batch) => (
-                <div
-                  key={batch.id}
-                  className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
-                >
-                  <div className="flex items-center gap-3">
-                    {batch.status === 'completed' ? (
-                      <CheckCircle className="w-5 h-5 text-green-500" />
-                    ) : batch.status === 'failed' ? (
-                      <XCircle className="w-5 h-5 text-red-500" />
-                    ) : (
-                      <RefreshCw className="w-5 h-5 text-yellow-500 animate-spin" />
-                    )}
-                    <div>
-                      <div className="font-bold text-sm text-gray-900">{batch.batch_id}</div>
-                      <div className="text-xs text-gray-700 font-medium">
-                        {batch.valid_records}/{batch.total_records} valid
+
+          {isVIDES ? (
+            /* ── VIDES: SFTP JSON upload batches ── */
+            videsRecentBatches.length === 0 ? (
+              <div className="text-center py-8 text-gray-900">
+                <Clock className="w-12 h-12 mx-auto mb-2 text-gray-700" />
+                <p className="font-medium">No VIDES batches yet</p>
+                <p className="text-sm mt-1 text-gray-700">
+                  Run the VIDES pipeline to submit your first batch
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {videsRecentBatches.map((batch) => (
+                  <div
+                    key={batch.id}
+                    className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                  >
+                    <div className="flex items-center gap-3">
+                      {batch.status === 'completed' ? (
+                        <CheckCircle className="w-5 h-5 text-green-500" />
+                      ) : batch.status === 'failed' ? (
+                        <XCircle className="w-5 h-5 text-red-500" />
+                      ) : batch.status === 'partial' ? (
+                        <AlertTriangle className="w-5 h-5 text-yellow-500" />
+                      ) : (
+                        <RefreshCw className="w-5 h-5 text-teal-500 animate-spin" />
+                      )}
+                      <div>
+                        <div className="font-bold text-sm text-gray-900">{batch.batch_id}</div>
+                        <div className="text-xs text-gray-700 font-medium">
+                          {batch.accepted_count}/{batch.total_assessments} accepted
+                          {' · '}
+                          {[
+                            batch.adult_count  > 0 && `${batch.adult_count}A`,
+                            batch.child_count  > 0 && `${batch.child_count}C`,
+                            batch.infant_count > 0 && `${batch.infant_count}I`,
+                          ].filter(Boolean).join(' ')}
+                        </div>
+                        {batch.sftp_file_path && (
+                          <div className="text-xs text-teal-700 font-mono truncate max-w-[180px]" title={batch.sftp_file_path}>
+                            {batch.sftp_file_path.split('/').pop()}
+                          </div>
+                        )}
                       </div>
                     </div>
+                    <div className="text-xs text-gray-700 font-medium text-right">
+                      {batch.completed_at
+                        ? new Date(batch.completed_at).toLocaleString()
+                        : 'In progress'}
+                    </div>
                   </div>
-                  <div className="text-xs text-gray-700 font-medium">
-                    {new Date(batch.completed_at).toLocaleString()}
+                ))}
+              </div>
+            )
+          ) : (
+            /* ── ADT: HL7 batches ── */
+            recentBatches.length === 0 ? (
+              <div className="text-center py-8 text-gray-900">
+                <Clock className="w-12 h-12 mx-auto mb-2 text-gray-700" />
+                <p className="font-medium">No batches processed yet</p>
+                <p className="text-sm mt-1 text-gray-700">
+                  Submit an admission to start processing
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {recentBatches.map((batch) => (
+                  <div
+                    key={batch.id}
+                    className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                  >
+                    <div className="flex items-center gap-3">
+                      {batch.status === 'completed' ? (
+                        <CheckCircle className="w-5 h-5 text-green-500" />
+                      ) : batch.status === 'failed' ? (
+                        <XCircle className="w-5 h-5 text-red-500" />
+                      ) : (
+                        <RefreshCw className="w-5 h-5 text-yellow-500 animate-spin" />
+                      )}
+                      <div>
+                        <div className="font-bold text-sm text-gray-900">{batch.batch_id}</div>
+                        <div className="text-xs text-gray-700 font-medium">
+                          {batch.valid_records}/{batch.total_records} valid
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-xs text-gray-700 font-medium">
+                      {new Date(batch.completed_at).toLocaleString()}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )
           )}
         </div>
 
-        {/* Quick Actions */}
+        {/* Quick Actions — context-aware: ADT vs VIDES */}
         <div className="bg-white rounded-xl shadow-lg p-6">
           <h2 className="text-xl font-bold text-gray-900 mb-4">
             {isAdmin ? 'Quick Actions' : 'Your Daily Tasks'}
           </h2>
           <div className="space-y-3">
-            {isADT && (
-              <Link
-                href="/admission"
-                className="flex items-center justify-between p-4 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <FileText className="w-6 h-6 text-blue-600" />
-                  <div>
-                    <div className="font-semibold text-blue-900">
-                      New Admission Form
-                    </div>
-                    <div className="text-sm text-blue-700">
-                      Create A01 admission record
+            {isVIDES ? (
+              /* ── VIDES Quick Actions ── */
+              <>
+                <Link
+                  href="/pending/vides"
+                  className="flex items-center justify-between p-4 bg-teal-50 rounded-lg hover:bg-teal-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <Clock className="w-6 h-6 text-teal-600" />
+                    <div>
+                      <div className="font-semibold text-teal-900">
+                        Pending Assessments
+                      </div>
+                      <div className="text-sm text-teal-700">
+                        View assessments queued for WaMS submission
+                      </div>
                     </div>
                   </div>
-                </div>
-                <ArrowRight className="w-5 h-5 text-blue-600" />
-              </Link>
+                  <ArrowRight className="w-5 h-5 text-teal-600" />
+                </Link>
+
+                <Link
+                  href="/pipeline"
+                  className="flex items-center justify-between p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <PlayCircle className="w-6 h-6 text-green-600" />
+                    <div>
+                      <div className="font-semibold text-green-900">
+                        Run VIDES Pipeline
+                      </div>
+                      <div className="text-sm text-green-700">
+                        Build JSON &amp; upload to WaMS SFTP
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-green-600" />
+                </Link>
+
+                <Link
+                  href="/batches/vides"
+                  className="flex items-center justify-between p-4 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <FileText className="w-6 h-6 text-purple-600" />
+                    <div>
+                      <div className="font-semibold text-purple-900">
+                        VIDES Batch History
+                      </div>
+                      <div className="text-sm text-purple-700">
+                        Review past SFTP submissions to WaMS
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-purple-600" />
+                </Link>
+
+                <Link
+                  href="/field-lineage"
+                  className="flex items-center justify-between p-4 bg-amber-50 rounded-lg hover:bg-amber-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <ArrowRight className="w-6 h-6 text-amber-600 rotate-[-30deg]" />
+                    <div>
+                      <div className="font-semibold text-amber-900">
+                        Field Lineage
+                      </div>
+                      <div className="text-sm text-amber-700">
+                        Trace data from NextGen form to WaMS q_* key
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-amber-600" />
+                </Link>
+              </>
+            ) : (
+              /* ── ADT Quick Actions ── */
+              <>
+                {isADT && (
+                  <Link
+                    href="/admission"
+                    className="flex items-center justify-between p-4 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <FileText className="w-6 h-6 text-blue-600" />
+                      <div>
+                        <div className="font-semibold text-blue-900">
+                          New Admission Form
+                        </div>
+                        <div className="text-sm text-blue-700">
+                          Create A01 admission record
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-5 h-5 text-blue-600" />
+                  </Link>
+                )}
+
+                <Link
+                  href="/pipeline"
+                  className="flex items-center justify-between p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <PlayCircle className="w-6 h-6 text-green-600" />
+                    <div>
+                      <div className="font-semibold text-green-900">
+                        Run Pipeline Now
+                      </div>
+                      <div className="text-sm text-green-700">
+                        Process pending records
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-green-600" />
+                </Link>
+
+                <Link
+                  href="/batches"
+                  className="flex items-center justify-between p-4 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <Clock className="w-6 h-6 text-purple-600" />
+                    <div>
+                      <div className="font-semibold text-purple-900">
+                        View Batch History
+                      </div>
+                      <div className="text-sm text-purple-700">
+                        Review past submissions
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-purple-600" />
+                </Link>
+
+                <Link
+                  href="/rejections"
+                  className="flex items-center justify-between p-4 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <AlertTriangle className="w-6 h-6 text-red-600" />
+                    <div>
+                      <div className="font-semibold text-red-900">
+                        Manage Rejections
+                      </div>
+                      <div className="text-sm text-red-700">
+                        Fix and resubmit rejected records
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-red-600" />
+                </Link>
+              </>
             )}
-
-            <Link
-              href="/pipeline"
-              className="flex items-center justify-between p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <PlayCircle className="w-6 h-6 text-green-600" />
-                <div>
-                  <div className="font-semibold text-green-900">
-                    Run Pipeline Now
-                  </div>
-                  <div className="text-sm text-green-700">
-                    Process pending records
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-green-600" />
-            </Link>
-
-            <Link
-              href="/batches"
-              className="flex items-center justify-between p-4 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <Clock className="w-6 h-6 text-purple-600" />
-                <div>
-                  <div className="font-semibold text-purple-900">
-                    View Batch History
-                  </div>
-                  <div className="text-sm text-purple-700">
-                    Review past submissions
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-purple-600" />
-            </Link>
-
-            <Link
-              href="/rejections"
-              className="flex items-center justify-between p-4 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <AlertTriangle className="w-6 h-6 text-red-600" />
-                <div>
-                  <div className="font-semibold text-red-900">
-                    Manage Rejections
-                  </div>
-                  <div className="text-sm text-red-700">
-                    Fix and resubmit rejected records
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-red-600" />
-            </Link>
           </div>
 
-          {/* Scheduler Status */}
+          {/* Scheduler Status — copy varies by submission type */}
           <div className="mt-6 p-4 bg-gray-50 rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -929,7 +1096,9 @@ export default function Dashboard() {
               </span>
             </div>
             <div className="mt-2 text-sm text-gray-900 font-medium">
-              5x Daily (7am, 10am, 1pm, 4pm, 7pm) | Processes new/changed records
+              {isVIDES
+                ? '2x Daily (10am, 3pm) | Submits pending VIDES assessments to WaMS'
+                : '5x Daily (7am, 10am, 1pm, 4pm, 7pm) | Processes new/changed records'}
             </div>
             {stats?.nextBatchTime && (
               <div className="mt-1 text-sm text-gray-700 font-medium">
