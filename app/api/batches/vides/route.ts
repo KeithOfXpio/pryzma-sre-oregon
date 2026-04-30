@@ -7,9 +7,10 @@
  *  GET — List VIDES batches with pagination, or fetch a single batch's
  *        assessment details via ?id=<batchId>
  *
- * Tables: vides_batches, vides_batch_assessments (pending migration — sample data)
+ * Tables: vides_batches (migration 024), vides_adult/child/infant_assessments
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { query, isDatabaseAvailable } from '@/lib/db';
 
 // =============================================================================
 // Types
@@ -206,33 +207,137 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const batchId = searchParams.get('id');
-    const limit = Number(searchParams.get('limit') || 50);
+    const limit = Math.min(Number(searchParams.get('limit') || 50), 200);
     const offset = Number(searchParams.get('offset') || 0);
 
-    // Single batch detail with assessments
-    if (batchId) {
-      const batches = generateSampleBatches();
-      const batch = batches.find(b => b.id === Number(batchId));
-      if (!batch) {
+    const dbAvailable = await isDatabaseAvailable();
+
+    if (!dbAvailable) {
+      // DB unavailable — return empty state (no fictional batches)
+      if (batchId) {
         return NextResponse.json({ error: 'Batch not found' }, { status: 404 });
       }
-      const assessments = generateSampleAssessments(batch.id);
-      const summary = {
-        total: assessments.length,
-        accepted: assessments.filter(a => a.status === 'accepted').length,
-        rejected: assessments.filter(a => a.status === 'rejected').length,
-        pending: assessments.filter(a => a.status === 'pending_response' || a.status === 'sent').length,
-      };
-      return NextResponse.json({ batch, assessments, summary });
+      return NextResponse.json({
+        batches: [],
+        total: 0,
+        demoMode: true,
+      });
     }
 
-    // List batches
-    const allBatches = generateSampleBatches();
-    const paginated = allBatches.slice(offset, offset + limit);
+    // ── Single batch detail ────────────────────────────────────────────────────
+    if (batchId) {
+      const batchRows = await query<VidesBatch>(
+        `SELECT id, batch_id, status, total_assessments,
+                adult_count, child_count, infant_count,
+                accepted_count, rejected_count,
+                sftp_file_path, response_status,
+                started_at, completed_at, created_at
+         FROM vides_batches
+         WHERE id = $1`,
+        [Number(batchId)]
+      );
+
+      if (batchRows.length === 0) {
+        return NextResponse.json({ error: 'Batch not found' }, { status: 404 });
+      }
+
+      const batch = batchRows[0];
+
+      // Pull assessment-level details from the three assessment tables
+      // using the batch_id that was stamped on each assessment when submitted.
+      const assessmentRows = await query<VidesBatchAssessment>(
+        `SELECT
+           va.id,
+           va.record_id,
+           p.first_name || ', ' || p.last_name AS patient_name,
+           p.consumer_id,
+           'adult'                              AS assessment_type,
+           0                                   AS question_count,
+           va.status,
+           ''                                  AS json_file_name,
+           va.submitted_at                     AS sent_at,
+           va.response_at                      AS response_received_at,
+           va.response_code,
+           va.response_message,
+           va.medicaid,
+           p.ssn,
+           va.wams_person_id
+         FROM vides_adult_assessments va
+         JOIN patients p ON p.id = va.patient_id
+         WHERE va.batch_id = $1
+         UNION ALL
+         SELECT
+           vc.id,
+           vc.record_id,
+           p.first_name || ', ' || p.last_name AS patient_name,
+           p.consumer_id,
+           'child'                              AS assessment_type,
+           0                                   AS question_count,
+           vc.status,
+           ''                                  AS json_file_name,
+           vc.submitted_at                     AS sent_at,
+           vc.response_at                      AS response_received_at,
+           vc.response_code,
+           vc.response_message,
+           vc.medicaid,
+           p.ssn,
+           vc.wams_person_id
+         FROM vides_child_assessments vc
+         JOIN patients p ON p.id = vc.patient_id
+         WHERE vc.batch_id = $1
+         UNION ALL
+         SELECT
+           vi.id,
+           vi.record_id,
+           p.first_name || ', ' || p.last_name AS patient_name,
+           p.consumer_id,
+           'infant'                             AS assessment_type,
+           0                                   AS question_count,
+           vi.status,
+           ''                                  AS json_file_name,
+           vi.submitted_at                     AS sent_at,
+           vi.response_at                      AS response_received_at,
+           vi.response_code,
+           vi.response_message,
+           vi.medicaid,
+           p.ssn,
+           vi.wams_person_id
+         FROM vides_infant_assessments vi
+         JOIN patients p ON p.id = vi.patient_id
+         WHERE vi.batch_id = $1
+         ORDER BY sent_at ASC`,
+        [batch.batch_id]
+      );
+
+      const summary = {
+        total:    assessmentRows.length,
+        accepted: assessmentRows.filter(a => a.status === 'submitted' || a.status === 'accepted').length,
+        rejected: assessmentRows.filter(a => a.status === 'rejected').length,
+        pending:  assessmentRows.filter(a => a.status === 'pending_response' || a.status === 'sent').length,
+      };
+
+      return NextResponse.json({ batch, assessments: assessmentRows, summary });
+    }
+
+    // ── List batches (paginated) ───────────────────────────────────────────────
+    const [batchRows, countRows] = await Promise.all([
+      query<VidesBatch>(
+        `SELECT id, batch_id, status, total_assessments,
+                adult_count, child_count, infant_count,
+                accepted_count, rejected_count,
+                sftp_file_path, response_status,
+                started_at, completed_at, created_at
+         FROM vides_batches
+         ORDER BY created_at DESC
+         LIMIT $1 OFFSET $2`,
+        [limit, offset]
+      ),
+      query<{ count: string }>(`SELECT COUNT(*) AS count FROM vides_batches`),
+    ]);
 
     return NextResponse.json({
-      batches: paginated,
-      total: allBatches.length,
+      batches: batchRows,
+      total: parseInt(countRows[0]?.count || '0', 10),
     });
   } catch (error) {
     console.error('VIDES batches GET error:', error);

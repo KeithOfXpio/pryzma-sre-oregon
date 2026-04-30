@@ -240,6 +240,8 @@ export default function PipelinePage() {
   const [modeChanging, setModeChanging] = useState(false);
   const activityLogRef = useRef<HTMLDivElement>(null);
   const modeDropdownRef = useRef<HTMLDivElement>(null);
+  // Stale-response prevention: only apply a fetch result if it's the most recent one.
+  const etlFetchSeqRef = useRef(0);
   const [etlStatus, setEtlStatus] = useState<ETLStatus | null>(null);
   const [etlLoading, setEtlLoading] = useState(false);
   const [etlScanning, setEtlScanning] = useState(false);
@@ -288,14 +290,20 @@ export default function PipelinePage() {
     fetchEnvironmentMode();
   }, []);
 
-  // Fetch ETL status — routes to VIDES or ADT endpoint
-  const fetchEtlStatus = async () => {
+  // Fetch ETL status — routes to VIDES or ADT endpoint.
+  // Captures the isVIDES value at call time as a parameter to eliminate stale-closure
+  // races where an earlier ADT fetch resolves after a later VIDES fetch and overwrites
+  // the correct data.
+  const fetchEtlStatus = async (videsMode: boolean) => {
+    const seq = ++etlFetchSeqRef.current;
     setEtlLoading(true);
     try {
-      const endpoint = isVIDES ? '/api/etl/status/vides' : '/api/etl/status';
+      const endpoint = videsMode ? '/api/etl/status/vides' : '/api/etl/status';
       const response = await fetch(endpoint);
       const data = await response.json();
-      if (isVIDES) {
+      // Discard if a newer request has already started
+      if (seq !== etlFetchSeqRef.current) return;
+      if (videsMode) {
         // Normalize VIDES response into ETLStatus shape
         setEtlStatus({
           lastScan: data.lastScan,
@@ -332,7 +340,7 @@ export default function PipelinePage() {
       setScanResults(data);
       if (data.success) {
         // Refresh status after scan
-        await fetchEtlStatus();
+        await fetchEtlStatus(isVIDES);
       }
     } catch (error) {
       console.error('ETL scan failed:', error);
@@ -350,12 +358,14 @@ export default function PipelinePage() {
     }
   };
 
-  // Fetch ETL status on mount, on submission type change, and periodically
+  // Fetch ETL status on mount, on submission type change, and periodically.
+  // Pass isVIDES explicitly so the correct endpoint is always used — prevents
+  // a stale closure from calling the ADT endpoint when VIDES is selected.
   useEffect(() => {
-    fetchEtlStatus();
-    const interval = setInterval(fetchEtlStatus, 30000); // Refresh every 30 seconds
+    fetchEtlStatus(isVIDES);
+    const interval = setInterval(() => fetchEtlStatus(isVIDES), 30000);
     return () => clearInterval(interval);
-  }, [isVIDES]);
+  }, [isVIDES]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Close dropdown when clicking outside
   useEffect(() => {

@@ -358,13 +358,18 @@ export default function PreflightDashboard() {
             <div className="bg-gradient-to-br from-teal-50 to-teal-100 rounded-lg shadow-lg p-6 border border-teal-200">
               <div className="text-sm font-semibold text-teal-700 mb-1">Assessment Breakdown</div>
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {/* batch counts when a preflight has run; pendingCounts as fallback before first run */}
               <div className="flex gap-3 mt-2 text-sm font-medium">
-                <span className="text-blue-600">{(data as any)?.batch?.adult_count ?? 0} Adult</span>
-                <span className="text-purple-600">{(data as any)?.batch?.child_count ?? 0} Child</span>
-                <span className="text-pink-600">{(data as any)?.batch?.infant_count ?? 0} Infant</span>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <span className="text-blue-600">{((data as any)?.batch?.adult_count ?? (data as any)?.pendingCounts?.adultCount ?? 0)} Adult</span>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <span className="text-purple-600">{((data as any)?.batch?.child_count ?? (data as any)?.pendingCounts?.childCount ?? 0)} Child</span>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <span className="text-pink-600">{((data as any)?.batch?.infant_count ?? (data as any)?.pendingCounts?.infantCount ?? 0)} Infant</span>
               </div>
               <div className="text-sm text-teal-700 mt-2">
-                WaMS VIDES assessments
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                {(data as any)?.batch ? 'From last preflight run' : 'Pending in database'}
               </div>
             </div>
           ) : (
