@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      staging_id: result.id,
+      staging_id: result?.id,
       message: 'Record saved to NextGen staging table',
     });
   } catch (error) {

@@ -2084,10 +2084,12 @@ export const holdQueueQueries = {
   },
 
   /**
-   * Insert a new hold queue entry (called by pipeline when a record enters the pool).
+   * Insert a new hold queue entry.
+   * Called at preflight time (before HL7 is built) — message_id is optional per migration 017.
+   * Called again by the pipeline to populate message_id / message_type after HL7 is built.
    */
   async insert(data: {
-    message_id?: number;
+    message_id?: number | null;
     patient_id: number;
     visit_id: number;
     customer_id: number;
@@ -2096,8 +2098,8 @@ export const holdQueueQueries = {
     validation_passed: boolean;
     validation_errors_json?: any;
     document_required: boolean;
-    message_type?: string;
-    preflight_batch_id?: number;
+    message_type?: string | null;
+    preflight_batch_id?: number | null;
   }) {
     const holdStatus = data.document_required ? 'awaiting_document' : 'holding';
     return queryOne(`
@@ -2109,6 +2111,7 @@ export const holdQueueQueries = {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       ON CONFLICT (patient_id, visit_id) WHERE hold_status NOT IN ('submitted', 'cancelled')
       DO UPDATE SET
+        message_id = COALESCE(EXCLUDED.message_id, submission_hold_queue.message_id),
         hold_until = EXCLUDED.hold_until,
         validation_passed = EXCLUDED.validation_passed,
         validation_errors_json = EXCLUDED.validation_errors_json,
@@ -2117,10 +2120,10 @@ export const holdQueueQueries = {
         updated_at = NOW()
       RETURNING *
     `, [
-      data.message_id, data.patient_id, data.visit_id, data.customer_id,
+      data.message_id ?? null, data.patient_id, data.visit_id, data.customer_id,
       holdStatus, data.hold_until, data.record_date,
       data.validation_passed, data.validation_errors_json ? JSON.stringify(data.validation_errors_json) : null,
-      data.document_required, data.message_type || null, data.preflight_batch_id || null,
+      data.document_required, data.message_type ?? null, data.preflight_batch_id ?? null,
     ]);
   },
 
@@ -2405,13 +2408,40 @@ export const holdQueueQueries = {
     `, [customerId]);
   },
 
+  /**
+   * Fetch preflight validation errors for a specific visit in a given preflight batch.
+   * Used by the detail drawer (/api/pending/[id]) to show per-field error breakdown.
+   */
   async getPreflightErrors(preflightBatchId: number, visitId: number) {
-    return query(`
-      SELECT *
+    return query<{
+      id: number;
+      error_code: string;
+      error_field: string | null;
+      error_segment: string | null;
+      error_message: string;
+      original_value: string | null;
+      valid_values_json: string | null;
+      fixed_value: string | null;
+      fixed_at: string | null;
+      status: string;
+      priority: number;
+    }>(`
+      SELECT
+        preflight_error_status.id,
+        preflight_error_status.error_code,
+        preflight_error_status.error_field,
+        preflight_error_status.error_segment,
+        preflight_error_status.error_message,
+        preflight_error_status.original_value,
+        preflight_error_status.valid_values_json,
+        preflight_error_status.fixed_value,
+        preflight_error_status.fixed_at::text AS fixed_at,
+        preflight_error_status.status,
+        preflight_error_status.priority
       FROM preflight_error_status
-      WHERE preflight_batch_id = $1
-        AND visit_id = $2
-      ORDER BY id
+      WHERE preflight_error_status.preflight_batch_id = $1
+        AND preflight_error_status.visit_id = $2
+      ORDER BY preflight_error_status.priority DESC, preflight_error_status.error_code
     `, [preflightBatchId, visitId]);
   },
 
@@ -2556,7 +2586,6 @@ export const holdQueueQueries = {
     `, [customerId, preflightBatchId]);
     return result.rowCount || 0;
   },
-
 };
 
 // ============================================
@@ -2618,56 +2647,135 @@ export const pipelineLockQueries = {
 };
 
 // ============================================
-// Staging Queries (SP simulation — NextGen round-trip)
+// Staging Queries (Migration 015 - NextGen Staging Tables)
+// Supports the /api/sp/* routes that simulate NextGen's stored-procedure
+// integration: SP writes to nextgen_staging_outbound, Pryzma reads and
+// POSTs to /api/v1/extract, results are written to nextgen_staging_inbound.
 // ============================================
 
 export const stagingQueries = {
-  async clearOutbound() {
-    await execute(`DELETE FROM sp_staging_outbound`);
-  },
-  async clearInbound() {
-    await execute(`DELETE FROM sp_staging_inbound`);
-  },
-  async insertOutbound(row: Record<string, any>) {
-    const keys = Object.keys(row);
-    const vals = Object.values(row);
-    const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
-    return queryOne(
-      `INSERT INTO sp_staging_outbound (${keys.join(', ')}) VALUES (${placeholders}) RETURNING *`,
-      vals,
-    );
-  },
+
+  /* ── Outbound (NextGen → Pryzma) ── */
+
   async getPendingOutbound() {
-    return query(`SELECT * FROM sp_staging_outbound WHERE status = 'pending' ORDER BY id`);
+    return query<Record<string, unknown>>(
+      `SELECT * FROM nextgen_staging_outbound WHERE status = 'pending' ORDER BY created_at ASC`
+    );
   },
+
+  async insertOutbound(row: Record<string, unknown>) {
+    const cols = Object.keys(row);
+    const vals = Object.values(row);
+    const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
+    return queryOne<{ id: number }>(
+      `INSERT INTO nextgen_staging_outbound (${cols.join(', ')}) VALUES (${placeholders}) RETURNING id`,
+      vals
+    );
+  },
+
   async updateOutboundStatus(id: number, status: string, errorMessage?: string) {
-    await execute(
-      `UPDATE sp_staging_outbound SET status = $1, error_message = $2, updated_at = NOW() WHERE id = $3`,
-      [status, errorMessage || null, id],
+    return execute(
+      `UPDATE nextgen_staging_outbound
+       SET status = $2,
+           error_message = COALESCE($3, error_message),
+           sent_at = CASE WHEN $2 = 'sent' THEN NOW() ELSE sent_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [id, status, errorMessage ?? null]
     );
   },
-  async getStatus() {
-    const outbound = await query(`SELECT status, COUNT(*)::int AS count FROM sp_staging_outbound GROUP BY status`);
-    const inbound = await query(`SELECT acknowledged, COUNT(*)::int AS count FROM sp_staging_inbound GROUP BY acknowledged`);
-    return { outbound, inbound };
+
+  async clearOutbound() {
+    return execute(`TRUNCATE TABLE nextgen_staging_outbound RESTART IDENTITY`);
   },
-  async insertInbound(data: Record<string, any>) {
-    const keys = Object.keys(data);
-    const vals = Object.values(data);
-    const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
-    return queryOne(
-      `INSERT INTO sp_staging_inbound (${keys.join(', ')}) VALUES (${placeholders}) RETURNING *`,
-      vals,
+
+  /* ── Inbound (Pryzma → NextGen) ── */
+
+  async insertInbound(data: {
+    consumer_id: string;
+    visit_number?: string | null;
+    message_type?: string | null;
+    submission_status: string;
+    error_field?: string | null;
+    error_segment?: string | null;
+    error_code?: string | null;
+    error_message?: string | null;
+    severity?: string | null;
+    current_value?: string | null;
+    valid_values?: string | null;
+    batch_id?: number | null;
+  }) {
+    return queryOne<{ id: number }>(
+      `INSERT INTO nextgen_staging_inbound (
+         consumer_id, visit_number, message_type, submission_status,
+         error_field, error_segment, error_code, error_message,
+         severity, current_value, valid_values, batch_id
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       RETURNING id`,
+      [
+        data.consumer_id, data.visit_number ?? null, data.message_type ?? null,
+        data.submission_status, data.error_field ?? null, data.error_segment ?? null,
+        data.error_code ?? null, data.error_message ?? null, data.severity ?? null,
+        data.current_value ?? null, data.valid_values ?? null, data.batch_id ?? null,
+      ]
     );
   },
+
   async getUnacknowledgedInbound() {
-    return query(`SELECT * FROM sp_staging_inbound WHERE acknowledged = FALSE ORDER BY id`);
+    return query<Record<string, unknown>>(
+      `SELECT * FROM nextgen_staging_inbound WHERE acknowledged = FALSE ORDER BY created_at DESC`
+    );
   },
-  async acknowledgeAll() {
-    await execute(`UPDATE sp_staging_inbound SET acknowledged = TRUE WHERE acknowledged = FALSE`);
-  },
+
   async acknowledgeInbound(id: number) {
-    await execute(`UPDATE sp_staging_inbound SET acknowledged = TRUE WHERE id = $1`, [id]);
+    return execute(
+      `UPDATE nextgen_staging_inbound
+       SET acknowledged = TRUE, acknowledged_at = NOW()
+       WHERE id = $1`,
+      [id]
+    );
+  },
+
+  async acknowledgeAll() {
+    return execute(
+      `UPDATE nextgen_staging_inbound
+       SET acknowledged = TRUE, acknowledged_at = NOW()
+       WHERE acknowledged = FALSE`
+    );
+  },
+
+  async clearInbound() {
+    return execute(`TRUNCATE TABLE nextgen_staging_inbound RESTART IDENTITY`);
+  },
+
+  /* ── Status summary ── */
+
+  async getStatus() {
+    const [outboundCounts, inboundCounts, lastRun] = await Promise.all([
+      query<{ status: string; count: string }>(
+        `SELECT status, COUNT(*) AS count FROM nextgen_staging_outbound GROUP BY status`
+      ),
+      queryOne<{ count: string }>(
+        `SELECT COUNT(*) AS count FROM nextgen_staging_inbound WHERE acknowledged = FALSE`
+      ),
+      queryOne<{ sent_at: string }>(
+        `SELECT MAX(sent_at)::text AS sent_at FROM nextgen_staging_outbound WHERE status = 'sent'`
+      ),
+    ]);
+
+    const counts: Record<string, number> = {};
+    for (const row of outboundCounts) {
+      counts[row.status] = parseInt(row.count, 10);
+    }
+
+    return {
+      pending_outbound: counts['pending'] ?? 0,
+      processing_outbound: counts['processing'] ?? 0,
+      sent_outbound: counts['sent'] ?? 0,
+      error_outbound: counts['error'] ?? 0,
+      unacknowledged_inbound: parseInt(inboundCounts?.count ?? '0', 10),
+      last_run_at: lastRun?.sent_at ?? null,
+    };
   },
 };
 

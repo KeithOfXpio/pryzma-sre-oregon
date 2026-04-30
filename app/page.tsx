@@ -733,8 +733,8 @@ export default function Dashboard() {
                 {loading ? '...' : card.value.toLocaleString()}
               </div>
               <div className="text-sm font-medium text-gray-900">{card.title}</div>
-              {card.subtitle && (
-                <div className="text-xs text-gray-500 mt-0.5">{card.subtitle}</div>
+              {(card as { subtitle?: string }).subtitle && (
+                <div className="text-xs text-gray-500 mt-0.5">{(card as { subtitle?: string }).subtitle}</div>
               )}
             </Link>
           </div>

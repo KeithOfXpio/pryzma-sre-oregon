@@ -760,7 +760,7 @@ export default function PendingDashboard() {
 
       {/* Page Header */}
       <PageHeader
-        title={isVIDES ? 'Pending Assessments' : 'Pending Messages'}
+        title={isVIDES ? 'VIDES Assessments Pending' : 'Pending Messages'}
         subtitle={isVIDES
           ? `VIDES assessments held ${holdDays} day${holdDays !== 1 ? 's' : ''} before SFTP upload to ${agencyName}`
           : `HL7 messages held ${holdDays} day${holdDays !== 1 ? 's' : ''} before submission to ${agencyName}`}
@@ -1654,24 +1654,36 @@ export default function PendingDashboard() {
               </dl>
             </div>
 
-            {/* Document Gate */}
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Document Gate</h3>
-              <div className="flex items-center gap-2">
-                {selectedRecord.document_gate === 'locked' || selectedRecord.document_gate === 'present' || selectedRecord.document_gate === 'not_required' || selectedRecord.document_locked_at ? (
-                  <>
-                    <StatusBadge status="passed" size="sm" label="Present" />
-                    {selectedRecord.document_locked_at && (
-                      <span className="text-xs text-[var(--text-muted)]">
-                        Locked {formatDateTime(selectedRecord.document_locked_at)}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <StatusBadge status="failed" size="sm" label="Not Present" />
-                )}
+            {/* Document Gate — ADT only. For VIDES, the assessment itself is the document. */}
+            {isVIDES ? (
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Assessment Document</h3>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status="passed" size="sm" label="Present" />
+                  <span className="text-xs text-[var(--text-muted)]">
+                    VIDES assessment is the submission document
+                  </span>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-2">Document Gate</h3>
+                <div className="flex items-center gap-2">
+                  {selectedRecord.document_gate === 'locked' || selectedRecord.document_gate === 'present' || selectedRecord.document_gate === 'not_required' || selectedRecord.document_locked_at ? (
+                    <>
+                      <StatusBadge status="passed" size="sm" label="Present" />
+                      {selectedRecord.document_locked_at && (
+                        <span className="text-xs text-[var(--text-muted)]">
+                          Locked {formatDateTime(selectedRecord.document_locked_at)}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <StatusBadge status="failed" size="sm" label="Not Present" />
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Patient Demographics (from detail endpoint) */}
             {selectedRecord.demographics && (

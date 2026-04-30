@@ -1358,7 +1358,7 @@ export default function PipelinePage() {
                 const filteredValidate = q
                   ? result.processedRecords.filter(p =>
                       isErrorSearch ? !p.isValid :
-                      isWarningSearch ? p.validationChecks.some((c: any) => !c.passed && c.severity === 'WARNING') :
+                      isWarningSearch ? p.validationChecks.some((c: { passed: boolean; severity: string }) => !c.passed && c.severity === 'WARNING') :
                       matchesSearch(q, [p.record.consumer_id, p.record.first_name, p.record.last_name, p.record.message_type || p.record.assessment_type || '', p.record.ssn || '', p.record.medicaid || ''])
                     )
                   : result.processedRecords;
@@ -1413,7 +1413,7 @@ export default function PipelinePage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {processed.validationChecks.map((check: any, idx: number) => (
+                              {processed.validationChecks.map((check: { passed: boolean; severity: string; rule_name: string; segment?: string; section?: string; field: string; expected: string; actual?: string; message?: string }, idx: number) => (
                                 <tr key={idx} className={`border-b ${
                                   !check.passed && check.severity === 'FATAL' ? 'bg-red-50' :
                                   !check.passed && check.severity === 'WARNING' ? 'bg-yellow-50' :
