@@ -51,26 +51,39 @@ export default function PageHeader({
   const { brandColor } = useRole();
   const barColor = accentColor ?? brandColor;
 
-  return (
-    <div className="bg-white rounded-lg shadow-md mb-6">
-      <div className="flex">
-        {/* Mode / brand accent bar */}
-        <div className="w-1 flex-shrink-0" style={{ backgroundColor: barColor }} />
+  /* When a mode-specific accentColor is passed the entire header gets that
+   * background color (matching the NavBar submission-type button treatment).
+   * Text and icons flip to white for contrast.  When no accentColor is
+   * passed the header stays white with the brand-color left bar. */
+  const colored = !!accentColor;
 
-        <div className="flex-1 flex items-center justify-between px-5 py-4">
+  return (
+    <div
+      className="rounded-lg shadow-md mb-6 overflow-hidden"
+      style={colored ? { backgroundColor: barColor } : undefined}
+    >
+      <div className="flex">
+        {/* Left accent bar — only shown on white (un-colored) headers */}
+        {!colored && (
+          <div className="w-1.5 flex-shrink-0 bg-white" style={{ backgroundColor: barColor }} />
+        )}
+
+        <div
+          className={`flex-1 flex items-center justify-between px-5 py-4 ${colored ? '' : 'bg-white'}`}
+        >
           {/* Left: icon + title block */}
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
-              <div className="flex-shrink-0 text-[var(--text-secondary)]">
+              <div className={`flex-shrink-0 ${colored ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
                 {icon}
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-xl font-semibold text-[var(--text-primary)] truncate">
+              <h1 className={`text-xl font-semibold truncate ${colored ? 'text-white' : 'text-[var(--text-primary)]'}`}>
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-sm text-[var(--text-secondary)] mt-0.5 truncate">
+                <p className={`text-sm mt-0.5 truncate ${colored ? 'text-white/75' : 'text-[var(--text-secondary)]'}`}>
                   {subtitle}
                 </p>
               )}
@@ -81,7 +94,11 @@ export default function PageHeader({
           <div className="flex items-center gap-2 flex-shrink-0 ml-4">
             <Link
               href={backHref}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-surface-muted rounded transition-colors"
+              className={`inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded transition-colors ${
+                colored
+                  ? 'text-white/80 hover:text-white hover:bg-white/15'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-surface-muted'
+              }`}
             >
               <ArrowLeftIcon className="w-3.5 h-3.5" />
               {backLabel}

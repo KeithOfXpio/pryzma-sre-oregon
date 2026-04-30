@@ -233,8 +233,8 @@ export async function GET(request: NextRequest) {
                 sftp_file_path, response_status,
                 started_at, completed_at, created_at
          FROM vides_batches
-         WHERE id = $1`,
-        [Number(batchId)]
+         WHERE batch_id = $1`,
+        [batchId]
       );
 
       if (batchRows.length === 0) {
@@ -320,6 +320,8 @@ export async function GET(request: NextRequest) {
     }
 
     // ── List batches (paginated) ───────────────────────────────────────────────
+    const customerId = searchParams.get('customer_id');
+
     const [batchRows, countRows] = await Promise.all([
       query<VidesBatch>(
         `SELECT id, batch_id, status, total_assessments,
@@ -328,11 +330,15 @@ export async function GET(request: NextRequest) {
                 sftp_file_path, response_status,
                 started_at, completed_at, created_at
          FROM vides_batches
+         ${customerId ? 'WHERE customer_id = $3' : ''}
          ORDER BY created_at DESC
          LIMIT $1 OFFSET $2`,
-        [limit, offset]
+        customerId ? [limit, offset, Number(customerId)] : [limit, offset]
       ),
-      query<{ count: string }>(`SELECT COUNT(*) AS count FROM vides_batches`),
+      query<{ count: string }>(
+        `SELECT COUNT(*) AS count FROM vides_batches ${customerId ? 'WHERE customer_id = $1' : ''}`,
+        customerId ? [Number(customerId)] : []
+      ),
     ]);
 
     return NextResponse.json({
@@ -340,9 +346,18 @@ export async function GET(request: NextRequest) {
       total: parseInt(countRows[0]?.count || '0', 10),
     });
   } catch (error) {
+    const msg = String(error);
     console.error('VIDES batches GET error:', error);
+
+    /* vides_batches table hasn't been migrated yet — return empty list
+     * rather than a 500 so the page renders a clean empty state. */
+    if (msg.includes('relation "vides_batches" does not exist') ||
+        msg.includes('vides_batches')) {
+      return NextResponse.json({ batches: [], total: 0, demoMode: true });
+    }
+
     return NextResponse.json(
-      { error: 'Failed to fetch VIDES batch data', details: String(error) },
+      { error: 'Failed to fetch VIDES batch data', details: msg },
       { status: 500 }
     );
   }

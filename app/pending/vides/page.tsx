@@ -115,6 +115,14 @@ const STATUS_COLORS: Record<string, string> = {
   auto_released:      'gray',
 };
 
+const STATUS_ROW_BG: Record<string, string> = {
+  holding:            'bg-yellow-50 hover:bg-yellow-100',
+  flagged_for_review: 'bg-red-50    hover:bg-red-100',
+  ready_to_release:   'bg-green-50  hover:bg-green-100',
+  manually_released:  'bg-blue-50   hover:bg-blue-100',
+  auto_released:      'bg-gray-50   hover:bg-gray-100',
+};
+
 const PAGE_SIZE = 25;
 
 /* ── Helpers ────────────────────────────────────────────────────────── */
@@ -311,7 +319,7 @@ export default function VidesPendingPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <PageHeader
         icon={<ClockIcon className="w-7 h-7" />}
-        title="VIDES Assessment Hold Queue"
+        title="VIDES Assessment Pending"
         subtitle="Review held assessments and release for SFTP submission to WaMS"
         accentColor={color ?? '#065f46'}
         backHref="/pipeline/vides"
@@ -432,7 +440,7 @@ export default function VidesPendingPage() {
               return (
                 <div key={group.patient_id} className="border-b border-gray-100 last:border-0">
                   {/* Group row */}
-                  <div className="grid grid-cols-[auto_1fr_140px_140px_120px_180px] gap-4 px-4 py-3 hover:bg-gray-50 transition-colors items-center">
+                  <div className={`grid grid-cols-[auto_1fr_140px_140px_120px_180px] gap-4 px-4 py-3 transition-colors items-center ${STATUS_ROW_BG[group.worst_status] ?? 'bg-white hover:bg-gray-50'}`}>
                     {/* Expand toggle */}
                     <button
                       onClick={() => toggleGroup(group.patient_id)}
@@ -673,7 +681,7 @@ function ExpandedAssessmentRows({
 
         return (
           <div key={a.id} className="border-t border-gray-100 first:border-0">
-            <div className="grid grid-cols-[32px_1fr_120px_100px_100px_200px] gap-3 px-8 py-2.5 items-center">
+            <div className={`grid grid-cols-[32px_1fr_120px_100px_100px_200px] gap-3 px-8 py-2.5 items-center ${STATUS_ROW_BG[a.hold_status] ?? 'bg-white hover:bg-gray-50'}`}>
               <div />
               <div>
                 <div className="text-sm font-medium text-gray-700">{a.record_id}</div>
