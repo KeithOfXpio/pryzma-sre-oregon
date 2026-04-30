@@ -735,6 +735,11 @@ export default function PipelinePage() {
       if (data.processedRecords?.length > 0) {
         setExpandedRecords(new Set([data.processedRecords[0].record.patient_id]));
       }
+
+      // Refresh the ETL status card after the pipeline completes so it
+      // reflects the current state (especially important in preflight mode
+      // where record status is unchanged and the count should remain non-zero).
+      await fetchEtlStatus(isVIDES);
     } catch (error) {
       console.error('Pipeline error:', error);
       addActivity('load', 'Pipeline error occurred', 'error', String(error));
