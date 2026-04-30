@@ -14,6 +14,11 @@ import {
   List,
   Bot,
   ArrowRightLeft,
+  Wifi,
+  RefreshCw,
+  Map,
+  ClipboardList,
+  Database,
 } from 'lucide-react';
 
 interface Endpoint {
@@ -269,6 +274,476 @@ GET /api/v1/submission-status?api_key=xxx&since=2026-03-25T00:00:00Z&format=csv`
           'Auth: X-API-Key header required',
           'Supports ?since=<ISO timestamp> and ?limit=N (default 200, max 1000)',
           'Prefer /api/v1/submission-status for new integrations — has extraction_id support and CSV format',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Connectivity Checks',
+    description: 'Test live connections to DBHDS ADT API and WaMS SFTP — no data submitted',
+    icon: Wifi,
+    iconColor: 'text-sky-600',
+    basePath: '/api/dbhds · /api/wams',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/dbhds/adt/test-connection',
+        description: 'Test DBHDS ADT API auth — exchanges credentials for a bearer token without submitting any records',
+        response: {
+          description: 'Auth token exchange result',
+          example: `{
+  "connected": true,
+  "tokenExchangeMs": 312,
+  "expiresAt": "2026-04-30T14:00:00Z",
+  "endpoint": "https://biapit.dbhds.virginia.gov/auth",
+  "customerId": 1,
+  "timestamp": "2026-04-30T13:00:00.000Z"
+}`,
+        },
+        notes: [
+          'No data is submitted — only the OAuth token exchange is exercised',
+          'forceFresh=true bypasses the cached token and forces a fresh exchange',
+          'customerId param reserved for future multi-customer credential lookups',
+          'Returns connected: false with an error message if credentials are wrong or endpoint is unreachable',
+          'DBHDS credentials rotate every 90 days — use this after each rotation to confirm the new secrets work',
+          'Useful during onboarding: run this before attempting any ADT submission to rule out auth issues',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/wams/test-connection',
+        description: 'Test WaMS SFTP connectivity — connects to DBHDS WaMS server and lists the root directory',
+        response: {
+          description: 'SFTP connection result with server directory layout',
+          example: `{
+  "success": true,
+  "stage": "connection",
+  "message": "Connected to uat.wamsvirginia.org:22 as pryzma_user",
+  "config": {
+    "host": "uat.wamsvirginia.org",
+    "port": 22,
+    "username": "pryzma_user",
+    "inboundPath": "/VIDES/Inbound"
+  },
+  "serverLayout": {
+    "rootFolders": ["VIDES"],
+    "subfolders": {
+      "/VIDES": ["Inbound", "Outbound", "Archive"]
+    },
+    "note": "Confirm that inboundPath matches one of the folders listed above."
+  }
+}`,
+        },
+        notes: [
+          'No files are read or written — connection and directory listing only',
+          'If stage: "credentials" — DBHDS_WAMS_SFTP_HOST / _USERNAME / _PASSWORD env vars are missing or invalid',
+          'If stage: "connection" with success: false — SFTP server unreachable (check IP allowlist with DBHDS)',
+          'serverLayout.rootFolders shows actual folder names on the server — verify these match inboundPath exactly (watch for en-dashes vs hyphens in folder names)',
+          'Run this to confirm Railway outbound IP has been allowlisted by DBHDS before first VIDES submission',
+          'customerId=1 defaults to Fairfax CSB credentials',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'ETL & Scan',
+    description: 'Detect pending ADT changes and VIDES assessments ready for submission',
+    icon: RefreshCw,
+    iconColor: 'text-emerald-600',
+    basePath: '/api/etl',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/etl/patients',
+        description: 'List patients with their latest visit, ZAA, and submission status — the ETL working set',
+        response: {
+          description: 'Patient records with visit context and pending status',
+          example: `{
+  "patients": [
+    {
+      "id": 1,
+      "consumer_id": "CSB-12345",
+      "first_name": "John",
+      "last_name": "Smith",
+      "date_of_birth": "1985-03-15",
+      "message_type": "A01",
+      "admission_date": "2026-04-01",
+      "discharge_date": null,
+      "last_submitted_type": null,
+      "last_submitted_at": null
+    }
+  ],
+  "count": 1
+}`,
+        },
+        notes: [
+          'Returns all patients with at least one visit record',
+          'message_type reflects the pending change type (A01/A03/A08)',
+          'last_submitted_type is null if the record has never been submitted to DBHDS',
+        ],
+      },
+      {
+        method: 'POST',
+        path: '/api/etl/scan',
+        description: 'ADT scan — detects patients updated since last sync and creates change_log entries for A01/A03/A08 processing',
+        response: {
+          description: 'Scan results with counts by message type',
+          example: `{
+  "success": true,
+  "recordsDetected": 7,
+  "a01Count": 2,
+  "a03Count": 1,
+  "a08Count": 4,
+  "newlyDetected": 3,
+  "durationMs": 218,
+  "message": "Detected 3 new change(s). Total pending: 7 records (2 A01, 1 A03, 4 A08)",
+  "demoMode": false,
+  "scanDetails": {
+    "tablesScanned": 2,
+    "tables": [
+      { "table": "change_log", "query": "SELECT pending changes", "records": 7, "changes": 7, "duration": 109 },
+      { "table": "patients",   "query": "SELECT updated since last sync", "records": 3, "changes": 3, "duration": 109 }
+    ],
+    "changedRecords": [
+      { "id": 1, "type": "A01", "reason": "ETL_SCAN: John Smith (CSB-12345)" }
+    ]
+  }
+}`,
+        },
+        notes: [
+          'Scans patients table for records updated since the last etl_sync_status entry',
+          'New changes are written to change_log with processed = FALSE',
+          'recordsDetected reflects ALL pending change_log entries (new + previously detected)',
+          'newlyDetected counts only records added by this scan run',
+          'Run this before the ADT pipeline to ensure all recent changes are queued',
+          'In demo mode (no database), returns simulated NextGen table scan results',
+        ],
+      },
+      {
+        method: 'POST',
+        path: '/api/etl/scan/vides',
+        description: 'VIDES scan — queries vides_adult/child/infant_assessments for records with status = pending',
+        response: {
+          description: 'VIDES pending assessment counts by age group',
+          example: `{
+  "success": true,
+  "recordsDetected": 5,
+  "adultCount": 3,
+  "childCount": 2,
+  "infantCount": 0,
+  "durationMs": 145,
+  "message": "Total pending: 5 records (3 Adult, 2 Child)",
+  "demoMode": false,
+  "scanDetails": {
+    "tablesScanned": 3,
+    "tables": [
+      { "table": "vides_adult_assessments",  "query": "SELECT WHERE status = 'pending'", "records": 3, "changes": 3, "duration": 145 },
+      { "table": "vides_child_assessments",  "query": "SELECT WHERE status = 'pending'", "records": 2, "changes": 2, "duration": 145 },
+      { "table": "vides_infant_assessments", "query": "SELECT WHERE status = 'pending'", "records": 0, "changes": 0, "duration": 145 }
+    ],
+    "changedRecords": [
+      { "id": 1, "type": "adult", "reason": "ETL_SCAN: Jane Doe (CSB-99001)" }
+    ]
+  }
+}`,
+        },
+        notes: [
+          'Separate from the ADT scan — VIDES assessments have their own tables and lifecycle',
+          'Scans vides_adult_assessments, vides_child_assessments, and vides_infant_assessments',
+          'Age classification: infant < 3 years, child 3–17, adult ≥ 18',
+          'Only records with status = \'pending\' are returned — submitted/failed records are excluded',
+          'Run this before the VIDES pipeline to confirm pending assessments are queued',
+          'In demo mode (no database), returns 4 simulated pending records (2 Adult, 2 Child)',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'VIDES Pipeline',
+    description: 'VIDES assessment submission to DBHDS WaMS via SFTP JSON upload',
+    icon: ClipboardList,
+    iconColor: 'text-violet-600',
+    basePath: '/api/pipeline/vides',
+    endpoints: [
+      {
+        method: 'POST',
+        path: '/api/pipeline/preflight/vides',
+        description: 'Pre-flight validation for VIDES assessments — validates all pending records without uploading to WaMS',
+        response: {
+          description: 'Preflight results with validation errors per assessment type',
+          example: `{
+  "success": true,
+  "preflightId": "VIDES-PF-20260430-110000",
+  "totalRecords": 5,
+  "validRecords": 4,
+  "errorRecords": 1,
+  "adultCount": 3,
+  "childCount": 2,
+  "errors": [
+    {
+      "patient_id": 2,
+      "consumer_id": "CSB-99002",
+      "patient_name": "Bob Jones",
+      "assessment_type": "child",
+      "error_field": "txt_assessment_date",
+      "error_message": "Assessment date is required",
+      "priority": "FATAL"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Validates pending VIDES assessments without uploading any files to WaMS SFTP',
+          'Use before the 3pm VIDES submission run to catch errors early',
+          'FATAL errors block that record from submission; WARNINGs are flagged but allowed',
+        ],
+      },
+      {
+        method: 'POST',
+        path: '/api/pipeline/vides',
+        description: 'Execute VIDES submission pipeline — builds WaMS JSON, uploads to DBHDS SFTP, marks assessments submitted',
+        requestBody: {
+          description: 'Optional filter parameters',
+          example: `{
+  "customerId": 1,
+  "videsType": "adult"
+}
+// Omit videsType to process all pending types (adult + child + infant)`,
+        },
+        response: {
+          description: 'Submission results with per-file upload status',
+          example: `{
+  "success": true,
+  "batchId": "VIDES-BATCH-20260430-150000",
+  "totalRecords": 5,
+  "submitted": 5,
+  "failed": 0,
+  "files": [
+    {
+      "fileName": "VIDES_Adult_20260430_150000.json",
+      "recordCount": 3,
+      "uploadStatus": "success",
+      "remotePath": "/VIDES/Inbound/VIDES_Adult_20260430_150000.json"
+    },
+    {
+      "fileName": "VIDES_Child_20260430_150000.json",
+      "recordCount": 2,
+      "uploadStatus": "success",
+      "remotePath": "/VIDES/Inbound/VIDES_Child_20260430_150000.json"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Builds one JSON file per assessment type (adult, child, infant) using the WaMS q_* key schema',
+          'Uploads files to DBHDS WaMS SFTP server — requires DBHDS_WAMS_SFTP_* env vars to be set',
+          'Run /api/wams/test-connection first to confirm SFTP connectivity before first production run',
+          'Assessment records are marked submitted after successful upload',
+          'PRYZMA_ENV_MODE=preflight suppresses upload and returns the JSON payload for review instead',
+          'videsType filter processes only one age group — omit to process all pending',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Field Lineage',
+    description: 'Data journey explorer — trace any field from EHR source through Pryzma storage to state agency output',
+    icon: Map,
+    iconColor: 'text-amber-600',
+    basePath: '/api/field-lineage',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/field-lineage?ehr_system=NextGen',
+        description: 'EHR source lineage — where each field comes from in the NextGen API or database',
+        response: {
+          description: 'Fields with EHR source location and transform type',
+          example: `{
+  "ehr_system": "NextGen",
+  "segment": "all",
+  "search": null,
+  "field_count": 42,
+  "fields": [
+    {
+      "pryzma_table": "patients",
+      "pryzma_column": "date_of_birth",
+      "display_name": "Date of Birth",
+      "data_type": "date",
+      "hl7_segment": "PID",
+      "ehr_api_field": "dateOfBirth",
+      "ehr_source_location": "Person > Demographics",
+      "ehr_source_field": "dateOfBirth",
+      "transform_type": "date_format"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Add &segment=ZAA to filter to a single HL7 segment',
+          'Add &search=drug to filter by field name, column name, or source location',
+          'Returns only fields that have an active NextGen mapping in ehr_field_mappings',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/field-lineage?agency_id=1&format=hl7_v28',
+        description: 'Agency output lineage — which HL7 position each Pryzma field occupies in the DBHDS submission',
+        response: {
+          description: 'Fields with target segment, field name, and position',
+          example: `{
+  "agency_id": 1,
+  "target_format": "hl7_v28",
+  "segment": "all",
+  "field_count": 38,
+  "fields": [
+    {
+      "target_segment": "ZAA",
+      "target_field": "ZAA.7",
+      "target_position": 7,
+      "required_by_agency": true,
+      "pryzma_table": "zaa_segments",
+      "pryzma_column": "gender_code",
+      "display_name": "Gender"
+    }
+  ]
+}`,
+        },
+        notes: [
+          'format must be hl7_v28 for DBHDS ADT submissions or vides_json for VIDES',
+          'Add &segment=ZAA to filter to a specific HL7 segment',
+          'required_by_agency flags fields DBHDS will reject if absent',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/field-lineage?ehr_system=NextGen&agency_id=1',
+        description: 'End-to-end ADT lineage — full journey from NextGen source to DBHDS HL7 position for every field',
+        response: {
+          description: 'Combined EHR + Pryzma + agency mapping per field',
+          example: `{
+  "ehr_system": "NextGen",
+  "agency_id": 1,
+  "field_count": 45,
+  "lineage": [
+    {
+      "ehr_source_location": "Person > Demographics",
+      "ehr_source_field": "dateOfBirth",
+      "ehr_api_field": "dateOfBirth",
+      "transform_type": "date_format",
+      "display_name": "Date of Birth",
+      "pryzma_table": "patients",
+      "pryzma_column": "date_of_birth",
+      "target_segment": "PID",
+      "target_field": "PID.7",
+      "target_position": 7,
+      "required_by_agency": true
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Excludes VIDES assessment tables — ADT fields only',
+          'Fields with no EHR mapping show null for ehr_source_* columns',
+          'Fields with no agency mapping show null for target_* columns',
+          'Add &search=term to filter across all column names and field names',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/field-lineage?submission_type=vides&vides_type=adult',
+        description: 'VIDES Adult end-to-end lineage — NextGen form field → vides_adult_assessments column → WaMS JSON q_* key',
+        response: {
+          description: 'VIDES field mapping with WaMS JSON keys and section grouping',
+          example: `{
+  "submission_type": "vides",
+  "vides_type": "adult",
+  "pryzma_table": "vides_adult_assessments",
+  "field_count": 64,
+  "lineage": [
+    {
+      "ehr_source_location": "NextGen VIDES Adult Form",
+      "ehr_source_field": "opt_hs_med_admin",
+      "ehr_api_field": "opt_hs_med_admin",
+      "transform_type": "direct",
+      "display_name": "Medication Administration",
+      "pryzma_table": "vides_adult_assessments",
+      "pryzma_column": "opt_hs_med_admin",
+      "target_segment": "S1: Health Supports",
+      "target_field": "q_1a",
+      "target_position": 1,
+      "required_by_agency": true
+    }
+  ]
+}`,
+        },
+        notes: [
+          'vides_type: adult | child (infant not yet available — pending NextGen template)',
+          'target_segment contains the WaMS section label (e.g. "S1: Health Supports") used as a grouping key in the Field Lineage UI',
+          'target_field is the WaMS JSON q_* key (e.g. q_1a)',
+          'Add &search=term to filter by field name, column name, or WaMS key',
+          'Child fields use ordinal column names (opt_cat1_hs_question1_rating) that map to the same q_* keys as adult',
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Customers & Lookups',
+    description: 'Customer configuration and agency-scoped code table values',
+    icon: Database,
+    iconColor: 'text-slate-600',
+    basePath: '/api/customers · /api/lookups',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/api/customers',
+        description: 'List all configured customers with their agency and submission format',
+        response: {
+          description: 'Array of customer records',
+          example: `{
+  "customers": [
+    {
+      "id": 1,
+      "code": "fairfax_csb",
+      "name": "Fairfax-Falls Church CSB",
+      "short_name": "Fairfax CSB",
+      "agency_id": 1,
+      "state_code": "VA",
+      "ehr_system": "NextGen",
+      "submission_format": "hl7_v28",
+      "agency_reporting_code": "23A",
+      "active": true
+    }
+  ]
+}`,
+        },
+        notes: [
+          'Admin users see all customers; non-admin users see only their assigned customer',
+          'agency_reporting_code is the code sent in HL7 MSH-4 and used to match API keys',
+          'submission_format determines which builder is used: hl7_v28 (ADT) or akaims_csv',
+        ],
+      },
+      {
+        method: 'GET',
+        path: '/api/lookups?agency_id=1&table=gender',
+        description: 'Get valid code values for a single agency code table (e.g. gender, race, drug_type_primary)',
+        response: {
+          description: 'Code values for the requested table',
+          example: `{
+  "table": "gender",
+  "agency_id": 1,
+  "values": [
+    { "code": "01A", "description": "Male",          "display_text": "Male",          "sort_order": 1,  "active": true },
+    { "code": "02A", "description": "Female",        "display_text": "Female",        "sort_order": 2,  "active": true },
+    { "code": "97A", "description": "Other",         "display_text": "Other",         "sort_order": 97, "active": true },
+    { "code": "98A", "description": "Not Collected", "display_text": "Not Collected", "sort_order": 98, "active": true }
+  ]
+}`,
+        },
+        notes: [
+          'Omit &table= to get all code tables for the agency in a single response',
+          'Values are agency-scoped — different agencies may have different valid codes for the same field',
+          'Used by the admission form dropdowns and validation rule enforcement',
+          'Common table names: gender, race, hispanic_origin, referral_source, employment_status, drug_type_primary, smi_sed_status, pregnant_status, insurance_type, type_of_residence',
         ],
       },
     ],
