@@ -33,6 +33,10 @@ interface PageHeaderProps {
   actions?: React.ReactNode;
   backHref?: string;
   backLabel?: string;
+  /** Override the left accent bar color. Defaults to customer brandColor.
+   *  Pass the submission-type color (from useSubmissionType().color) on
+   *  mode-specific pages (VIDES, ADT, ISP) so the bar reflects the active mode. */
+  accentColor?: string;
 }
 
 export default function PageHeader({
@@ -42,14 +46,16 @@ export default function PageHeader({
   actions,
   backHref = '/',
   backLabel = 'Dashboard',
+  accentColor,
 }: PageHeaderProps) {
   const { brandColor } = useRole();
+  const barColor = accentColor ?? brandColor;
 
   return (
     <div className="bg-white rounded-lg shadow-md mb-6">
       <div className="flex">
-        {/* Brand color bar */}
-        <div className="w-1 flex-shrink-0" style={{ backgroundColor: brandColor }} />
+        {/* Mode / brand accent bar */}
+        <div className="w-1 flex-shrink-0" style={{ backgroundColor: barColor }} />
 
         <div className="flex-1 flex items-center justify-between px-5 py-4">
           {/* Left: icon + title block */}
