@@ -251,25 +251,32 @@ VIDES is implemented first because it is the only end-to-end path today. The pat
 ### Phase 4 — VIDES library
 13. Extract VIDES-specific logic from route handlers into `lib/vides/` modules as natural seams appear
 
-### Phase 5 — Old pages removed
-14. Delete monolithic `/app/pipeline/page.tsx` VIDES branches once Phase 2 routes pass smoke tests
-15. Delete monolithic `/app/pending/page.tsx` VIDES branches
+### Phase 5 — ADT pages (after NextGen transport decision)
+14. `/app/pipeline/adt/page.tsx` — extracted from monolithic `/app/pipeline/page.tsx` while it still exists
+15. `/app/preflight/adt/page.tsx` — extracted from inline preflight panel
+16. `/app/pending/adt/page.tsx` — extracted from monolithic `/app/pending/page.tsx` while it still exists
+17. `/app/batches/adt/page.tsx` — new
 
-### Phase 6 — ADT pages (after NextGen transport decision)
-16. `/app/pipeline/adt/page.tsx`
-17. `/app/preflight/adt/page.tsx`
-18. `/app/pending/adt/page.tsx`
-19. `/app/batches/adt/page.tsx`
+### Phase 6 — ADT API routes
+18. `/api/adt/pipeline/route.ts` — from `/api/pipeline`
+19. `/api/adt/preflight/route.ts` — from `/api/pipeline/preflight`
+20. `/api/adt/pending/route.ts` — from `/api/pending`
+21. `/api/adt/nak/route.ts` — from `/api/pipeline/nak`
+22. `/api/adt/batches/route.ts` — from `/api/batches`
 
-### Phase 7 — ADT API routes
-20. `/api/adt/pipeline/route.ts` — from `/api/pipeline`
-21. `/api/adt/preflight/route.ts` — from `/api/pipeline/preflight`
-22. `/api/adt/pending/route.ts` — from `/api/pending`
-23. `/api/adt/nak/route.ts` — from `/api/pipeline/nak`
-24. `/api/adt/batches/route.ts` — from `/api/batches`
+### Phase 7 — Monolithic pages and old routes deleted
+Both VIDES (Phases 2–4) and ADT (Phases 5–6) are fully extracted before anything is deleted.
+The monolithic files serve as source material for both extractions — delete only after both are live.
+
+23. Delete `/app/pipeline/page.tsx` — both paths now have dedicated pages
+24. Delete `/app/pending/page.tsx` — both paths now have dedicated pages
+25. Delete old API routes: `/api/pipeline`, `/api/pipeline/preflight`, `/api/pipeline/nak`,
+    `/api/pending`, `/api/pending/[id]`, `/api/batches`, `/api/batches/[id]`
+26. Delete old VIDES API routes: `/api/pipeline/vides`, `/api/pipeline/preflight/vides`,
+    `/api/pending/vides`, `/api/wams/`, `/api/batches/vides`
 
 ### Phase 8 — Shared admin
-25. `/app/admin/submission-status/page.tsx` — Agency Submission Status page
+27. `/app/admin/submission-status/page.tsx` — Agency Submission Status page
 
 ---
 
@@ -314,8 +321,8 @@ VIDES is implemented first because it is the only end-to-end path today. The pat
 | `lib/submission-type-context.tsx` | Refactor to route reader; remove `setCurrentType()`; add `color` from DB |
 | `components/NavBar.tsx` | Mode-specific links; mode switcher as navigation; Admin menu unchanged |
 | `components/ui/PageHeader.tsx` | Accept optional `color` prop for background |
-| `app/pipeline/page.tsx` | VIDES branches removed (Phase 5); eventually ADT-only or redirect |
-| `app/pending/page.tsx` | VIDES branches removed (Phase 5); eventually ADT-only or redirect |
+| `app/pipeline/page.tsx` | Deleted in Phase 7 — serves as source for both VIDES (Phase 2) and ADT (Phase 5) extractions; untouched until both are live |
+| `app/pending/page.tsx` | Deleted in Phase 7 — same rationale as pipeline page |
 
 ---
 
@@ -357,7 +364,7 @@ VIDES is implemented first because it is the only end-to-end path today. The pat
 
 3. **No new `if (isVIDES)` branches.** If you find yourself writing `if (isVIDES)` in a new page or route, stop. The conditional belongs in the URL, not in an `if` statement.
 
-4. **Old routes must not be deleted until new routes pass smoke tests.** Run `npm run build` after each phase. A failing build is a blocker.
+4. **Nothing is deleted until both VIDES and ADT extractions are complete (Phase 7).** The monolithic pages are the source material for both paths. Deleting them before ADT pages are extracted means building ADT from scratch. Run `npm run build` after each phase. A failing build is a blocker.
 
 5. **API consumers (pages) update their fetch URLs in the same commit as the new route.** Never leave a page pointing at a deleted route.
 
