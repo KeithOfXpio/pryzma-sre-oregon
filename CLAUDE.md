@@ -658,3 +658,73 @@ When writing or modifying any SQL (views, stored procedures, migration scripts, 
 | Field Catalog | Central registry of every field Pryzma knows about (`field_catalog` table) |
 | Field Lineage | End-to-end data journey: EHR source → Pryzma column → state agency output |
 | validation_key | Bridge column mapping canonical DB names to SHORT validation keys |
+
+---
+
+## 11. Coding Standards & Conventions
+
+### SQL — Aliases & Qualification
+
+**Table aliases must be meaningful.** Use the full table name or a descriptive English word. Never use single-letter aliases (`a`, `b`, `p`) or cryptic abbreviations (`fc`, `efm`, `afm`, `ct`).
+
+```sql
+-- WRONG
+SELECT a.id, b.name
+FROM field_catalog a
+JOIN ehr_field_mappings b ON b.field_catalog_id = a.id;
+
+-- RIGHT
+SELECT catalog.field_catalog_id, ehr_mapping.source_field_name
+FROM field_catalog         AS catalog
+JOIN ehr_field_mappings    AS ehr_mapping  ON ehr_mapping.field_catalog_id = catalog.field_catalog_id;
+```
+
+**Every column must be table-qualified in any query that touches more than one table.** Do not rely on implicit resolution — always prefix with the alias.
+
+**JOIN conditions must read as English.** `ON ehr_mapping.field_catalog_id = catalog.field_catalog_id` is self-documenting. `ON b.id = a.id` is not.
+
+### SQL — Migration Scripts (DBeaver Compatibility)
+
+Migration files run in DBeaver by developers as well as by automated tooling. DBeaver's statement splitter halts execution silently when it encounters `--` line comments inside a multi-statement script.
+
+**Rules:**
+- Place a single `/* */` block comment at the very top of each migration file (description + date + author).
+- **No `--` comments anywhere inside the script body.** This includes inside `VALUES(...)` blocks, after column definitions, and between statements.
+- Use `/* inline comment */` if a comment is necessary mid-statement.
+
+```sql
+/* Migration 028 — Add customer_submission_types table — 2026-04-30 */
+
+CREATE TABLE customer_submission_types (
+    customer_submission_type_id SERIAL PRIMARY KEY,
+    customer_id                 INTEGER NOT NULL REFERENCES customers(id),
+    submission_type_code        VARCHAR(20) NOT NULL  /* 'ADT_HL7' | 'VIDES' | 'ISP' */
+);
+```
+
+### SQL — Schema Naming Conventions
+
+**Table names are plural** (`patients`, `agency_code_tables`, `validation_rules`, `customer_submission_types`).
+
+**Primary key columns follow `{singular_table_name}_id`** (e.g., `patient_id`, `agency_code_table_id`, `validation_rule_id`). This makes every PK self-documenting and eliminates `ON a.id = b.id` ambiguity.
+
+- All **new tables** created after 2026-04-30 must use `{singular_table_name}_id` for the PK.
+- Existing tables retain their `id` PK column — a bulk rename is deferred to a future cleanup migration (tracked separately) due to the volume of SQL and TypeScript references involved.
+
+**Foreign key columns** already follow `{singular}_id` (e.g., `field_catalog_id`, `agency_id`, `patient_id`). Maintain this.
+
+### API Routes — No Sample Data in Live Handlers
+
+Routes that have corresponding real database tables must query the database. Sample/stub data generators may remain in the file for reference but **must not be called** by the live GET/POST handlers.
+
+Pattern required for any route that touches the database:
+
+```typescript
+const dbAvailable = await isDatabaseAvailable();
+if (!dbAvailable) {
+  return NextResponse.json({ ...zeroCountFallback, demoMode: true });
+}
+// real queries here
+```
+
+`demoMode: true` signals to the UI that the response is a fallback. Zero-count fallbacks are preferred over fictional patient data — never return made-up consumer IDs or names in a production route.
