@@ -57,42 +57,67 @@ export async function POST() {
   }
 
   try {
-    // Query VIDES-eligible patients (have DOB, required for assessment type routing)
-    const patients = await query<{
-      id: number;
+    // Query VIDES assessment tables (not patients directly) — only patients
+    // who actually have a pending VIDES assessment record qualify.
+    type AssessmentRow = {
+      patient_id: number;
       consumer_id: string;
       first_name: string;
       last_name: string;
       date_of_birth: string;
-    }>(
-      `SELECT id, consumer_id, first_name, last_name, date_of_birth
-       FROM patients
-       WHERE date_of_birth IS NOT NULL
-       ORDER BY id DESC
-       LIMIT 100`
-    );
+      assessment_type: string;
+    };
 
-    let adultCount  = 0;
-    let childCount  = 0;
-    let infantCount = 0;
+    const [adultRows, childRows, infantRows] = await Promise.all([
+      query<AssessmentRow>(
+        `SELECT p.id AS patient_id, p.consumer_id, p.first_name, p.last_name,
+                p.date_of_birth, 'adult' AS assessment_type
+         FROM vides_adult_assessments va
+         JOIN patients p ON p.id = va.patient_id
+         WHERE va.status = 'pending'
+         ORDER BY va.id`
+      ),
+      query<AssessmentRow>(
+        `SELECT p.id AS patient_id, p.consumer_id, p.first_name, p.last_name,
+                p.date_of_birth, 'child' AS assessment_type
+         FROM vides_child_assessments vc
+         JOIN patients p ON p.id = vc.patient_id
+         WHERE vc.status = 'pending'
+         ORDER BY vc.id`
+      ),
+      query<AssessmentRow>(
+        `SELECT p.id AS patient_id, p.consumer_id, p.first_name, p.last_name,
+                p.date_of_birth, 'infant' AS assessment_type
+         FROM vides_infant_assessments vi
+         JOIN patients p ON p.id = vi.patient_id
+         WHERE vi.status = 'pending'
+         ORDER BY vi.id`
+      ),
+    ]);
 
-    const changedRecords: Array<{ id: number; type: string; reason: string }> = [];
+    const adultCount  = adultRows.length;
+    const childCount  = childRows.length;
+    const infantCount = infantRows.length;
 
-    for (const p of patients) {
-      const type = getAssessmentType(p.date_of_birth);
-      switch (type) {
-        case 'adult':  adultCount++;  break;
-        case 'child':  childCount++;  break;
-        case 'infant': infantCount++; break;
-      }
-      changedRecords.push({
-        id: p.id,
-        type,
-        reason: `ETL_SCAN: ${p.first_name} ${p.last_name} (${p.consumer_id})`,
-      });
-    }
+    const changedRecords: Array<{ id: number; type: string; reason: string }> = [
+      ...adultRows.map(r => ({
+        id: r.patient_id,
+        type: 'adult',
+        reason: `ETL_SCAN: ${r.first_name} ${r.last_name} (${r.consumer_id})`,
+      })),
+      ...childRows.map(r => ({
+        id: r.patient_id,
+        type: 'child',
+        reason: `ETL_SCAN: ${r.first_name} ${r.last_name} (${r.consumer_id})`,
+      })),
+      ...infantRows.map(r => ({
+        id: r.patient_id,
+        type: 'infant',
+        reason: `ETL_SCAN: ${r.first_name} ${r.last_name} (${r.consumer_id})`,
+      })),
+    ];
 
-    const total = patients.length;
+    const total = adultCount + childCount + infantCount;
     const durationMs = Date.now() - startTime;
 
     const typeParts: string[] = [];
@@ -113,15 +138,11 @@ export async function POST() {
         : 'No VIDES-eligible patients found',
       demoMode: false,
       scanDetails: {
-        tablesScanned: 1,
+        tablesScanned: 3,
         tables: [
-          {
-            table: 'patients',
-            query: 'SELECT WHERE date_of_birth IS NOT NULL',
-            records: total,
-            changes: total,
-            duration: durationMs,
-          },
+          { table: 'vides_adult_assessments',  query: "SELECT WHERE status = 'pending'", records: adultCount,  changes: adultCount,  duration: durationMs },
+          { table: 'vides_child_assessments',  query: "SELECT WHERE status = 'pending'", records: childCount,  changes: childCount,  duration: durationMs },
+          { table: 'vides_infant_assessments', query: "SELECT WHERE status = 'pending'", records: infantCount, changes: infantCount, duration: durationMs },
         ],
         changedRecords,
       },
