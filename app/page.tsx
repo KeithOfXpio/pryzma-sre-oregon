@@ -399,6 +399,13 @@ export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentBatches, setRecentBatches] = useState<RecentBatch[]>([]);
   const [videsRecentBatches, setVidesRecentBatches] = useState<VidesBatch[]>([]);
+  const [videsStatus, setVidesStatus] = useState<{
+    uniquePatientCount: number;
+    adultCount: number;
+    childCount: number;
+    infantCount: number;
+    pendingAssessments: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeExplainer, setActiveExplainer] = useState<string | null>(null);
   const [explainerMode, setExplainerMode] = useState(false);
@@ -437,11 +444,12 @@ export default function Dashboard() {
 
   async function fetchDashboardData() {
     try {
-      // Fetch ADT stats and VIDES batches in parallel — both are always
-      // fetched so switching the toggle doesn't require a page reload.
-      const [statsRes, videsRes] = await Promise.all([
+      // Fetch ADT stats, VIDES batches, and VIDES status in parallel —
+      // all fetched on mount so toggling the type selector is instant.
+      const [statsRes, videsRes, videsStatusRes] = await Promise.all([
         fetch('/api/stats'),
         fetch('/api/batches/vides'),
+        fetch('/api/etl/status/vides'),
       ]);
 
       if (statsRes.ok) {
@@ -464,6 +472,17 @@ export default function Dashboard() {
         const videsData = await videsRes.json();
         // API returns { batches: [...] } — take the 5 most recent
         setVidesRecentBatches((videsData.batches || []).slice(0, 5));
+      }
+
+      if (videsStatusRes.ok) {
+        const vs = await videsStatusRes.json();
+        setVidesStatus({
+          uniquePatientCount: vs.uniquePatientCount || 0,
+          adultCount:         vs.adultCount         || 0,
+          childCount:         vs.childCount         || 0,
+          infantCount:        vs.infantCount        || 0,
+          pendingAssessments: vs.pendingAssessments || 0,
+        });
       }
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
@@ -519,42 +538,42 @@ export default function Dashboard() {
     },
   ];
 
-  // VIDES stat cards
+  // VIDES stat cards — driven by real counts from /api/etl/status/vides
   const videsStatCards: Array<{ title: string; value: number; icon: any; color: string; link: string; subtitle?: string }> = [
     {
       title: 'Total Individuals',
-      value: stats?.totalPatients || 0,
+      value: videsStatus?.uniquePatientCount || 0,
       icon: Users,
       color: 'bg-teal-500',
-      link: '/pending',
+      link: '/pending/vides',
     },
     {
       title: 'Adult Assessments',
-      value: 0,
+      value: videsStatus?.adultCount || 0,
       icon: FileText,
       color: 'bg-teal-600',
-      link: '/batches',
+      link: '/batches/vides',
     },
     {
       title: 'Child Assessments',
-      value: 0,
+      value: videsStatus?.childCount || 0,
       icon: FileText,
       color: 'bg-teal-500',
-      link: '/batches',
+      link: '/batches/vides',
     },
     {
       title: 'Infant Assessments',
-      value: 0,
+      value: videsStatus?.infantCount || 0,
       icon: FileText,
       color: 'bg-teal-400',
-      link: '/batches',
+      link: '/batches/vides',
     },
     {
       title: 'Pending Submission',
-      value: 0,
+      value: videsStatus?.pendingAssessments || 0,
       icon: Clock,
-      color: 'bg-warning',
-      link: '/pending',
+      color: videsStatus?.pendingAssessments ? 'bg-warning' : 'bg-gray-400',
+      link: '/pending/vides',
     },
     {
       title: 'Rejections',

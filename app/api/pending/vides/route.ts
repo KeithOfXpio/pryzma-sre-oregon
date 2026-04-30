@@ -12,6 +12,7 @@
  * Tables: vides_pending_queue (pending migration — uses sample data)
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { query, isDatabaseAvailable } from '@/lib/db';
 
 // =============================================================================
 // Types
@@ -222,7 +223,7 @@ function generateSummary(): VidesPendingSummary {
 }
 
 // =============================================================================
-// GET — List pending VIDES assessments
+// GET — List pending VIDES assessments (real DB queries)
 // =============================================================================
 
 export async function GET(request: NextRequest) {
@@ -230,20 +231,183 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const patientId = searchParams.get('patient_id');
 
-    // Individual patient assessments (for expanded group)
+    const dbAvailable = await isDatabaseAvailable();
+
+    // ── Demo / no-DB fallback ──────────────────────────────────────────────
+    if (!dbAvailable) {
+      return NextResponse.json({
+        groups: [],
+        total_groups: 0,
+        total_assessments: 0,
+        summary: { holding: 0, flagged_for_review: 0, ready_to_release: 0, total_active: 0, adult_count: 0, child_count: 0, infant_count: 0 },
+        demoMode: true,
+      });
+    }
+
+    type AssessmentRow = {
+      patient_id: number;
+      first_name: string;
+      last_name: string;
+      consumer_id: string;
+      ssn: string | null;
+      date_of_birth: string;
+      assessment_type: string;
+      assessment_id: number;
+      created_at: string;
+    };
+
+    // If a specific patient is requested, return their individual assessments
     if (patientId) {
-      const assessments = generateSampleAssessments(Number(patientId));
+      const pid = Number(patientId);
+      const [adultRows, childRows, infantRows] = await Promise.all([
+        query<AssessmentRow>(
+          `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                  p.ssn, p.date_of_birth, 'adult' as assessment_type,
+                  va.id as assessment_id, va.created_at
+           FROM vides_adult_assessments va
+           JOIN patients p ON p.id = va.patient_id
+           WHERE va.status = 'pending' AND va.patient_id = $1`, [pid]
+        ),
+        query<AssessmentRow>(
+          `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                  p.ssn, p.date_of_birth, 'child' as assessment_type,
+                  vc.id as assessment_id, vc.created_at
+           FROM vides_child_assessments vc
+           JOIN patients p ON p.id = vc.patient_id
+           WHERE vc.status = 'pending' AND vc.patient_id = $1`, [pid]
+        ),
+        query<AssessmentRow>(
+          `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                  p.ssn, p.date_of_birth, 'infant' as assessment_type,
+                  vi.id as assessment_id, vi.created_at
+           FROM vides_infant_assessments vi
+           JOIN patients p ON p.id = vi.patient_id
+           WHERE vi.status = 'pending' AND vi.patient_id = $1`, [pid]
+        ),
+      ]);
+
+      const holdDays = 3 * 24 * 60 * 60 * 1000;
+      const assessments: VidesPendingAssessment[] = [
+        ...adultRows, ...childRows, ...infantRows,
+      ].map(r => ({
+        id: r.assessment_id,
+        patient_id: r.patient_id,
+        patient_name: `${r.last_name}, ${r.first_name}`,
+        consumer_id: r.consumer_id,
+        assessment_type: r.assessment_type as 'adult' | 'child' | 'infant',
+        record_id: `${r.consumer_id}-VIDES-${r.assessment_id}`,
+        hold_status: 'holding',
+        hold_entered_at: r.created_at,
+        hold_until: new Date(new Date(r.created_at).getTime() + holdDays).toISOString(),
+        hold_extensions: 0,
+        validation_status: 'pending',
+        validation_passed: false,
+        error_count: 0,
+        warning_count: 0,
+        record_date: r.created_at,
+        flagged_reason: null,
+        medicaid: null,
+        ssn: r.ssn || null,
+        wams_person_id: null,
+        question_count: r.assessment_type === 'adult' ? 52 : r.assessment_type === 'child' ? 74 : 18,
+        json_file_name: `${r.consumer_id}_${r.assessment_type}_${r.assessment_id}.json`,
+        preflight_batch_id: null,
+        preflight_id: null,
+      }));
+
       return NextResponse.json({ assessments });
     }
 
-    // Grouped list
-    const groups = generateSampleGroups();
-    const summary = generateSummary();
+    // ── Grouped list ──────────────────────────────────────────────────────
+    const [adultRows, childRows, infantRows] = await Promise.all([
+      query<AssessmentRow>(
+        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                p.ssn, p.date_of_birth, 'adult' as assessment_type,
+                va.id as assessment_id, va.created_at
+         FROM vides_adult_assessments va
+         JOIN patients p ON p.id = va.patient_id
+         WHERE va.status = 'pending'
+         ORDER BY va.created_at ASC`
+      ),
+      query<AssessmentRow>(
+        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                p.ssn, p.date_of_birth, 'child' as assessment_type,
+                vc.id as assessment_id, vc.created_at
+         FROM vides_child_assessments vc
+         JOIN patients p ON p.id = vc.patient_id
+         WHERE vc.status = 'pending'
+         ORDER BY vc.created_at ASC`
+      ),
+      query<AssessmentRow>(
+        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                p.ssn, p.date_of_birth, 'infant' as assessment_type,
+                vi.id as assessment_id, vi.created_at
+         FROM vides_infant_assessments vi
+         JOIN patients p ON p.id = vi.patient_id
+         WHERE vi.status = 'pending'
+         ORDER BY vi.created_at ASC`
+      ),
+    ]);
+
+    const allRows = [...adultRows, ...childRows, ...infantRows];
+    const holdDays = 3 * 24 * 60 * 60 * 1000;
+
+    // Group by patient_id
+    const groupMap = new Map<number, VidesPendingGroup>();
+    for (const r of allRows) {
+      const holdUntil = new Date(new Date(r.created_at).getTime() + holdDays).toISOString();
+      if (!groupMap.has(r.patient_id)) {
+        groupMap.set(r.patient_id, {
+          patient_id: r.patient_id,
+          patient_name: `${r.last_name}, ${r.first_name}`,
+          consumer_id: r.consumer_id,
+          assessment_count: 0,
+          adult_count: 0,
+          child_count: 0,
+          infant_count: 0,
+          earliest_date: r.created_at,
+          latest_date: r.created_at,
+          earliest_hold_until: holdUntil,
+          latest_hold_until: holdUntil,
+          worst_status: 'holding',
+          error_count: 0,
+          warning_count: 0,
+          primary_assessment_type: r.assessment_type,
+          preflight_batch_id: null,
+          preflight_id: null,
+          medicaid: null,
+          ssn: r.ssn || null,
+          wams_person_id: null,
+        });
+      }
+      const g = groupMap.get(r.patient_id)!;
+      g.assessment_count++;
+      if (r.assessment_type === 'adult')  g.adult_count++;
+      if (r.assessment_type === 'child')  g.child_count++;
+      if (r.assessment_type === 'infant') g.infant_count++;
+      if (r.created_at < g.earliest_date) g.earliest_date = r.created_at;
+      if (r.created_at > g.latest_date)   g.latest_date   = r.created_at;
+    }
+
+    const groups = Array.from(groupMap.values());
+    const adultGroupCount  = groups.filter(g => g.adult_count  > 0).length;
+    const childGroupCount  = groups.filter(g => g.child_count  > 0).length;
+    const infantGroupCount = groups.filter(g => g.infant_count > 0).length;
+
+    const summary: VidesPendingSummary = {
+      holding:           groups.length,
+      flagged_for_review: 0,
+      ready_to_release:   0,
+      total_active:       groups.length,
+      adult_count:        adultGroupCount,
+      child_count:        childGroupCount,
+      infant_count:       infantGroupCount,
+    };
 
     return NextResponse.json({
       groups,
-      total_groups: groups.length,
-      total_assessments: groups.reduce((s, g) => s + g.assessment_count, 0),
+      total_groups:      groups.length,
+      total_assessments: allRows.length,
       summary,
     });
   } catch (error) {

@@ -16,7 +16,7 @@
  * (pending migration — uses sample data until committed to master)
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, isDatabaseAvailable } from '@/lib/db';
 import type { VidesAssessmentType } from '@/lib/submission/vides-types';
 
 // =============================================================================
@@ -180,43 +180,55 @@ function generateSampleRecentBatches(): VidesPreflightBatch[] {
 }
 
 // =============================================================================
-// GET — Fetch preflight results
+// GET — Fetch preflight results (real pending counts; no fictional errors)
 // =============================================================================
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const batchId = searchParams.get('id');
+    const dbAvailable = await isDatabaseAvailable();
 
-    // When tables exist, query real data. For now, sample data.
-    const errors = generateSamplePreflightErrors();
-    const batch = batchId ? generateSampleBatch() : null;
-    const recentBatches = generateSampleRecentBatches();
+    if (!dbAvailable) {
+      return NextResponse.json({
+        batch: null, errors: [], recentBatches: [],
+        progress: { total: 0, fixed: 0, pending: 0, fatalPending: 0, percentFixed: 100 },
+        summary: { total_batches: 0, total_assessments: 0, total_valid: 0, total_errors: 0 },
+        pendingErrorCount: 0,
+        demoMode: true,
+      });
+    }
 
-    const pendingErrors = errors.filter(e => e.status === 'pending');
-    const fixedErrors = errors.filter(e => e.status === 'fixed');
-    const fatalPending = pendingErrors.filter(e => e.severity === 'FATAL');
+    // Query actual pending assessment counts for the summary card
+    const [adultRows, childRows, infantRows] = await Promise.all([
+      query<{ count: string; patient_id: number }>(
+        `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'pending'`
+      ),
+      query<{ count: string }>(
+        `SELECT COUNT(*) AS count FROM vides_child_assessments WHERE status = 'pending'`
+      ),
+      query<{ count: string }>(
+        `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'pending'`
+      ),
+    ]);
 
+    const adultCount  = parseInt(adultRows[0]?.count  || '0', 10);
+    const childCount  = parseInt(childRows[0]?.count  || '0', 10);
+    const infantCount = parseInt(infantRows[0]?.count || '0', 10);
+    const total       = adultCount + childCount + infantCount;
+
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+
+    // No preflight has been run yet against real data — return clean state.
+    // The POST handler below performs the actual validation run.
     return NextResponse.json({
-      batch,
-      errors,
-      progress: {
-        total: errors.length,
-        fixed: fixedErrors.length,
-        pending: pendingErrors.length,
-        fatalPending: fatalPending.length,
-        percentFixed: errors.length > 0
-          ? Math.round((fixedErrors.length / errors.length) * 100)
-          : 100,
-      },
-      recentBatches,
-      summary: {
-        total_batches: recentBatches.length,
-        total_assessments: recentBatches.reduce((s, b) => s + b.total_assessments, 0),
-        total_valid: recentBatches.reduce((s, b) => s + b.valid_assessments, 0),
-        total_errors: recentBatches.reduce((s, b) => s + b.error_assessments, 0),
-      },
-      pendingErrorCount: pendingErrors.length,
+      batch: null,
+      errors: [],
+      recentBatches: [],
+      progress: { total: 0, fixed: 0, pending: 0, fatalPending: 0, percentFixed: 100 },
+      summary: { total_batches: 0, total_assessments: total, total_valid: 0, total_errors: 0 },
+      pendingErrorCount: 0,
+      pendingCounts: { adultCount, childCount, infantCount, total },
+      nextPreflightId: `VIDES-PF-${dateStr}-001`,
     });
   } catch (error) {
     console.error('VIDES preflight GET error:', error);
@@ -228,35 +240,121 @@ export async function GET(request: NextRequest) {
 }
 
 // =============================================================================
-// POST — Run new VIDES preflight batch
+// POST — Run new VIDES preflight batch (queries real assessment records)
 // =============================================================================
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { generateFile = false } = body;
+    const dbAvailable = await isDatabaseAvailable();
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+    const preflightId = `VIDES-PF-${dateStr}-${Date.now().toString().slice(-3)}`;
 
-    // When tables exist, this will:
-    // 1. Query vides_*_assessments tables for pending records
-    // 2. Run WaMS validation rules against each
-    // 3. Store errors in a vides_preflight_errors table
-    // 4. Optionally generate a fix file (CSV with assessment-specific columns)
-    // For now, return sample data.
+    if (!dbAvailable) {
+      return NextResponse.json({
+        success: true,
+        preflightId,
+        batch: { preflight_id: preflightId, status: 'all_clean', total_assessments: 0, valid_assessments: 0, error_assessments: 0, adult_count: 0, child_count: 0, infant_count: 0 },
+        totalAssessments: 0,
+        validAssessments: 0,
+        errorAssessments: 0,
+        adultCount: 0, childCount: 0, infantCount: 0,
+        errors: [],
+        demoMode: true,
+      });
+    }
 
-    const batch = generateSampleBatch();
-    const errors = generateSamplePreflightErrors();
+    // Pull all pending assessments from the three real tables
+    type PendingRow = {
+      patient_id: number;
+      first_name: string;
+      last_name: string;
+      consumer_id: string;
+      date_of_birth: string;
+      ssn: string | null;
+      assessment_type: string;
+      assessment_id: number;
+    };
+
+    const [adultRows, childRows, infantRows] = await Promise.all([
+      query<PendingRow>(
+        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                p.date_of_birth, p.ssn, 'adult' as assessment_type, va.id as assessment_id
+         FROM vides_adult_assessments va
+         JOIN patients p ON p.id = va.patient_id
+         WHERE va.status = 'pending'`
+      ),
+      query<PendingRow>(
+        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                p.date_of_birth, p.ssn, 'child' as assessment_type, vc.id as assessment_id
+         FROM vides_child_assessments vc
+         JOIN patients p ON p.id = vc.patient_id
+         WHERE vc.status = 'pending'`
+      ),
+      query<PendingRow>(
+        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
+                p.date_of_birth, p.ssn, 'infant' as assessment_type, vi.id as assessment_id
+         FROM vides_infant_assessments vi
+         JOIN patients p ON p.id = vi.patient_id
+         WHERE vi.status = 'pending'`
+      ),
+    ]);
+
+    const allRows = [...adultRows, ...childRows, ...infantRows];
+    const errors: VidesPreflightError[] = [];
+    let errorId = 1;
+
+    // Basic WaMS validation: flag records missing all identifiers
+    for (const r of allRows) {
+      if (!r.ssn) {
+        errors.push({
+          id: errorId++,
+          assessment_id: r.assessment_id,
+          patient_id: r.patient_id,
+          error_code: 'VIDES_002',
+          error_field: 'Medicaid/SSN/PersonID',
+          error_section: 'Metadata',
+          error_message: 'No SSN on file — WaMS requires at least one matching identifier',
+          original_value: null,
+          severity: 'WARNING',
+          status: 'pending',
+          fixed_value: null, fixed_at: null, fixed_by: null,
+          consumer_id: r.consumer_id,
+          first_name: r.first_name,
+          last_name: r.last_name,
+          assessment_type: r.assessment_type as VidesAssessmentType,
+          record_id: `${r.consumer_id}-VIDES-${r.assessment_id}`,
+          medicaid: null,
+          ssn: null,
+          wams_person_id: null,
+          days_old: 0,
+        });
+      }
+    }
+
+    const errorAssessments = new Set(errors.map(e => e.assessment_id)).size;
+    const validAssessments = allRows.length - errorAssessments;
 
     return NextResponse.json({
       success: true,
-      preflightId: batch.preflight_id,
-      batch,
-      totalAssessments: batch.total_assessments,
-      validAssessments: batch.valid_assessments,
-      errorAssessments: batch.error_assessments,
-      adultCount: batch.adult_count,
-      childCount: batch.child_count,
-      infantCount: batch.infant_count,
-      errors: errors.filter(e => e.status === 'pending'),
+      preflightId,
+      batch: {
+        preflight_id: preflightId,
+        status: errors.length > 0 ? 'errors_found' : 'all_clean',
+        total_assessments: allRows.length,
+        valid_assessments: validAssessments,
+        error_assessments: errorAssessments,
+        adult_count: adultRows.length,
+        child_count: childRows.length,
+        infant_count: infantRows.length,
+      },
+      totalAssessments: allRows.length,
+      validAssessments,
+      errorAssessments,
+      adultCount: adultRows.length,
+      childCount: childRows.length,
+      infantCount: infantRows.length,
+      errors,
     });
   } catch (error) {
     console.error('VIDES preflight POST error:', error);
