@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xargs grep *)",
+      "Bash(node -e ' *)",
+      "Bash(npx tsx -e ' *)",
+      "Bash(railway variables *)",
+      "PowerShell($env:DATABASE_URL)",
+      "Bash(npm run *)",
+      "Bash(git stash *)",
+      "Bash(grep -E \"\\\\.\\(ts|js|sql\\)$\")",
+      "Bash(git -C \"C:/Users/keith/GitHub/pryzma-sre-demo\" add CLAUDE.md)",
+      "Bash(git -C \"C:/Users/keith/GitHub/pryzma-sre-demo\" status)",
+      "Bash(git add *)",
+      "Bash(git push *)",
+      "Bash(git fetch *)",
+      "Bash(git rebase *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git commit -m '@ *)",
+      "Bash(git commit --amend -m 'Phase 2: VIDES-specific pages \\(ADR-001 path separation\\) *)",
+      "Bash(git commit -m 'fix\\(phase-2\\): PageHeader colored bg, pending title, row colors, batches 500 *)",
+      "Bash(New-Item -ItemType Directory -Force -Path \"app\\\\api\\\\vides\\\\pipeline\")",
+      "Bash(New-Item -ItemType Directory -Force -Path \"app\\\\api\\\\vides\\\\preflight\")",
+      "Bash(New-Item -ItemType Directory -Force -Path \"app\\\\api\\\\vides\\\\pending\")",
+      "Bash(New-Item -ItemType Directory -Force -Path \"app\\\\api\\\\vides\\\\batches\")",
+      "Bash(New-Item -ItemType Directory -Force -Path \"app\\\\api\\\\vides\\\\sftp\\\\test-connection\")",
+      "Bash(git commit -m 'Phase 3: VIDES API routes moved to /api/vides/ \\(ADR-001\\) *)",
+      "Bash(grep -rn \"vides.*status.*pending\\\\|status.*pending.*vides\\\\|pending.*vides_adult\\\\|pending.*vides_child\\\\|pending.*vides_infant\" app/api/ --include=\"*.ts\")",
+      "Bash(grep -rn \"WHERE.*status = 'pending'\" app/api/vides/ app/api/etl/ app/api/pipeline/vides/ app/api/pipeline/preflight/vides/ --include=\"*.ts\")"
+    ]
+  }
+}
