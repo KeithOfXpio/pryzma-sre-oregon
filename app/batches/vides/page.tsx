@@ -7,7 +7,7 @@
  * SFTP file paths, and WaMS response statuses.
  *
  * VIDES-ONLY — no isVIDES guards. ADT batch history lives at /batches/adt/.
- * API target: /api/batches/vides  (Phase 3 moves to /api/vides/batches)
+ * API target: /api/vides/batches  (Phase 3 moves to /api/vides/batches)
  *
  * ADR-001 §3 — mode encoded in URL, not context state. */
 
@@ -201,7 +201,7 @@ export default function VidesBatchesPage() {
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (searchQuery)            params.set('search', searchQuery);
 
-      const res  = await fetch(`/api/batches/vides?${params}`);
+      const res  = await fetch(`/api/vides/batches?${params}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load batches');
       setBatches(data.batches ?? []);
@@ -223,7 +223,7 @@ export default function VidesBatchesPage() {
     setDetailLoading(true);
     setBatchDetail(null);
     try {
-      const res  = await fetch(`/api/batches/vides?customer_id=${customerId}&id=${batch.batch_id}`);
+      const res  = await fetch(`/api/vides/batches?customer_id=${customerId}&id=${batch.batch_id}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load batch detail');
       setBatchDetail({

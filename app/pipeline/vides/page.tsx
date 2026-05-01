@@ -14,8 +14,7 @@
  *
  * Downstream: Pending (/pending/vides) → Batches (/batches/vides)
  *
- * NOTE: API routes still live at /api/pipeline/vides until Phase 3 moves
- * them to /api/vides/pipeline. Page fetch URLs will be updated then.
+ * API target: /api/vides/pipeline  (moved from /api/pipeline/vides in Phase 3)
  */
 
 import { useState, useEffect, useRef } from 'react';
@@ -317,7 +316,7 @@ export default function VidesPipelinePage() {
       setCurrentStep('load');
       addActivity('load', 'Calling VIDES pipeline API...', 'processing');
 
-      const res = await fetch('/api/pipeline/vides', {
+      const res = await fetch('/api/vides/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ environmentMode }),

@@ -7,7 +7,7 @@
  * holds, or flag records for review.
  *
  * VIDES-ONLY — no isVIDES guards. ADT hold queue lives at /pending/adt/.
- * API target: /api/pending/vides  (Phase 3 will move to /api/vides/pending)
+ * API target: /api/vides/pending  (Phase 3 will move to /api/vides/pending)
  *
  * ADR-001 §3 — mode encoded in URL, not context state. */
 
@@ -206,7 +206,7 @@ export default function VidesPendingPage() {
       if (typeFilter   !== 'all') params.set('type',   typeFilter);
       if (searchQuery)            params.set('search', searchQuery);
 
-      const res  = await fetch(`/api/pending/vides?${params}`);
+      const res  = await fetch(`/api/vides/pending?${params}`);
       const data = await res.json();
 
       if (!res.ok) throw new Error(data.error || 'Failed to load assessments');
@@ -232,7 +232,7 @@ export default function VidesPendingPage() {
         customer_id: String(customerId),
         patient_id:  String(group.patient_id),
       });
-      const res  = await fetch(`/api/pending/vides?${params}`);
+      const res  = await fetch(`/api/vides/pending?${params}`);
       const data = await res.json();
       setPatientAssessments(data.assessments ?? []);
     } catch {
@@ -248,7 +248,7 @@ export default function VidesPendingPage() {
     setActionLoading(key);
     setActionMessage(null);
     try {
-      const res  = await fetch('/api/pending/vides', {
+      const res  = await fetch('/api/vides/pending', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customer_id: customerId, ...body }),
@@ -655,7 +655,7 @@ function ExpandedAssessmentRows({
           customer_id: String(customerId),
           patient_id:  String(group.patient_id),
         });
-        const res  = await fetch(`/api/pending/vides?${params}`);
+        const res  = await fetch(`/api/vides/pending?${params}`);
         const data = await res.json();
         setAssessments(data.assessments ?? []);
       } finally {

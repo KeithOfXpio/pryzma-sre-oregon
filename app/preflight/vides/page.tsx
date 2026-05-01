@@ -8,7 +8,7 @@
  * then mark corrections as fixed.
  *
  * VIDES-ONLY — no isVIDES guards. ADT preflight lives at /preflight/adt/.
- * API target: /api/pipeline/preflight/vides  (Phase 3 moves to /api/vides/preflight)
+ * API target: /api/vides/preflight  (Phase 3 moves to /api/vides/preflight)
  *
  * ADR-001 §3 — mode encoded in URL, not context state. */
 
@@ -178,7 +178,7 @@ export default function VidesPreflightPage() {
     setLoading(true);
     setDataError(null);
     try {
-      const res  = await fetch(`/api/pipeline/preflight/vides?customer_id=${customerId}`);
+      const res  = await fetch(`/api/vides/preflight?customer_id=${customerId}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load preflight state');
       setCurrentBatch(data.currentBatch  ?? null);
@@ -201,7 +201,7 @@ export default function VidesPreflightPage() {
     setRunningPreflight(true);
     setActionMessage(null);
     try {
-      const res  = await fetch('/api/pipeline/preflight/vides', {
+      const res  = await fetch('/api/vides/preflight', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ customer_id: customerId }),
@@ -228,7 +228,7 @@ export default function VidesPreflightPage() {
     if (!customerId || ids.length === 0) return;
     setFixingIds(prev => new Set([...prev, ...ids]));
     try {
-      const res  = await fetch('/api/pipeline/preflight/vides', {
+      const res  = await fetch('/api/vides/preflight', {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ customer_id: customerId, errorIds: ids, fixedBy: fixedBy || 'staff' }),
