@@ -1,17 +1,18 @@
 'use client';
 
-/* /app/pending/vides/page.tsx — VIDES Assessment Hold Queue
+/* /app/pending/vides/page.tsx — VIDES Assessment Queue
  *
  * PURPOSE: Displays VIDES assessments currently held before SFTP submission
  * to WaMS. Assessments are grouped by patient. Staff can release, extend
  * holds, or flag records for review.
  *
  * VIDES-ONLY — no isVIDES guards. ADT hold queue lives at /pending/adt/.
- * API target: /api/vides/pending  (Phase 3 will move to /api/vides/pending)
+ * API target: /api/vides/pending
  *
- * ADR-001 §3 — mode encoded in URL, not context state. */
+ * ADR-001 §3 — mode encoded in URL, not context state.
+ * Filtering (search, status, type) is client-side over the loaded list. */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRole } from '@/lib/role-context';
 import { useSubmissionType } from '@/lib/submission-type-context';
 import PageHeader from '@/components/PageHeader';
@@ -34,6 +35,7 @@ import {
   IdentificationIcon,
   CalendarDaysIcon,
   ArrowPathIcon,
+  BoltIcon,
 } from '@heroicons/react/24/outline';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -144,6 +146,12 @@ function maskSSN(ssn: string | null | undefined): string {
   return `***${ssn.slice(-4)}`;
 }
 
+function getRowBorderClass(group: VidesPendingGroup): string {
+  if (group.error_count > 0) return 'border-l-4 border-l-red-400';
+  if (!group.medicaid && !group.ssn && !group.wams_person_id) return 'border-l-4 border-l-amber-400';
+  return 'border-l-4 border-l-green-300';
+}
+
 function AssessmentTypePill({ type }: { type: AssessmentType }) {
   const c = ASSESSMENT_COLORS[type] ?? ASSESSMENT_COLORS.adult;
   return (
@@ -157,13 +165,12 @@ function AssessmentTypePill({ type }: { type: AssessmentType }) {
 /* ── Main Component ─────────────────────────────────────────────────── */
 
 export default function VidesPendingPage() {
-  const { customerId, agencyId } = useRole();
-  const { color } = useSubmissionType();
+  const { customerId } = useRole();
+  const { color }      = useSubmissionType();
 
-  /* data */
-  const [groups, setGroups]         = useState<VidesPendingGroup[]>([]);
+  /* data — all groups loaded from API; filtering is client-side */
+  const [allGroups, setAllGroups]   = useState<VidesPendingGroup[]>([]);
   const [summary, setSummary]       = useState<VidesPendingSummary | null>(null);
-  const [totalGroups, setTotalGroups] = useState(0);
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState<string | null>(null);
 
@@ -174,10 +181,10 @@ export default function VidesPendingPage() {
   const [drawerOpen, setDrawerOpen]                     = useState(false);
 
   /* filters / pagination */
-  const [searchQuery, setSearchQuery]           = useState('');
-  const [statusFilter, setStatusFilter]         = useState<string>('all');
-  const [typeFilter, setTypeFilter]             = useState<string>('all');
-  const [currentPage, setCurrentPage]           = useState(1);
+  const [searchQuery, setSearchQuery]   = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter]     = useState<string>('all');
+  const [currentPage, setCurrentPage]   = useState(1);
 
   /* action state */
   const [actionLoading, setActionLoading]       = useState<number | string | null>(null);
@@ -190,6 +197,42 @@ export default function VidesPendingPage() {
   /* expanded groups */
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
 
+  /* ── Client-side filtering ──────────────────────────────────────── */
+
+  const filteredGroups = useMemo(() => {
+    let result = allGroups;
+
+    if (statusFilter !== 'all') {
+      result = result.filter(g => g.worst_status === statusFilter);
+    }
+
+    if (typeFilter !== 'all') {
+      result = result.filter(g =>
+        typeFilter === 'adult'  ? g.adult_count  > 0 :
+        typeFilter === 'child'  ? g.child_count  > 0 :
+        typeFilter === 'infant' ? g.infant_count > 0 :
+        true
+      );
+    }
+
+    if (searchQuery.trim()) {
+      const tokens = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+      result = result.filter(g => {
+        const haystack = [
+          g.patient_name,
+          g.consumer_id,
+          g.wams_person_id ?? '',
+        ].join(' ').toLowerCase();
+        return tokens.every(t => haystack.includes(t));
+      });
+    }
+
+    return result;
+  }, [allGroups, statusFilter, typeFilter, searchQuery]);
+
+  const totalPages = Math.ceil(filteredGroups.length / PAGE_SIZE);
+  const pageGroups = filteredGroups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
   /* ── Data fetching ──────────────────────────────────────────────── */
 
   const fetchGroups = useCallback(async () => {
@@ -197,29 +240,18 @@ export default function VidesPendingPage() {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({
-        customer_id: String(customerId),
-        limit:  String(PAGE_SIZE),
-        offset: String((currentPage - 1) * PAGE_SIZE),
-      });
-      if (statusFilter !== 'all') params.set('status', statusFilter);
-      if (typeFilter   !== 'all') params.set('type',   typeFilter);
-      if (searchQuery)            params.set('search', searchQuery);
-
+      const params = new URLSearchParams({ customer_id: String(customerId) });
       const res  = await fetch(`/api/vides/pending?${params}`);
       const data = await res.json();
-
       if (!res.ok) throw new Error(data.error || 'Failed to load assessments');
-
-      setGroups(data.groups ?? []);
+      setAllGroups(data.groups ?? []);
       setSummary(data.summary ?? null);
-      setTotalGroups(data.total_groups ?? 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load');
     } finally {
       setLoading(false);
     }
-  }, [customerId, currentPage, statusFilter, typeFilter, searchQuery]);
+  }, [customerId]);
 
   useEffect(() => { fetchGroups(); }, [fetchGroups]);
 
@@ -257,7 +289,6 @@ export default function VidesPendingPage() {
       if (!res.ok) throw new Error(data.error || 'Action failed');
       setActionMessage({ type: 'success', text: data.message || 'Done.' });
       await fetchGroups();
-      /* refresh drawer if open */
       if (selectedPatient && (body.patient_id === selectedPatient.patient_id)) {
         await fetchPatientAssessments(selectedPatient);
       }
@@ -269,6 +300,9 @@ export default function VidesPendingPage() {
       setShowExtendInput(null);
     }
   };
+
+  const releaseAll = () =>
+    callAction({ action: 'release_all' }, 'release_all');
 
   const releaseGroup = (group: VidesPendingGroup) =>
     callAction({ action: 'release_group', patient_id: group.patient_id }, `rg-${group.patient_id}`);
@@ -302,15 +336,13 @@ export default function VidesPendingPage() {
     });
   };
 
-  const totalPages = Math.ceil(totalGroups / PAGE_SIZE);
-
   /* ── Summary cards ──────────────────────────────────────────────── */
 
   const summaryCards = summary ? [
-    { label: 'Holding',         value: summary.holding,            color: 'text-yellow-600' },
-    { label: 'Flagged',         value: summary.flagged_for_review,  color: 'text-red-600'    },
-    { label: 'Ready to Release',value: summary.ready_to_release,    color: 'text-green-600'  },
-    { label: 'Total Active',    value: summary.total_active,        color: 'text-gray-700'   },
+    { label: 'Holding',          value: summary.holding,           color: 'text-yellow-600' },
+    { label: 'Flagged',          value: summary.flagged_for_review, color: 'text-red-600'    },
+    { label: 'Ready to Release', value: summary.ready_to_release,  color: 'text-green-600'  },
+    { label: 'Total Active',     value: summary.total_active,      color: 'text-gray-700'   },
   ] : [];
 
   /* ── JSX ────────────────────────────────────────────────────────── */
@@ -319,16 +351,26 @@ export default function VidesPendingPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <PageHeader
         icon={<ClockIcon className="w-7 h-7" />}
-        title="VIDES Assessment Pending"
+        title="VIDES Assessment Queue"
         subtitle="Review held assessments and release for SFTP submission to WaMS"
         accentColor={color ?? '#065f46'}
         backHref="/pipeline/vides"
         backLabel="VIDES Pipeline"
         actions={
-          <Button variant="neutral" onClick={fetchGroups} disabled={loading}>
-            <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="success"
+              onClick={releaseAll}
+              disabled={loading || actionLoading === 'release_all' || allGroups.length === 0}
+            >
+              <BoltIcon className="w-4 h-4" />
+              Release All
+            </Button>
+            <Button variant="neutral" onClick={fetchGroups} disabled={loading}>
+              <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -403,13 +445,18 @@ export default function VidesPendingPage() {
             <option value="child">Child</option>
             <option value="infant">Infant</option>
           </select>
+          {filteredGroups.length !== allGroups.length && (
+            <span className="text-xs text-gray-400">
+              {filteredGroups.length} of {allGroups.length} shown
+            </span>
+          )}
         </div>
       </div>
 
       {/* Table */}
       <div className="bg-white rounded-lg shadow-md overflow-hidden">
         {/* Header */}
-        <div className="grid grid-cols-[auto_1fr_140px_140px_120px_180px] gap-4 px-4 py-2 bg-gray-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
+        <div className="grid grid-cols-[auto_1fr_140px_140px_120px_120px] gap-4 px-4 py-2 bg-gray-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
           <div className="w-5" />
           <div>Patient / Assessments</div>
           <div>Hold Until</div>
@@ -425,22 +472,27 @@ export default function VidesPendingPage() {
           </div>
         ) : error ? (
           <div className="p-12 text-center text-red-500">{error}</div>
-        ) : groups.length === 0 ? (
+        ) : allGroups.length === 0 ? (
           <div className="p-12 text-center text-gray-400">
             <CheckCircleIcon className="w-12 h-12 mx-auto mb-3 text-green-300" />
             <p className="font-medium text-gray-500">No assessments in hold queue</p>
             <p className="text-sm mt-1">All assessments have been released or the queue is empty.</p>
           </div>
+        ) : pageGroups.length === 0 ? (
+          <div className="p-12 text-center text-gray-400">
+            <p className="font-medium text-gray-500">No assessments match the current filters.</p>
+          </div>
         ) : (
           <div>
-            {groups.map(group => {
-              const expanded = expandedGroups.has(group.patient_id);
+            {pageGroups.map(group => {
+              const expanded    = expandedGroups.has(group.patient_id);
               const statusColor = STATUS_COLORS[group.worst_status] ?? 'gray';
+              const borderClass = getRowBorderClass(group);
 
               return (
-                <div key={group.patient_id} className="border-b border-gray-100 last:border-0">
+                <div key={group.patient_id} className={`border-b border-gray-100 last:border-0 ${borderClass}`}>
                   {/* Group row */}
-                  <div className={`grid grid-cols-[auto_1fr_140px_140px_120px_180px] gap-4 px-4 py-3 transition-colors items-center ${STATUS_ROW_BG[group.worst_status] ?? 'bg-white hover:bg-gray-50'}`}>
+                  <div className={`grid grid-cols-[auto_1fr_140px_140px_120px_120px] gap-4 px-4 py-3 transition-colors items-center ${STATUS_ROW_BG[group.worst_status] ?? 'bg-white hover:bg-gray-50'}`}>
                     {/* Expand toggle */}
                     <button
                       onClick={() => toggleGroup(group.patient_id)}
@@ -471,7 +523,8 @@ export default function VidesPendingPage() {
                       {(group.error_count > 0 || group.warning_count > 0) && (
                         <div className="flex gap-2 mt-1">
                           {group.error_count > 0 && (
-                            <span className="text-xs text-red-600">
+                            <span className="text-xs text-red-600 flex items-center gap-1">
+                              <ExclamationTriangleIcon className="w-3 h-3" />
                               {group.error_count} fatal error{group.error_count !== 1 ? 's' : ''}
                             </span>
                           )}
@@ -480,6 +533,11 @@ export default function VidesPendingPage() {
                               {group.warning_count} warning{group.warning_count !== 1 ? 's' : ''}
                             </span>
                           )}
+                        </div>
+                      )}
+                      {!group.medicaid && !group.ssn && !group.wams_person_id && group.error_count === 0 && (
+                        <div className="mt-1">
+                          <StatusBadge color="orange">No WaMS identifiers</StatusBadge>
                         </div>
                       )}
                     </div>
@@ -509,16 +567,8 @@ export default function VidesPendingPage() {
                       </StatusBadge>
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="success"
-                        size="sm"
-                        onClick={() => releaseGroup(group)}
-                        disabled={actionLoading === `rg-${group.patient_id}`}
-                      >
-                        Release All
-                      </Button>
+                    {/* Actions — Detail only; Release All is in page header */}
+                    <div className="flex justify-end">
                       <Button
                         variant="neutral"
                         size="sm"
@@ -533,7 +583,7 @@ export default function VidesPendingPage() {
                   {expanded && (
                     <div className="border-t border-gray-100 bg-gray-50/50">
                       {/* sub-table header */}
-                      <div className="grid grid-cols-[32px_1fr_120px_100px_100px_200px] gap-3 px-8 py-1.5 text-xs font-medium text-gray-400 uppercase tracking-wide">
+                      <div className="grid grid-cols-[32px_1fr_120px_100px_100px_160px] gap-3 px-8 py-1.5 text-xs font-medium text-gray-400 uppercase tracking-wide">
                         <div />
                         <div>Assessment</div>
                         <div>Record Date</div>
@@ -541,20 +591,14 @@ export default function VidesPendingPage() {
                         <div>Status</div>
                         <div className="text-right">Actions</div>
                       </div>
-                      {/* fetch inline */}
                       <ExpandedAssessmentRows
                         group={group}
                         customerId={customerId}
                         onRelease={releaseAssessment}
                         onExtend={extendAssessment}
-                        onFlag={flagAssessment}
-                        showFlagInput={showFlagInput}
                         showExtendInput={showExtendInput}
-                        flagReason={flagReason}
-                        setFlagReason={setFlagReason}
                         extendDays={extendDays}
                         setExtendDays={setExtendDays}
-                        onConfirmFlag={confirmFlag}
                         onConfirmExtend={confirmExtend}
                         actionLoading={actionLoading}
                       />
@@ -573,7 +617,7 @@ export default function VidesPendingPage() {
               currentPage={currentPage}
               totalPages={totalPages}
               onPageChange={setCurrentPage}
-              totalItems={totalGroups}
+              totalItems={filteredGroups.length}
               pageSize={PAGE_SIZE}
             />
           </div>
@@ -618,14 +662,9 @@ function ExpandedAssessmentRows({
   customerId,
   onRelease,
   onExtend,
-  onFlag,
-  showFlagInput,
   showExtendInput,
-  flagReason,
-  setFlagReason,
   extendDays,
   setExtendDays,
-  onConfirmFlag,
   onConfirmExtend,
   actionLoading,
 }: {
@@ -633,14 +672,9 @@ function ExpandedAssessmentRows({
   customerId: number | null;
   onRelease:  (a: VidesPendingAssessment) => void;
   onExtend:   (a: VidesPendingAssessment) => void;
-  onFlag:     (a: VidesPendingAssessment) => void;
-  showFlagInput:   number | null;
   showExtendInput: number | null;
-  flagReason:    string;
-  setFlagReason: (s: string) => void;
   extendDays:    number;
   setExtendDays: (n: number) => void;
-  onConfirmFlag:   (a: VidesPendingAssessment) => void;
   onConfirmExtend: (a: VidesPendingAssessment) => void;
   actionLoading:   number | string | null;
 }) {
@@ -676,12 +710,11 @@ function ExpandedAssessmentRows({
   return (
     <>
       {assessments.map(a => {
-        const c           = ASSESSMENT_COLORS[a.assessment_type] ?? ASSESSMENT_COLORS.adult;
         const statusColor = STATUS_COLORS[a.hold_status] ?? 'gray';
 
         return (
           <div key={a.id} className="border-t border-gray-100 first:border-0">
-            <div className={`grid grid-cols-[32px_1fr_120px_100px_100px_200px] gap-3 px-8 py-2.5 items-center ${STATUS_ROW_BG[a.hold_status] ?? 'bg-white hover:bg-gray-50'}`}>
+            <div className={`grid grid-cols-[32px_1fr_120px_100px_100px_160px] gap-3 px-8 py-2.5 items-center ${STATUS_ROW_BG[a.hold_status] ?? 'bg-white hover:bg-gray-50'}`}>
               <div />
               <div>
                 <div className="text-sm font-medium text-gray-700">{a.record_id}</div>
@@ -704,7 +737,6 @@ function ExpandedAssessmentRows({
                 <Button variant="success" size="sm" onClick={() => onRelease(a)}
                   disabled={actionLoading === a.id}>Release</Button>
                 <Button variant="warning" size="sm" onClick={() => onExtend(a)}>Extend</Button>
-                <Button variant="danger"  size="sm" onClick={() => onFlag(a)}>Flag</Button>
               </div>
             </div>
 
@@ -721,21 +753,6 @@ function ExpandedAssessmentRows({
                 </select>
                 <Button variant="primary" size="sm" onClick={() => onConfirmExtend(a)}
                   disabled={actionLoading === `ext-${a.id}`}>Confirm</Button>
-              </div>
-            )}
-
-            {/* Flag input */}
-            {showFlagInput === a.id && (
-              <div className="px-8 pb-3 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={flagReason}
-                  onChange={e => setFlagReason(e.target.value)}
-                  placeholder="Reason for flagging…"
-                  className="flex-1 text-sm border border-gray-200 rounded px-2 py-1"
-                />
-                <Button variant="danger" size="sm" onClick={() => onConfirmFlag(a)}
-                  disabled={actionLoading === `flag-${a.id}`}>Flag</Button>
               </div>
             )}
           </div>
@@ -814,9 +831,9 @@ function PatientDetailDrawer({
         </h3>
         <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
           {[
-            { label: 'Medicaid ID',    value: group.medicaid,       required: true  },
-            { label: 'SSN',            value: group.ssn ? maskSSN(group.ssn) : null, required: true },
-            { label: 'WaMS Person ID', value: group.wams_person_id, required: false },
+            { label: 'Medicaid ID',    value: group.medicaid,                              required: true  },
+            { label: 'SSN',            value: group.ssn ? maskSSN(group.ssn) : null,       required: true  },
+            { label: 'WaMS Person ID', value: group.wams_person_id,                        required: false },
           ].map(row => (
             <div key={row.label} className="flex items-center justify-between px-4 py-2.5">
               <span className="text-sm text-gray-500">{row.label}</span>
@@ -848,7 +865,6 @@ function PatientDetailDrawer({
         ) : (
           <div className="space-y-3">
             {assessments.map(a => {
-              const c           = ASSESSMENT_COLORS[a.assessment_type] ?? ASSESSMENT_COLORS.adult;
               const statusColor = STATUS_COLORS[a.hold_status] ?? 'gray';
               return (
                 <div key={a.id} className="border border-gray-200 rounded-lg p-3">
@@ -889,7 +905,7 @@ function PatientDetailDrawer({
                     </div>
                   )}
 
-                  {/* Actions */}
+                  {/* Actions — Flag lives here in the drawer, not on the list rows */}
                   <div className="flex gap-2 flex-wrap">
                     <Button variant="success" size="sm" onClick={() => onRelease(a)}
                       disabled={actionLoading === a.id}>Release</Button>

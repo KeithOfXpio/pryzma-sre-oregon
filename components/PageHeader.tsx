@@ -59,7 +59,7 @@ export default function PageHeader({
 
   return (
     <div
-      className="rounded-lg shadow-md mb-6 overflow-hidden"
+      className="rounded-lg shadow-md mb-6"
       style={colored ? { backgroundColor: barColor } : undefined}
     >
       <div className="flex">

@@ -230,7 +230,7 @@ export default function NavBar() {
                 Pre-flight
               </Link>
               <Link href={isVIDES ? '/pending/vides' : '/pending/adt'} className={menuAccent('amber')} onClick={closeAllMenus}>
-                {isVIDES ? 'Pending Assessments' : 'Pending Messages'}
+                {isVIDES ? 'Queued Assessments' : 'Pending Messages'}
               </Link>
               <Link href={isVIDES ? '/batches/vides' : '/batches/adt'} className={menuDefault} onClick={closeAllMenus}>
                 Batches

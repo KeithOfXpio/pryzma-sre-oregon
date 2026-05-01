@@ -326,6 +326,14 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      case 'release_all': {
+        // Release all assessments in the queue
+        return NextResponse.json({
+          success: true,
+          message: 'All queued assessments released for SFTP submission',
+        });
+      }
+
       case 'extend': {
         // Extend hold period
         return NextResponse.json({
