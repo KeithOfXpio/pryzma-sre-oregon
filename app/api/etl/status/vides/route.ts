@@ -11,26 +11,10 @@
  */
 
 import { NextResponse } from 'next/server';
-import { query, isDatabaseAvailable } from '@/lib/db';
+import { query } from '@/lib/db';
 
 export async function GET() {
   const startTime = Date.now();
-
-  const dbAvailable = await isDatabaseAvailable();
-
-  if (!dbAvailable) {
-    return NextResponse.json({
-      lastScan: new Date().toISOString(),
-      assessmentsDetected: 0,
-      adultCount: 0,
-      childCount: 0,
-      infantCount: 0,
-      pendingAssessments: 0,
-      uniquePatientCount: 0,
-      syncDurationMs: 0,
-      demoMode: true,
-    });
-  }
 
   try {
     const [adultRows, childRows, infantRows, uniqueRows] = await Promise.all([
@@ -73,9 +57,17 @@ export async function GET() {
     });
   } catch (error) {
     console.error('[vides/status] error:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch VIDES status', details: String(error) },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      lastScan: new Date().toISOString(),
+      assessmentsDetected: 0,
+      adultCount: 0,
+      childCount: 0,
+      infantCount: 0,
+      pendingAssessments: 0,
+      uniquePatientCount: 0,
+      syncDurationMs: Date.now() - startTime,
+      demoMode: false,
+      error: String(error),
+    });
   }
 }
