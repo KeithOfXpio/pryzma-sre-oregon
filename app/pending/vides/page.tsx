@@ -6,6 +6,9 @@
  * to WaMS. Assessments are grouped by patient. Staff can release, extend
  * holds, or flag records for review.
  *
+ * Records appear here only after passing VIDES pre-flight (status='queued').
+ * Raw unprocessed assessments belong in /preflight/vides, not here.
+ *
  * VIDES-ONLY — no isVIDES guards. ADT hold queue lives at /pending/adt/.
  * API target: /api/vides/pending
  *
@@ -23,6 +26,7 @@ import {
   Pagination,
   Drawer,
   AlertBanner,
+  InteractionModal,
 } from '@/components/ui';
 import {
   ClockIcon,
@@ -36,6 +40,8 @@ import {
   CalendarDaysIcon,
   ArrowPathIcon,
   BoltIcon,
+  BellIcon,
+  ShieldCheckIcon,
 } from '@heroicons/react/24/outline';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -67,6 +73,7 @@ interface VidesPendingGroup {
 
 interface VidesPendingAssessment {
   id: number;
+  vides_queue_id: number;
   patient_id: number;
   patient_name: string;
   consumer_id: string;
@@ -113,6 +120,7 @@ const STATUS_COLORS: Record<string, string> = {
   holding:            'yellow',
   flagged_for_review: 'red',
   ready_to_release:   'green',
+  trapped:            'orange',
   manually_released:  'blue',
   auto_released:      'gray',
 };
@@ -121,6 +129,7 @@ const STATUS_ROW_BG: Record<string, string> = {
   holding:            'bg-yellow-50 hover:bg-yellow-100',
   flagged_for_review: 'bg-red-50    hover:bg-red-100',
   ready_to_release:   'bg-green-50  hover:bg-green-100',
+  trapped:            'bg-orange-50 hover:bg-orange-100',
   manually_released:  'bg-blue-50   hover:bg-blue-100',
   auto_released:      'bg-gray-50   hover:bg-gray-100',
 };
@@ -147,8 +156,10 @@ function maskSSN(ssn: string | null | undefined): string {
 }
 
 function getRowBorderClass(group: VidesPendingGroup): string {
-  if (group.error_count > 0) return 'border-l-4 border-l-red-400';
+  if (group.worst_status === 'flagged_for_review') return 'border-l-4 border-l-red-500';
+  if (group.error_count > 0)                        return 'border-l-4 border-l-red-400';
   if (!group.medicaid && !group.ssn && !group.wams_person_id) return 'border-l-4 border-l-amber-400';
+  if (group.worst_status === 'ready_to_release')    return 'border-l-4 border-l-green-400';
   return 'border-l-4 border-l-green-300';
 }
 
@@ -175,10 +186,10 @@ export default function VidesPendingPage() {
   const [error, setError]           = useState<string | null>(null);
 
   /* selected patient detail */
-  const [selectedPatient, setSelectedPatient]           = useState<VidesPendingGroup | null>(null);
-  const [patientAssessments, setPatientAssessments]     = useState<VidesPendingAssessment[]>([]);
+  const [selectedPatient, setSelectedPatient]               = useState<VidesPendingGroup | null>(null);
+  const [patientAssessments, setPatientAssessments]         = useState<VidesPendingAssessment[]>([]);
   const [patientAssessmentsLoading, setPatientAssessmentsLoading] = useState(false);
-  const [drawerOpen, setDrawerOpen]                     = useState(false);
+  const [drawerOpen, setDrawerOpen]                         = useState(false);
 
   /* filters / pagination */
   const [searchQuery, setSearchQuery]   = useState('');
@@ -187,15 +198,25 @@ export default function VidesPendingPage() {
   const [currentPage, setCurrentPage]   = useState(1);
 
   /* action state */
-  const [actionLoading, setActionLoading]       = useState<number | string | null>(null);
-  const [actionMessage, setActionMessage]       = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [flagReason, setFlagReason]             = useState('');
-  const [extendDays, setExtendDays]             = useState(7);
-  const [showFlagInput, setShowFlagInput]       = useState<number | null>(null);
-  const [showExtendInput, setShowExtendInput]   = useState<number | null>(null);
+  const [actionLoading, setActionLoading] = useState<number | string | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   /* expanded groups */
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
+
+  /* ── Modal state ─────────────────────────────────────────────────── */
+
+  const [releaseAllModal, setReleaseAllModal]     = useState(false);
+  const [releaseCleanModal, setReleaseCleanModal] = useState(false);
+  const [notifyModal, setNotifyModal]             = useState(false);
+
+  const [releaseGroupModal, setReleaseGroupModal] = useState<{ open: boolean; group: VidesPendingGroup | null }>({ open: false, group: null });
+  const [releaseModal, setReleaseModal]           = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
+  const [extendModal, setExtendModal]             = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
+  const [flagModal, setFlagModal]                 = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
+
+  const [extendDays, setExtendDays] = useState(7);
+  const [flagReason, setFlagReason] = useState('');
 
   /* ── Client-side filtering ──────────────────────────────────────── */
 
@@ -218,11 +239,7 @@ export default function VidesPendingPage() {
     if (searchQuery.trim()) {
       const tokens = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
       result = result.filter(g => {
-        const haystack = [
-          g.patient_name,
-          g.consumer_id,
-          g.wams_person_id ?? '',
-        ].join(' ').toLowerCase();
+        const haystack = [g.patient_name, g.consumer_id, g.wams_person_id ?? ''].join(' ').toLowerCase();
         return tokens.every(t => haystack.includes(t));
       });
     }
@@ -241,8 +258,8 @@ export default function VidesPendingPage() {
     setError(null);
     try {
       const params = new URLSearchParams({ customer_id: String(customerId) });
-      const res  = await fetch(`/api/vides/pending?${params}`);
-      const data = await res.json();
+      const res    = await fetch(`/api/vides/pending?${params}`);
+      const data   = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load assessments');
       setAllGroups(data.groups ?? []);
       setSummary(data.summary ?? null);
@@ -281,50 +298,62 @@ export default function VidesPendingPage() {
     setActionMessage(null);
     try {
       const res  = await fetch('/api/vides/pending', {
-        method: 'POST',
+        method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customer_id: customerId, ...body }),
+        body:    JSON.stringify({ customer_id: customerId, ...body }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
       setActionMessage({ type: 'success', text: data.message || 'Done.' });
       await fetchGroups();
-      if (selectedPatient && (body.patient_id === selectedPatient.patient_id)) {
-        await fetchPatientAssessments(selectedPatient);
-      }
+      if (selectedPatient) await fetchPatientAssessments(selectedPatient);
     } catch (err) {
       setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Action failed' });
     } finally {
       setActionLoading(null);
-      setShowFlagInput(null);
-      setShowExtendInput(null);
     }
   };
 
-  const releaseAll = () =>
+  /* ── Modal confirm handlers ──────────────────────────────────────── */
+
+  const confirmReleaseAll = () => {
+    setReleaseAllModal(false);
     callAction({ action: 'release_all' }, 'release_all');
+  };
 
-  const releaseGroup = (group: VidesPendingGroup) =>
+  const confirmReleaseClean = () => {
+    setReleaseCleanModal(false);
+    callAction({ action: 'release_clean' }, 'release_clean');
+  };
+
+  const confirmReleaseGroup = () => {
+    if (!releaseGroupModal.group) return;
+    const { group } = releaseGroupModal;
+    setReleaseGroupModal({ open: false, group: null });
     callAction({ action: 'release_group', patient_id: group.patient_id }, `rg-${group.patient_id}`);
-
-  const releaseAssessment = (a: VidesPendingAssessment) =>
-    callAction({ action: 'release', id: a.id, patient_id: a.patient_id, record_date: a.record_date }, a.id);
-
-  const extendAssessment = (a: VidesPendingAssessment) => {
-    setShowExtendInput(a.id);
-    setShowFlagInput(null);
   };
 
-  const confirmExtend = (a: VidesPendingAssessment) =>
-    callAction({ action: 'extend', id: a.id, days: extendDays }, `ext-${a.id}`);
-
-  const flagAssessment = (a: VidesPendingAssessment) => {
-    setShowFlagInput(a.id);
-    setShowExtendInput(null);
+  const confirmRelease = () => {
+    if (!releaseModal.assessment) return;
+    const a = releaseModal.assessment;
+    setReleaseModal({ open: false, assessment: null });
+    callAction({ action: 'release', vides_queue_id: a.vides_queue_id, id: a.id }, a.id);
   };
 
-  const confirmFlag = (a: VidesPendingAssessment) =>
-    callAction({ action: 'flag', id: a.id, reason: flagReason }, `flag-${a.id}`);
+  const confirmExtend = () => {
+    if (!extendModal.assessment) return;
+    const a = extendModal.assessment;
+    setExtendModal({ open: false, assessment: null });
+    callAction({ action: 'extend', vides_queue_id: a.vides_queue_id, id: a.id, days: extendDays }, `ext-${a.id}`);
+  };
+
+  const confirmFlag = () => {
+    if (!flagModal.assessment || !flagReason.trim()) return;
+    const a = flagModal.assessment;
+    setFlagModal({ open: false, assessment: null });
+    callAction({ action: 'flag', vides_queue_id: a.vides_queue_id, id: a.id, reason: flagReason }, `flag-${a.id}`);
+    setFlagReason('');
+  };
 
   /* ── Render helpers ─────────────────────────────────────────────── */
 
@@ -339,11 +368,13 @@ export default function VidesPendingPage() {
   /* ── Summary cards ──────────────────────────────────────────────── */
 
   const summaryCards = summary ? [
-    { label: 'Holding',          value: summary.holding,           color: 'text-yellow-600' },
-    { label: 'Flagged',          value: summary.flagged_for_review, color: 'text-red-600'    },
-    { label: 'Ready to Release', value: summary.ready_to_release,  color: 'text-green-600'  },
-    { label: 'Total Active',     value: summary.total_active,      color: 'text-gray-700'   },
+    { label: 'Holding',          value: summary.holding,            color: 'text-yellow-600' },
+    { label: 'Flagged',          value: summary.flagged_for_review,  color: 'text-red-600'    },
+    { label: 'Ready to Release', value: summary.ready_to_release,   color: 'text-green-600'  },
+    { label: 'Total Active',     value: summary.total_active,       color: 'text-gray-700'   },
   ] : [];
+
+  const cleanCount = summary?.ready_to_release ?? 0;
 
   /* ── JSX ────────────────────────────────────────────────────────── */
 
@@ -360,11 +391,19 @@ export default function VidesPendingPage() {
           <div className="flex items-center gap-2">
             <Button
               variant="success"
-              onClick={releaseAll}
-              disabled={loading || actionLoading === 'release_all' || allGroups.length === 0}
+              onClick={() => setReleaseCleanModal(true)}
+              disabled={loading || cleanCount === 0}
             >
-              <BoltIcon className="w-4 h-4" />
-              Release All
+              <ShieldCheckIcon className="w-4 h-4" />
+              Release Clean{cleanCount > 0 ? ` (${cleanCount})` : ''}
+            </Button>
+            <Button
+              variant="neutral"
+              onClick={() => setNotifyModal(true)}
+              disabled={loading || allGroups.length === 0}
+            >
+              <BellIcon className="w-4 h-4" />
+              Notify Users
             </Button>
             <Button variant="neutral" onClick={fetchGroups} disabled={loading}>
               <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -434,6 +473,7 @@ export default function VidesPendingPage() {
             <option value="holding">Holding</option>
             <option value="flagged_for_review">Flagged for Review</option>
             <option value="ready_to_release">Ready to Release</option>
+            <option value="trapped">Trapped (Errors)</option>
           </select>
           <select
             value={typeFilter}
@@ -475,8 +515,8 @@ export default function VidesPendingPage() {
         ) : allGroups.length === 0 ? (
           <div className="p-12 text-center text-gray-400">
             <CheckCircleIcon className="w-12 h-12 mx-auto mb-3 text-green-300" />
-            <p className="font-medium text-gray-500">No assessments in hold queue</p>
-            <p className="text-sm mt-1">All assessments have been released or the queue is empty.</p>
+            <p className="font-medium text-gray-500">No assessments in queue</p>
+            <p className="text-sm mt-1">Run VIDES pre-flight to validate and queue assessments for release.</p>
           </div>
         ) : pageGroups.length === 0 ? (
           <div className="p-12 text-center text-gray-400">
@@ -540,6 +580,11 @@ export default function VidesPendingPage() {
                           <StatusBadge color="orange">No WaMS identifiers</StatusBadge>
                         </div>
                       )}
+                      {group.worst_status === 'flagged_for_review' && (
+                        <div className="mt-1 flex items-center gap-1 text-xs text-red-600">
+                          <FlagIcon className="w-3 h-3" /> Flagged for review
+                        </div>
+                      )}
                     </div>
 
                     {/* Hold until */}
@@ -552,9 +597,9 @@ export default function VidesPendingPage() {
 
                     {/* Identifiers */}
                     <div className="text-xs text-gray-500 space-y-0.5">
-                      {group.medicaid && <div><span className="text-gray-400">Med:</span> {group.medicaid}</div>}
-                      {group.ssn      && <div><span className="text-gray-400">SSN:</span> {maskSSN(group.ssn)}</div>}
-                      {group.wams_person_id && <div><span className="text-gray-400">WaMS:</span> {group.wams_person_id}</div>}
+                      {group.medicaid        && <div><span className="text-gray-400">Med:</span> {group.medicaid}</div>}
+                      {group.ssn             && <div><span className="text-gray-400">SSN:</span> {maskSSN(group.ssn)}</div>}
+                      {group.wams_person_id  && <div><span className="text-gray-400">WaMS:</span> {group.wams_person_id}</div>}
                       {!group.medicaid && !group.ssn && !group.wams_person_id && (
                         <span className="text-amber-500">No identifiers</span>
                       )}
@@ -562,12 +607,12 @@ export default function VidesPendingPage() {
 
                     {/* Status */}
                     <div>
-                      <StatusBadge color={statusColor as 'yellow' | 'red' | 'green' | 'blue' | 'gray'}>
+                      <StatusBadge color={statusColor as 'yellow' | 'red' | 'green' | 'blue' | 'gray' | 'orange'}>
                         {group.worst_status.replace(/_/g, ' ')}
                       </StatusBadge>
                     </div>
 
-                    {/* Actions — Detail only; Release All is in page header */}
+                    {/* Actions */}
                     <div className="flex justify-end">
                       <Button
                         variant="neutral"
@@ -582,6 +627,20 @@ export default function VidesPendingPage() {
                   {/* Expanded assessment rows */}
                   {expanded && (
                     <div className="border-t border-gray-100 bg-gray-50/50">
+                      {/* Release All for this group (when multiple assessments) */}
+                      {group.assessment_count > 1 && (
+                        <div className="px-8 pt-2.5 pb-1 flex items-center gap-2">
+                          <Button
+                            variant="success"
+                            size="sm"
+                            onClick={() => setReleaseGroupModal({ open: true, group })}
+                            disabled={actionLoading === `rg-${group.patient_id}`}
+                          >
+                            <BoltIcon className="w-3.5 h-3.5" />
+                            Release All ({group.assessment_count})
+                          </Button>
+                        </div>
+                      )}
                       {/* sub-table header */}
                       <div className="grid grid-cols-[32px_1fr_120px_100px_100px_160px] gap-3 px-8 py-1.5 text-xs font-medium text-gray-400 uppercase tracking-wide">
                         <div />
@@ -594,12 +653,8 @@ export default function VidesPendingPage() {
                       <ExpandedAssessmentRows
                         group={group}
                         customerId={customerId}
-                        onRelease={releaseAssessment}
-                        onExtend={extendAssessment}
-                        showExtendInput={showExtendInput}
-                        extendDays={extendDays}
-                        setExtendDays={setExtendDays}
-                        onConfirmExtend={confirmExtend}
+                        onRelease={(a) => setReleaseModal({ open: true, assessment: a })}
+                        onExtend={(a)  => { setExtendDays(7); setExtendModal({ open: true, assessment: a }); }}
                         actionLoading={actionLoading}
                       />
                     </div>
@@ -636,21 +691,148 @@ export default function VidesPendingPage() {
             group={selectedPatient}
             assessments={patientAssessments}
             loading={patientAssessmentsLoading}
-            onRelease={releaseAssessment}
-            onExtend={extendAssessment}
-            onFlag={flagAssessment}
-            showFlagInput={showFlagInput}
-            showExtendInput={showExtendInput}
-            flagReason={flagReason}
-            setFlagReason={setFlagReason}
-            extendDays={extendDays}
-            setExtendDays={setExtendDays}
-            onConfirmFlag={confirmFlag}
-            onConfirmExtend={confirmExtend}
+            onRelease={(a) => setReleaseModal({ open: true, assessment: a })}
+            onExtend={(a)  => { setExtendDays(7); setExtendModal({ open: true, assessment: a }); }}
+            onFlag={(a)    => { setFlagReason(''); setFlagModal({ open: true, assessment: a }); }}
             actionLoading={actionLoading}
           />
         )}
       </Drawer>
+
+      {/* ── Modals ────────────────────────────────────────────────── */}
+
+      {/* Release All */}
+      <InteractionModal
+        open={releaseAllModal}
+        onClose={() => setReleaseAllModal(false)}
+        onConfirm={confirmReleaseAll}
+        title="Release All Assessments"
+        confirmLabel="Release All"
+        confirmVariant="success"
+        confirmIcon={<BoltIcon className="w-4 h-4" />}
+        loading={actionLoading === 'release_all'}
+      >
+        <p>Release <strong>all {allGroups.length}</strong> queued assessment group{allGroups.length !== 1 ? 's' : ''} for SFTP submission to WaMS?</p>
+        <p className="mt-2 text-xs text-gray-400">This includes assessments with warnings. Assessments with FATAL errors will not be transmitted by WaMS.</p>
+      </InteractionModal>
+
+      {/* Release Clean */}
+      <InteractionModal
+        open={releaseCleanModal}
+        onClose={() => setReleaseCleanModal(false)}
+        onConfirm={confirmReleaseClean}
+        title="Release Clean Assessments"
+        confirmLabel={`Release Clean (${cleanCount})`}
+        confirmVariant="success"
+        confirmIcon={<ShieldCheckIcon className="w-4 h-4" />}
+        loading={actionLoading === 'release_clean'}
+      >
+        <p>Release <strong>{cleanCount}</strong> clean assessment{cleanCount !== 1 ? 's' : ''} (no warnings or errors) for SFTP submission to WaMS?</p>
+        <p className="mt-2 text-xs text-gray-400">Assessments with warnings or flags will remain in the queue.</p>
+      </InteractionModal>
+
+      {/* Release Group */}
+      <InteractionModal
+        open={releaseGroupModal.open}
+        onClose={() => setReleaseGroupModal({ open: false, group: null })}
+        onConfirm={confirmReleaseGroup}
+        title="Release Patient Assessments"
+        confirmLabel="Release All"
+        confirmVariant="success"
+        loading={actionLoading === `rg-${releaseGroupModal.group?.patient_id}`}
+      >
+        {releaseGroupModal.group && (
+          <p>Release all <strong>{releaseGroupModal.group.assessment_count}</strong> assessments for <strong>{releaseGroupModal.group.patient_name}</strong> for SFTP submission?</p>
+        )}
+      </InteractionModal>
+
+      {/* Release Single */}
+      <InteractionModal
+        open={releaseModal.open}
+        onClose={() => setReleaseModal({ open: false, assessment: null })}
+        onConfirm={confirmRelease}
+        title="Release Assessment"
+        confirmLabel="Release"
+        confirmVariant="success"
+        loading={actionLoading === releaseModal.assessment?.id}
+      >
+        {releaseModal.assessment && (
+          <p>Release <strong>{releaseModal.assessment.record_id}</strong> for SFTP submission to WaMS?</p>
+        )}
+      </InteractionModal>
+
+      {/* Extend Hold */}
+      <InteractionModal
+        open={extendModal.open}
+        onClose={() => setExtendModal({ open: false, assessment: null })}
+        onConfirm={confirmExtend}
+        title="Extend Hold"
+        confirmLabel="Extend"
+        confirmVariant="warning"
+        loading={actionLoading === `ext-${extendModal.assessment?.id}`}
+      >
+        {extendModal.assessment && (
+          <div>
+            <p className="mb-3">Extend the hold for <strong>{extendModal.assessment.record_id}</strong>.</p>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Extend by</label>
+            <select
+              value={extendDays}
+              onChange={e => setExtendDays(Number(e.target.value))}
+              className="w-full text-sm border border-gray-200 rounded px-3 py-1.5"
+            >
+              {[1, 3, 7, 14, 30].map(d => (
+                <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs text-gray-400">
+              Current hold until: {formatDate(extendModal.assessment.hold_until)}
+            </p>
+          </div>
+        )}
+      </InteractionModal>
+
+      {/* Flag */}
+      <InteractionModal
+        open={flagModal.open}
+        onClose={() => setFlagModal({ open: false, assessment: null })}
+        onConfirm={confirmFlag}
+        title="Flag for Review"
+        confirmLabel="Flag"
+        confirmVariant="danger"
+        confirmIcon={<FlagIcon className="w-4 h-4" />}
+        confirmDisabled={!flagReason.trim()}
+        loading={actionLoading === `flag-${flagModal.assessment?.id}`}
+      >
+        {flagModal.assessment && (
+          <div>
+            <p className="mb-3">Flag <strong>{flagModal.assessment.record_id}</strong> for review.</p>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Reason <span className="text-red-500">*</span></label>
+            <textarea
+              value={flagReason}
+              onChange={e => setFlagReason(e.target.value)}
+              placeholder="Describe the reason for flagging this assessment…"
+              rows={3}
+              className="w-full text-sm border border-gray-200 rounded px-3 py-2 resize-none"
+              autoFocus
+            />
+          </div>
+        )}
+      </InteractionModal>
+
+      {/* Notify Users stub */}
+      <InteractionModal
+        open={notifyModal}
+        onClose={() => setNotifyModal(false)}
+        title="Notify Users"
+        confirmLabel="Send Notifications"
+        confirmVariant="primary"
+        confirmIcon={<BellIcon className="w-4 h-4" />}
+        onConfirm={() => setNotifyModal(false)}
+      >
+        <p>Send NextGen task notifications to staff for patients with queued VIDES assessments that have missing or incomplete identifiers.</p>
+        <p className="mt-2 text-xs text-gray-400">This will create tasks in NextGen for clinicians to correct missing Medicaid IDs, SSNs, or WaMS Person IDs before submission.</p>
+        <p className="mt-2 text-xs text-amber-600">Notify Users is not yet connected to the NextGen task API.</p>
+      </InteractionModal>
     </div>
   );
 }
@@ -662,21 +844,13 @@ function ExpandedAssessmentRows({
   customerId,
   onRelease,
   onExtend,
-  showExtendInput,
-  extendDays,
-  setExtendDays,
-  onConfirmExtend,
   actionLoading,
 }: {
   group: VidesPendingGroup;
   customerId: number | null;
   onRelease:  (a: VidesPendingAssessment) => void;
   onExtend:   (a: VidesPendingAssessment) => void;
-  showExtendInput: number | null;
-  extendDays:    number;
-  setExtendDays: (n: number) => void;
-  onConfirmExtend: (a: VidesPendingAssessment) => void;
-  actionLoading:   number | string | null;
+  actionLoading: number | string | null;
 }) {
   const [assessments, setAssessments] = useState<VidesPendingAssessment[]>([]);
   const [loading, setLoading]         = useState(true);
@@ -711,7 +885,6 @@ function ExpandedAssessmentRows({
     <>
       {assessments.map(a => {
         const statusColor = STATUS_COLORS[a.hold_status] ?? 'gray';
-
         return (
           <div key={a.id} className="border-t border-gray-100 first:border-0">
             <div className={`grid grid-cols-[32px_1fr_120px_100px_100px_160px] gap-3 px-8 py-2.5 items-center ${STATUS_ROW_BG[a.hold_status] ?? 'bg-white hover:bg-gray-50'}`}>
@@ -720,7 +893,9 @@ function ExpandedAssessmentRows({
                 <div className="text-sm font-medium text-gray-700">{a.record_id}</div>
                 <div className="text-xs text-gray-400">{a.question_count} questions · {a.json_file_name}</div>
                 {a.flagged_reason && (
-                  <div className="text-xs text-red-600 mt-0.5">Flagged: {a.flagged_reason}</div>
+                  <div className="text-xs text-red-600 mt-0.5 flex items-center gap-1">
+                    <FlagIcon className="w-3 h-3" /> {a.flagged_reason}
+                  </div>
                 )}
               </div>
               <div className="text-sm text-gray-600">{formatDate(a.record_date)}</div>
@@ -739,22 +914,6 @@ function ExpandedAssessmentRows({
                 <Button variant="warning" size="sm" onClick={() => onExtend(a)}>Extend</Button>
               </div>
             </div>
-
-            {/* Extend input */}
-            {showExtendInput === a.id && (
-              <div className="px-8 pb-3 flex items-center gap-2">
-                <span className="text-sm text-gray-600">Extend by</span>
-                <select
-                  value={extendDays}
-                  onChange={e => setExtendDays(Number(e.target.value))}
-                  className="text-sm border border-gray-200 rounded px-2 py-1"
-                >
-                  {[1, 3, 7, 14, 30].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
-                </select>
-                <Button variant="primary" size="sm" onClick={() => onConfirmExtend(a)}
-                  disabled={actionLoading === `ext-${a.id}`}>Confirm</Button>
-              </div>
-            )}
           </div>
         );
       })}
@@ -771,31 +930,15 @@ function PatientDetailDrawer({
   onRelease,
   onExtend,
   onFlag,
-  showFlagInput,
-  showExtendInput,
-  flagReason,
-  setFlagReason,
-  extendDays,
-  setExtendDays,
-  onConfirmFlag,
-  onConfirmExtend,
   actionLoading,
 }: {
   group: VidesPendingGroup;
   assessments: VidesPendingAssessment[];
   loading: boolean;
-  onRelease:  (a: VidesPendingAssessment) => void;
-  onExtend:   (a: VidesPendingAssessment) => void;
-  onFlag:     (a: VidesPendingAssessment) => void;
-  showFlagInput:   number | null;
-  showExtendInput: number | null;
-  flagReason:    string;
-  setFlagReason: (s: string) => void;
-  extendDays:    number;
-  setExtendDays: (n: number) => void;
-  onConfirmFlag:   (a: VidesPendingAssessment) => void;
-  onConfirmExtend: (a: VidesPendingAssessment) => void;
-  actionLoading:   number | string | null;
+  onRelease: (a: VidesPendingAssessment) => void;
+  onExtend:  (a: VidesPendingAssessment) => void;
+  onFlag:    (a: VidesPendingAssessment) => void;
+  actionLoading: number | string | null;
 }) {
   return (
     <div className="space-y-6">
@@ -831,9 +974,9 @@ function PatientDetailDrawer({
         </h3>
         <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
           {[
-            { label: 'Medicaid ID',    value: group.medicaid,                              required: true  },
-            { label: 'SSN',            value: group.ssn ? maskSSN(group.ssn) : null,       required: true  },
-            { label: 'WaMS Person ID', value: group.wams_person_id,                        required: false },
+            { label: 'Medicaid ID',    value: group.medicaid,                         required: true  },
+            { label: 'SSN',            value: group.ssn ? maskSSN(group.ssn) : null,  required: true  },
+            { label: 'WaMS Person ID', value: group.wams_person_id,                   required: false },
           ].map(row => (
             <div key={row.label} className="flex items-center justify-between px-4 py-2.5">
               <span className="text-sm text-gray-500">{row.label}</span>
@@ -905,35 +1048,13 @@ function PatientDetailDrawer({
                     </div>
                   )}
 
-                  {/* Actions — Flag lives here in the drawer, not on the list rows */}
+                  {/* Actions — all open modals in the parent */}
                   <div className="flex gap-2 flex-wrap">
                     <Button variant="success" size="sm" onClick={() => onRelease(a)}
                       disabled={actionLoading === a.id}>Release</Button>
                     <Button variant="warning" size="sm" onClick={() => onExtend(a)}>Extend Hold</Button>
                     <Button variant="danger"  size="sm" onClick={() => onFlag(a)}>Flag</Button>
                   </div>
-
-                  {showExtendInput === a.id && (
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="text-sm text-gray-600">Extend by</span>
-                      <select value={extendDays} onChange={e => setExtendDays(Number(e.target.value))}
-                        className="text-sm border border-gray-200 rounded px-2 py-1">
-                        {[1, 3, 7, 14, 30].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
-                      </select>
-                      <Button variant="primary" size="sm" onClick={() => onConfirmExtend(a)}
-                        disabled={actionLoading === `ext-${a.id}`}>Confirm</Button>
-                    </div>
-                  )}
-
-                  {showFlagInput === a.id && (
-                    <div className="mt-2 flex items-center gap-2">
-                      <input type="text" value={flagReason} onChange={e => setFlagReason(e.target.value)}
-                        placeholder="Reason for flagging…"
-                        className="flex-1 text-sm border border-gray-200 rounded px-2 py-1" />
-                      <Button variant="danger" size="sm" onClick={() => onConfirmFlag(a)}
-                        disabled={actionLoading === `flag-${a.id}`}>Flag</Button>
-                    </div>
-                  )}
                 </div>
               );
             })}
