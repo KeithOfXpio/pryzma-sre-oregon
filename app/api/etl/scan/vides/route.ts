@@ -8,9 +8,9 @@
  * with a date_of_birth) and classifies each by age into the three WaMS
  * assessment types: adult (≥18), child (3–17), infant (<3).
  *
- * As the Mirth ingest pipeline matures, this will also scan
- * vides_adult_assessments, vides_child_assessments, and
- * vides_infant_assessments for records with status = 'pending'.
+ * Scans vides_adult_assessments, vides_child_assessments, and
+ * vides_infant_assessments for records with status = 'unprocessed'
+ * (the canonical ETL initial state; see design_etl_queue_and_status.md).
  */
 
 import { NextResponse } from 'next/server';
@@ -70,28 +70,40 @@ export async function POST() {
 
     const [adultRows, childRows, infantRows] = await Promise.all([
       query<AssessmentRow>(
-        `SELECT p.id AS patient_id, p.consumer_id, p.first_name, p.last_name,
-                p.date_of_birth, 'adult' AS assessment_type
-         FROM vides_adult_assessments va
-         JOIN patients p ON p.id = va.patient_id
-         WHERE va.status = 'pending'
-         ORDER BY va.id`
+        `SELECT patient_record.id AS patient_id,
+                patient_record.consumer_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.date_of_birth,
+                'adult' AS assessment_type
+         FROM vides_adult_assessments AS adult_assessment
+         JOIN patients                AS patient_record ON patient_record.id = adult_assessment.patient_id
+         WHERE adult_assessment.status = 'unprocessed'
+         ORDER BY adult_assessment.id`
       ),
       query<AssessmentRow>(
-        `SELECT p.id AS patient_id, p.consumer_id, p.first_name, p.last_name,
-                p.date_of_birth, 'child' AS assessment_type
-         FROM vides_child_assessments vc
-         JOIN patients p ON p.id = vc.patient_id
-         WHERE vc.status = 'pending'
-         ORDER BY vc.id`
+        `SELECT patient_record.id AS patient_id,
+                patient_record.consumer_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.date_of_birth,
+                'child' AS assessment_type
+         FROM vides_child_assessments AS child_assessment
+         JOIN patients                AS patient_record ON patient_record.id = child_assessment.patient_id
+         WHERE child_assessment.status = 'unprocessed'
+         ORDER BY child_assessment.id`
       ),
       query<AssessmentRow>(
-        `SELECT p.id AS patient_id, p.consumer_id, p.first_name, p.last_name,
-                p.date_of_birth, 'infant' AS assessment_type
-         FROM vides_infant_assessments vi
-         JOIN patients p ON p.id = vi.patient_id
-         WHERE vi.status = 'pending'
-         ORDER BY vi.id`
+        `SELECT patient_record.id AS patient_id,
+                patient_record.consumer_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.date_of_birth,
+                'infant' AS assessment_type
+         FROM vides_infant_assessments AS infant_assessment
+         JOIN patients                 AS patient_record ON patient_record.id = infant_assessment.patient_id
+         WHERE infant_assessment.status = 'unprocessed'
+         ORDER BY infant_assessment.id`
       ),
     ]);
 
@@ -140,9 +152,9 @@ export async function POST() {
       scanDetails: {
         tablesScanned: 3,
         tables: [
-          { table: 'vides_adult_assessments',  query: "SELECT WHERE status = 'pending'", records: adultCount,  changes: adultCount,  duration: durationMs },
-          { table: 'vides_child_assessments',  query: "SELECT WHERE status = 'pending'", records: childCount,  changes: childCount,  duration: durationMs },
-          { table: 'vides_infant_assessments', query: "SELECT WHERE status = 'pending'", records: infantCount, changes: infantCount, duration: durationMs },
+          { table: 'vides_adult_assessments',  query: "SELECT WHERE status = 'unprocessed'", records: adultCount,  changes: adultCount,  duration: durationMs },
+          { table: 'vides_child_assessments',  query: "SELECT WHERE status = 'unprocessed'", records: childCount,  changes: childCount,  duration: durationMs },
+          { table: 'vides_infant_assessments', query: "SELECT WHERE status = 'unprocessed'", records: infantCount, changes: infantCount, duration: durationMs },
         ],
         changedRecords,
       },

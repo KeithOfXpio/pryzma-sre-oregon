@@ -197,16 +197,16 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Query actual pending assessment counts for the summary card
+    // Query actual unprocessed assessment counts for the summary card
     const [adultRows, childRows, infantRows] = await Promise.all([
       query<{ count: string; patient_id: number }>(
-        `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'pending'`
+        `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'unprocessed'`
       ),
       query<{ count: string }>(
-        `SELECT COUNT(*) AS count FROM vides_child_assessments WHERE status = 'pending'`
+        `SELECT COUNT(*) AS count FROM vides_child_assessments WHERE status = 'unprocessed'`
       ),
       query<{ count: string }>(
-        `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'pending'`
+        `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'unprocessed'`
       ),
     ]);
 
@@ -264,7 +264,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Pull all pending assessments from the three real tables
+    // Pull all unprocessed assessments from the three real tables
     type PendingRow = {
       patient_id: number;
       first_name: string;
@@ -278,25 +278,43 @@ export async function POST(request: NextRequest) {
 
     const [adultRows, childRows, infantRows] = await Promise.all([
       query<PendingRow>(
-        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                p.date_of_birth, p.ssn, 'adult' as assessment_type, va.id as assessment_id
-         FROM vides_adult_assessments va
-         JOIN patients p ON p.id = va.patient_id
-         WHERE va.status = 'pending'`
+        `SELECT patient_record.id       AS patient_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.consumer_id,
+                patient_record.date_of_birth,
+                patient_record.ssn,
+                'adult'                 AS assessment_type,
+                adult_assessment.id     AS assessment_id
+         FROM vides_adult_assessments AS adult_assessment
+         JOIN patients                AS patient_record ON patient_record.id = adult_assessment.patient_id
+         WHERE adult_assessment.status = 'unprocessed'`
       ),
       query<PendingRow>(
-        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                p.date_of_birth, p.ssn, 'child' as assessment_type, vc.id as assessment_id
-         FROM vides_child_assessments vc
-         JOIN patients p ON p.id = vc.patient_id
-         WHERE vc.status = 'pending'`
+        `SELECT patient_record.id       AS patient_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.consumer_id,
+                patient_record.date_of_birth,
+                patient_record.ssn,
+                'child'                 AS assessment_type,
+                child_assessment.id     AS assessment_id
+         FROM vides_child_assessments AS child_assessment
+         JOIN patients                AS patient_record ON patient_record.id = child_assessment.patient_id
+         WHERE child_assessment.status = 'unprocessed'`
       ),
       query<PendingRow>(
-        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                p.date_of_birth, p.ssn, 'infant' as assessment_type, vi.id as assessment_id
-         FROM vides_infant_assessments vi
-         JOIN patients p ON p.id = vi.patient_id
-         WHERE vi.status = 'pending'`
+        `SELECT patient_record.id        AS patient_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.consumer_id,
+                patient_record.date_of_birth,
+                patient_record.ssn,
+                'infant'                 AS assessment_type,
+                infant_assessment.id     AS assessment_id
+         FROM vides_infant_assessments AS infant_assessment
+         JOIN patients                 AS patient_record ON patient_record.id = infant_assessment.patient_id
+         WHERE infant_assessment.status = 'unprocessed'`
       ),
     ]);
 

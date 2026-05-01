@@ -35,21 +35,21 @@ export async function GET() {
   try {
     const [adultRows, childRows, infantRows, uniqueRows] = await Promise.all([
       query<{ count: string }>(
-        `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'pending'`
+        `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'unprocessed'`
       ),
       query<{ count: string }>(
-        `SELECT COUNT(*) AS count FROM vides_child_assessments WHERE status = 'pending'`
+        `SELECT COUNT(*) AS count FROM vides_child_assessments WHERE status = 'unprocessed'`
       ),
       query<{ count: string }>(
-        `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'pending'`
+        `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'unprocessed'`
       ),
       query<{ count: string }>(`
         SELECT COUNT(DISTINCT patient_id) AS count FROM (
-          SELECT patient_id FROM vides_adult_assessments  WHERE status = 'pending'
+          SELECT patient_id FROM vides_adult_assessments  WHERE status = 'unprocessed'
           UNION
-          SELECT patient_id FROM vides_child_assessments  WHERE status = 'pending'
+          SELECT patient_id FROM vides_child_assessments  WHERE status = 'unprocessed'
           UNION
-          SELECT patient_id FROM vides_infant_assessments WHERE status = 'pending'
+          SELECT patient_id FROM vides_infant_assessments WHERE status = 'unprocessed'
         ) t
       `),
     ]);

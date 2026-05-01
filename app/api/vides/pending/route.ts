@@ -261,28 +261,49 @@ export async function GET(request: NextRequest) {
       const pid = Number(patientId);
       const [adultRows, childRows, infantRows] = await Promise.all([
         query<AssessmentRow>(
-          `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                  p.ssn, p.date_of_birth, 'adult' as assessment_type,
-                  va.id as assessment_id, va.created_at
-           FROM vides_adult_assessments va
-           JOIN patients p ON p.id = va.patient_id
-           WHERE va.status = 'pending' AND va.patient_id = $1`, [pid]
+          `SELECT patient_record.id       AS patient_id,
+                  patient_record.first_name,
+                  patient_record.last_name,
+                  patient_record.consumer_id,
+                  patient_record.ssn,
+                  patient_record.date_of_birth,
+                  'adult'                 AS assessment_type,
+                  adult_assessment.id     AS assessment_id,
+                  adult_assessment.created_at
+           FROM vides_adult_assessments AS adult_assessment
+           JOIN patients                AS patient_record ON patient_record.id = adult_assessment.patient_id
+           WHERE adult_assessment.status = 'unprocessed'
+             AND adult_assessment.patient_id = $1`, [pid]
         ),
         query<AssessmentRow>(
-          `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                  p.ssn, p.date_of_birth, 'child' as assessment_type,
-                  vc.id as assessment_id, vc.created_at
-           FROM vides_child_assessments vc
-           JOIN patients p ON p.id = vc.patient_id
-           WHERE vc.status = 'pending' AND vc.patient_id = $1`, [pid]
+          `SELECT patient_record.id       AS patient_id,
+                  patient_record.first_name,
+                  patient_record.last_name,
+                  patient_record.consumer_id,
+                  patient_record.ssn,
+                  patient_record.date_of_birth,
+                  'child'                 AS assessment_type,
+                  child_assessment.id     AS assessment_id,
+                  child_assessment.created_at
+           FROM vides_child_assessments AS child_assessment
+           JOIN patients                AS patient_record ON patient_record.id = child_assessment.patient_id
+           WHERE child_assessment.status = 'unprocessed'
+             AND child_assessment.patient_id = $1`, [pid]
         ),
         query<AssessmentRow>(
-          `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                  p.ssn, p.date_of_birth, 'infant' as assessment_type,
-                  vi.id as assessment_id, vi.created_at
-           FROM vides_infant_assessments vi
-           JOIN patients p ON p.id = vi.patient_id
-           WHERE vi.status = 'pending' AND vi.patient_id = $1`, [pid]
+          `SELECT patient_record.id        AS patient_id,
+                  patient_record.first_name,
+                  patient_record.last_name,
+                  patient_record.consumer_id,
+                  patient_record.ssn,
+                  patient_record.date_of_birth,
+                  'infant'                 AS assessment_type,
+                  infant_assessment.id     AS assessment_id,
+                  infant_assessment.created_at
+           FROM vides_infant_assessments AS infant_assessment
+           JOIN patients                 AS patient_record ON patient_record.id = infant_assessment.patient_id
+           WHERE infant_assessment.status = 'unprocessed'
+             AND infant_assessment.patient_id = $1`, [pid]
         ),
       ]);
 
@@ -321,31 +342,49 @@ export async function GET(request: NextRequest) {
     // ── Grouped list ──────────────────────────────────────────────────────
     const [adultRows, childRows, infantRows] = await Promise.all([
       query<AssessmentRow>(
-        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                p.ssn, p.date_of_birth, 'adult' as assessment_type,
-                va.id as assessment_id, va.created_at
-         FROM vides_adult_assessments va
-         JOIN patients p ON p.id = va.patient_id
-         WHERE va.status = 'pending'
-         ORDER BY va.created_at ASC`
+        `SELECT patient_record.id       AS patient_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.consumer_id,
+                patient_record.ssn,
+                patient_record.date_of_birth,
+                'adult'                 AS assessment_type,
+                adult_assessment.id     AS assessment_id,
+                adult_assessment.created_at
+         FROM vides_adult_assessments AS adult_assessment
+         JOIN patients                AS patient_record ON patient_record.id = adult_assessment.patient_id
+         WHERE adult_assessment.status = 'unprocessed'
+         ORDER BY adult_assessment.created_at ASC`
       ),
       query<AssessmentRow>(
-        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                p.ssn, p.date_of_birth, 'child' as assessment_type,
-                vc.id as assessment_id, vc.created_at
-         FROM vides_child_assessments vc
-         JOIN patients p ON p.id = vc.patient_id
-         WHERE vc.status = 'pending'
-         ORDER BY vc.created_at ASC`
+        `SELECT patient_record.id       AS patient_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.consumer_id,
+                patient_record.ssn,
+                patient_record.date_of_birth,
+                'child'                 AS assessment_type,
+                child_assessment.id     AS assessment_id,
+                child_assessment.created_at
+         FROM vides_child_assessments AS child_assessment
+         JOIN patients                AS patient_record ON patient_record.id = child_assessment.patient_id
+         WHERE child_assessment.status = 'unprocessed'
+         ORDER BY child_assessment.created_at ASC`
       ),
       query<AssessmentRow>(
-        `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
-                p.ssn, p.date_of_birth, 'infant' as assessment_type,
-                vi.id as assessment_id, vi.created_at
-         FROM vides_infant_assessments vi
-         JOIN patients p ON p.id = vi.patient_id
-         WHERE vi.status = 'pending'
-         ORDER BY vi.created_at ASC`
+        `SELECT patient_record.id        AS patient_id,
+                patient_record.first_name,
+                patient_record.last_name,
+                patient_record.consumer_id,
+                patient_record.ssn,
+                patient_record.date_of_birth,
+                'infant'                 AS assessment_type,
+                infant_assessment.id     AS assessment_id,
+                infant_assessment.created_at
+         FROM vides_infant_assessments AS infant_assessment
+         JOIN patients                 AS patient_record ON patient_record.id = infant_assessment.patient_id
+         WHERE infant_assessment.status = 'unprocessed'
+         ORDER BY infant_assessment.created_at ASC`
       ),
     ]);
 

@@ -80,26 +80,28 @@ export async function POST() {
     // All assessment columns (opt_*) remain NULL — they will be populated when
     // Mirth ingests the record from NextGen. The pipeline generates valid q_*
     // values synthetically from the linked patient's DOB until real data arrives.
+    // status = 'unprocessed' is the canonical ETL initial state (ingested, not yet
+    // touched by pipeline). See docs/memory/design_etl_queue_and_status.md.
     const adultInserts  = adults.map(p =>
       execute(
-        `INSERT INTO vides_adult_assessments (patient_id, customer_id, ingest_change_type)
-         VALUES ($1, $2, 'new')`,
+        `INSERT INTO vides_adult_assessments (patient_id, customer_id, ingest_change_type, status)
+         VALUES ($1, $2, 'new', 'unprocessed')`,
         [p.id, customerId]
       )
     );
 
     const childInserts = children.map(p =>
       execute(
-        `INSERT INTO vides_child_assessments (patient_id, customer_id, ingest_change_type)
-         VALUES ($1, $2, 'new')`,
+        `INSERT INTO vides_child_assessments (patient_id, customer_id, ingest_change_type, status)
+         VALUES ($1, $2, 'new', 'unprocessed')`,
         [p.id, customerId]
       )
     );
 
     const infantInserts = infants.map(p =>
       execute(
-        `INSERT INTO vides_infant_assessments (patient_id, customer_id, ingest_change_type)
-         VALUES ($1, $2, 'new')`,
+        `INSERT INTO vides_infant_assessments (patient_id, customer_id, ingest_change_type, status)
+         VALUES ($1, $2, 'new', 'unprocessed')`,
         [p.id, customerId]
       )
     );
