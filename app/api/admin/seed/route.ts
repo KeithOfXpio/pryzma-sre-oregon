@@ -731,6 +731,116 @@ export async function POST() {
       }
     }
 
+    // ========== SEED VIDES TEST PATIENTS AND ASSESSMENTS ==========
+    // Four dedicated VIDES test patients (2 adult, 1 child, 1 infant).
+    // Re-running the seed always resets assessment status back to 'pending'
+    // so the VIDES pipeline has data to process regardless of prior runs.
+    let videsPatientSeeded = 0;
+    let videsAssessmentsSeeded = 0;
+    let videsAssessmentsReset  = 0;
+
+    try {
+      // Resolve customer FK — use first active customer (Fairfax CSB in demo)
+      const customerRows = await query<{ id: number }>(
+        `SELECT id FROM customers WHERE active = TRUE ORDER BY id LIMIT 1`
+      );
+      const seedCustomerId: number = customerRows[0]?.id ?? 1;
+
+      // Reset any existing VIDES assessments that drifted out of 'pending'
+      // (pipeline runs change status to 'submitted'; seed restores testable state)
+      for (const tbl of ['vides_adult_assessments', 'vides_child_assessments', 'vides_infant_assessments']) {
+        try {
+          const resetResult = await execute(
+            `UPDATE ${tbl} SET status = 'pending', batch_id = NULL, submitted_at = NULL, updated_at = NOW() WHERE status <> 'pending'`
+          );
+          videsAssessmentsReset += resetResult.rowCount ?? 0;
+        } catch {
+          // Table may not exist yet — safe to ignore
+        }
+      }
+
+      // Four dedicated VIDES test patients with DOBs that classify correctly
+      const videsPatients = [
+        { consumer_id: 'VIDES-ADULT-001', first_name: 'Alice',  last_name: 'Williams', date_of_birth: '1988-03-15', ssn: '800010001', table: 'adult'  as const },
+        { consumer_id: 'VIDES-ADULT-002', first_name: 'Robert', last_name: 'Chen',     date_of_birth: '1975-09-22', ssn: '800010002', table: 'adult'  as const },
+        { consumer_id: 'VIDES-CHILD-001', first_name: 'Sofia',  last_name: 'Martinez', date_of_birth: '2014-06-10', ssn: '800010003', table: 'child'  as const },
+        { consumer_id: 'VIDES-INFANT-001',first_name: 'Noah',   last_name: 'Thompson', date_of_birth: '2025-01-15', ssn: '800010004', table: 'infant' as const },
+      ];
+
+      for (const vp of videsPatients) {
+        try {
+          // Upsert patient by consumer_id
+          const existingPt = await query<{ id: number }>(
+            'SELECT id FROM patients WHERE consumer_id = $1', [vp.consumer_id]
+          );
+          let vPatientId: number;
+          if (existingPt.length > 0) {
+            vPatientId = existingPt[0].id;
+          } else {
+            const ptResult = await execute(
+              `INSERT INTO patients
+                 (consumer_id, first_name, last_name, date_of_birth, ssn,
+                  gender_code, race_code, hispanic_origin_code, military_status,
+                  street_address, city, state, zip_code, county_fips, phone)
+               VALUES ($1, $2, $3, $4, $5, '97A', '13A', '02A', '00A',
+                       '123 Test Lane', 'Fairfax', 'VA', '22030', '059', '7035559999')
+               RETURNING id`,
+              [vp.consumer_id, vp.first_name, vp.last_name, vp.date_of_birth, vp.ssn]
+            );
+            vPatientId = ptResult.rows[0].id;
+            videsPatientSeeded++;
+          }
+
+          // Insert one assessment row if none exists for this patient
+          if (vp.table === 'adult') {
+            const existing = await query(
+              'SELECT id FROM vides_adult_assessments WHERE patient_id = $1 LIMIT 1', [vPatientId]
+            );
+            if (existing.length === 0) {
+              await execute(
+                `INSERT INTO vides_adult_assessments (patient_id, customer_id) VALUES ($1, $2)`,
+                [vPatientId, seedCustomerId]
+              );
+              videsAssessmentsSeeded++;
+            }
+          } else if (vp.table === 'child') {
+            const existing = await query(
+              'SELECT id FROM vides_child_assessments WHERE patient_id = $1 LIMIT 1', [vPatientId]
+            );
+            if (existing.length === 0) {
+              await execute(
+                `INSERT INTO vides_child_assessments (patient_id, customer_id) VALUES ($1, $2)`,
+                [vPatientId, seedCustomerId]
+              );
+              videsAssessmentsSeeded++;
+            }
+          } else {
+            // Infant — original q_* schema has several NOT NULL fields (no defaults)
+            const today      = new Date();
+            const yyyymmdd   = today.toISOString().slice(0, 10).replace(/-/g, '');
+            const dobYyyymmdd = vp.date_of_birth.replace(/-/g, '');
+            const existing = await query(
+              'SELECT id FROM vides_infant_assessments WHERE patient_id = $1 LIMIT 1', [vPatientId]
+            );
+            if (existing.length === 0) {
+              await execute(
+                `INSERT INTO vides_infant_assessments
+                   (patient_id, customer_id, action_type, record_id, csb_code,
+                    q_0a, q_0e, q_0g, q_0i, q_1b, q_1c, q_1e, q_1f, q_1g)
+                 VALUES ($1, $2, 'N', $3, '023', 3, $4, $5, '1', 2, 2, 2, 2, 2)`,
+                [vPatientId, seedCustomerId, `VIDES-SEED-${vp.consumer_id}`, dobYyyymmdd, yyyymmdd]
+              );
+              videsAssessmentsSeeded++;
+            }
+          }
+        } catch (err) {
+          results.errors.push(`VIDES patient ${vp.consumer_id}: ${err}`);
+        }
+      }
+    } catch (err) {
+      results.errors.push(`VIDES assessment seed: ${err}`);
+    }
+
     // ========== SEED SAMPLE STATE NAK REJECTIONS ==========
     // These are examples of state NAK (Negative Acknowledgment) errors from DBHDS
     // First, create a batch to hold the NAK rejections (required foreign key)
@@ -1570,8 +1680,8 @@ export async function POST() {
 
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
-      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys },
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys, ${videsPatientSeeded} VIDES patients, ${videsAssessmentsSeeded} VIDES assessments seeded, ${videsAssessmentsReset} VIDES assessments reset to pending`,
+      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys, videsPatientSeeded, videsAssessmentsSeeded, videsAssessmentsReset },
     });
 
   } catch (error) {
