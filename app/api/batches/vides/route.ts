@@ -10,7 +10,7 @@
  * Tables: vides_batches (migration 024), vides_adult/child/infant_assessments
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { query, isDatabaseAvailable } from '@/lib/db';
+import { query } from '@/lib/db';
 
 // =============================================================================
 // Types
@@ -52,154 +52,6 @@ interface VidesBatchAssessment {
 }
 
 // =============================================================================
-// Sample data
-// =============================================================================
-
-function generateSampleBatches(): VidesBatch[] {
-  const now = new Date();
-
-  return [
-    {
-      id: 1,
-      batch_id: 'VIDES-B-20260406-001',
-      status: 'completed',
-      total_assessments: 5,
-      adult_count: 3, child_count: 1, infant_count: 1,
-      accepted_count: 4, rejected_count: 1,
-      sftp_file_path: '/outbound/vides/VIDES-B-20260406-001/',
-      started_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-      completed_at: new Date(now.getTime() - 3.5 * 60 * 60 * 1000).toISOString(),
-      created_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-      response_status: 'partial_reject',
-    },
-    {
-      id: 2,
-      batch_id: 'VIDES-B-20260405-001',
-      status: 'completed',
-      total_assessments: 3,
-      adult_count: 2, child_count: 1, infant_count: 0,
-      accepted_count: 3, rejected_count: 0,
-      sftp_file_path: '/outbound/vides/VIDES-B-20260405-001/',
-      started_at: new Date(now.getTime() - 28 * 60 * 60 * 1000).toISOString(),
-      completed_at: new Date(now.getTime() - 27.5 * 60 * 60 * 1000).toISOString(),
-      created_at: new Date(now.getTime() - 28 * 60 * 60 * 1000).toISOString(),
-      response_status: 'accepted',
-    },
-    {
-      id: 3,
-      batch_id: 'VIDES-B-20260404-001',
-      status: 'completed',
-      total_assessments: 4,
-      adult_count: 2, child_count: 1, infant_count: 1,
-      accepted_count: 4, rejected_count: 0,
-      sftp_file_path: '/outbound/vides/VIDES-B-20260404-001/',
-      started_at: new Date(now.getTime() - 52 * 60 * 60 * 1000).toISOString(),
-      completed_at: new Date(now.getTime() - 51.5 * 60 * 60 * 1000).toISOString(),
-      created_at: new Date(now.getTime() - 52 * 60 * 60 * 1000).toISOString(),
-      response_status: 'accepted',
-    },
-    {
-      id: 4,
-      batch_id: 'VIDES-B-20260403-001',
-      status: 'processing',
-      total_assessments: 2,
-      adult_count: 1, child_count: 0, infant_count: 1,
-      accepted_count: 0, rejected_count: 0,
-      sftp_file_path: '/outbound/vides/VIDES-B-20260403-001/',
-      started_at: new Date(now.getTime() - 76 * 60 * 60 * 1000).toISOString(),
-      completed_at: null,
-      created_at: new Date(now.getTime() - 76 * 60 * 60 * 1000).toISOString(),
-      response_status: 'pending_response',
-    },
-  ];
-}
-
-function generateSampleAssessments(batchId: number): VidesBatchAssessment[] {
-  const now = new Date();
-
-  const allAssessments: Record<number, VidesBatchAssessment[]> = {
-    1: [
-      {
-        id: 1, record_id: 'VOL-1280-VIDES-001', patient_name: 'Allen, Amanda',
-        consumer_id: 'VOL-1280', assessment_type: 'adult', question_count: 52,
-        status: 'accepted', json_file_name: 'VOL-1280_adult_20260404.json',
-        sent_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 3.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: '856485643120', ssn: '123456789', wams_person_id: null,
-      },
-      {
-        id: 2, record_id: 'VOL-1281-VIDES-002', patient_name: 'Brooks, James',
-        consumer_id: 'VOL-1281', assessment_type: 'adult', question_count: 52,
-        status: 'accepted', json_file_name: 'VOL-1281_adult_20260405.json',
-        sent_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 3.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: '856485643121', ssn: '234567890', wams_person_id: 'WP-90001',
-      },
-      {
-        id: 3, record_id: 'VOL-1282-VIDES-003', patient_name: 'Chen, Sarah',
-        consumer_id: 'VOL-1282', assessment_type: 'child', question_count: 45,
-        status: 'rejected', json_file_name: 'VOL-1282_child_20260404.json',
-        sent_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 3.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '422', response_message: 'Missing required matching identifier — no Medicaid, SSN, or WaMS PersonID found',
-        medicaid: null, ssn: null, wams_person_id: null,
-      },
-      {
-        id: 4, record_id: 'VOL-1283-VIDES-004', patient_name: 'Davis, Marcus',
-        consumer_id: 'VOL-1283', assessment_type: 'adult', question_count: 52,
-        status: 'accepted', json_file_name: 'VOL-1283_adult_20260405.json',
-        sent_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 3.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: null, ssn: '345678901', wams_person_id: null,
-      },
-      {
-        id: 5, record_id: 'VOL-1284-VIDES-005', patient_name: 'Foster, Emma',
-        consumer_id: 'VOL-1284', assessment_type: 'infant', question_count: 18,
-        status: 'accepted', json_file_name: 'VOL-1284_infant_20260403.json',
-        sent_at: new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 3.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: null, ssn: null, wams_person_id: 'WP-90005',
-      },
-    ],
-    2: [
-      {
-        id: 6, record_id: 'VOL-1290-VIDES-006', patient_name: 'Garcia, Maria',
-        consumer_id: 'VOL-1290', assessment_type: 'adult', question_count: 52,
-        status: 'accepted', json_file_name: 'VOL-1290_adult_20260405.json',
-        sent_at: new Date(now.getTime() - 28 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 27.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: '856485643130', ssn: '456789012', wams_person_id: null,
-      },
-      {
-        id: 7, record_id: 'VOL-1291-VIDES-007', patient_name: 'Hughes, Robert',
-        consumer_id: 'VOL-1291', assessment_type: 'adult', question_count: 52,
-        status: 'accepted', json_file_name: 'VOL-1291_adult_20260405.json',
-        sent_at: new Date(now.getTime() - 28 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 27.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: '856485643131', ssn: null, wams_person_id: 'WP-90010',
-      },
-      {
-        id: 8, record_id: 'VOL-1292-VIDES-008', patient_name: 'Ito, Kenji',
-        consumer_id: 'VOL-1292', assessment_type: 'child', question_count: 45,
-        status: 'accepted', json_file_name: 'VOL-1292_child_20260404.json',
-        sent_at: new Date(now.getTime() - 28 * 60 * 60 * 1000).toISOString(),
-        response_received_at: new Date(now.getTime() - 27.5 * 60 * 60 * 1000).toISOString(),
-        response_code: '200', response_message: 'Assessment accepted',
-        medicaid: null, ssn: '567890123', wams_person_id: null,
-      },
-    ],
-  };
-
-  return allAssessments[batchId] || [];
-}
-
-// =============================================================================
 // GET — List VIDES batches or fetch batch detail
 // =============================================================================
 
@@ -209,20 +61,6 @@ export async function GET(request: NextRequest) {
     const batchId = searchParams.get('id');
     const limit = Math.min(Number(searchParams.get('limit') || 50), 200);
     const offset = Number(searchParams.get('offset') || 0);
-
-    const dbAvailable = await isDatabaseAvailable();
-
-    if (!dbAvailable) {
-      // DB unavailable — return empty state (no fictional batches)
-      if (batchId) {
-        return NextResponse.json({ error: 'Batch not found' }, { status: 404 });
-      }
-      return NextResponse.json({
-        batches: [],
-        total: 0,
-        demoMode: true,
-      });
-    }
 
     // ── Single batch detail ────────────────────────────────────────────────────
     if (batchId) {
@@ -353,7 +191,7 @@ export async function GET(request: NextRequest) {
      * rather than a 500 so the page renders a clean empty state. */
     if (msg.includes('relation "vides_batches" does not exist') ||
         msg.includes('vides_batches')) {
-      return NextResponse.json({ batches: [], total: 0, demoMode: true });
+      return NextResponse.json({ batches: [], total: 0 });
     }
 
     return NextResponse.json(

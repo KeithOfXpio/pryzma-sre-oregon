@@ -4,61 +4,18 @@
  * VIDES-specific assessment scan — completely separate from the ADT ETL scan
  * (/api/etl/scan) which queries change_log for A01/A03/A08 HL7 message types.
  *
- * This endpoint queries the patients table for VIDES-eligible records (those
- * with a date_of_birth) and classifies each by age into the three WaMS
- * assessment types: adult (≥18), child (3–17), infant (<3).
- *
- * Scans vides_adult_assessments, vides_child_assessments, and
- * vides_infant_assessments for records with status = 'unprocessed'
- * (the canonical ETL initial state; see design_etl_queue_and_status.md).
+ * Queries the three VIDES assessment tables for records with
+ * status = 'unprocessed' (canonical ETL initial state).
+ * See docs/memory/design_etl_queue_and_status.md.
  */
 
 import { NextResponse } from 'next/server';
-import { query, isDatabaseAvailable } from '@/lib/db';
-
-function getAssessmentType(dob: string): 'adult' | 'child' | 'infant' {
-  const age = Math.floor(
-    (Date.now() - new Date(dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-  );
-  if (age < 3)  return 'infant';
-  if (age < 18) return 'child';
-  return 'adult';
-}
+import { query } from '@/lib/db';
 
 export async function POST() {
   const startTime = Date.now();
 
-  const dbAvailable = await isDatabaseAvailable();
-
-  if (!dbAvailable) {
-    // Demo mode — return small plausible set
-    return NextResponse.json({
-      success: true,
-      recordsDetected: 4,
-      adultCount: 2,
-      childCount: 2,
-      infantCount: 0,
-      durationMs: Date.now() - startTime,
-      message: 'Demo mode: 4 VIDES assessments pending (2 Adult, 2 Child, 0 Infant)',
-      demoMode: true,
-      scanDetails: {
-        tablesScanned: 1,
-        tables: [
-          { table: 'patients', query: 'SELECT WHERE date_of_birth IS NOT NULL', records: 4, changes: 4, duration: 120 },
-        ],
-        changedRecords: [
-          { id: 1, type: 'adult', reason: 'ETL_SCAN: Demo PersonA — pending VIDES submission' },
-          { id: 2, type: 'child', reason: 'ETL_SCAN: Demo PersonB — pending VIDES submission' },
-          { id: 3, type: 'adult', reason: 'ETL_SCAN: Demo PersonC — pending VIDES submission' },
-          { id: 4, type: 'child', reason: 'ETL_SCAN: Demo PersonD — pending VIDES submission' },
-        ],
-      },
-    });
-  }
-
   try {
-    // Query VIDES assessment tables (not patients directly) — only patients
-    // who actually have a pending VIDES assessment record qualify.
     type AssessmentRow = {
       patient_id: number;
       consumer_id: string;
@@ -110,6 +67,8 @@ export async function POST() {
     const adultCount  = adultRows.length;
     const childCount  = childRows.length;
     const infantCount = infantRows.length;
+    const total       = adultCount + childCount + infantCount;
+    const durationMs  = Date.now() - startTime;
 
     const changedRecords: Array<{ id: number; type: string; reason: string }> = [
       ...adultRows.map(r => ({
@@ -129,9 +88,6 @@ export async function POST() {
       })),
     ];
 
-    const total = adultCount + childCount + infantCount;
-    const durationMs = Date.now() - startTime;
-
     const typeParts: string[] = [];
     if (adultCount  > 0) typeParts.push(`${adultCount} Adult`);
     if (childCount  > 0) typeParts.push(`${childCount} Child`);
@@ -146,15 +102,14 @@ export async function POST() {
       infantCount,
       durationMs,
       message: total > 0
-        ? `Total pending: ${total} records (${typeLabel})`
-        : 'No VIDES-eligible patients found',
-      demoMode: false,
+        ? `Total unprocessed: ${total} records (${typeLabel})`
+        : 'No unprocessed VIDES assessments found',
       scanDetails: {
         tablesScanned: 3,
         tables: [
-          { table: 'vides_adult_assessments',  query: "SELECT WHERE status = 'unprocessed'", records: adultCount,  changes: adultCount,  duration: durationMs },
-          { table: 'vides_child_assessments',  query: "SELECT WHERE status = 'unprocessed'", records: childCount,  changes: childCount,  duration: durationMs },
-          { table: 'vides_infant_assessments', query: "SELECT WHERE status = 'unprocessed'", records: infantCount, changes: infantCount, duration: durationMs },
+          { table: 'vides_adult_assessments',  query: "WHERE status = 'unprocessed'", records: adultCount,  duration: durationMs },
+          { table: 'vides_child_assessments',  query: "WHERE status = 'unprocessed'", records: childCount,  duration: durationMs },
+          { table: 'vides_infant_assessments', query: "WHERE status = 'unprocessed'", records: infantCount, duration: durationMs },
         ],
         changedRecords,
       },

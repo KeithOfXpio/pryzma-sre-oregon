@@ -12,7 +12,7 @@
  * Tables: vides_pending_queue (pending migration — uses sample data)
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { query, isDatabaseAvailable } from '@/lib/db';
+import { query } from '@/lib/db';
 
 // =============================================================================
 // Types
@@ -231,19 +231,6 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const patientId = searchParams.get('patient_id');
 
-    const dbAvailable = await isDatabaseAvailable();
-
-    // ── Demo / no-DB fallback ──────────────────────────────────────────────
-    if (!dbAvailable) {
-      return NextResponse.json({
-        groups: [],
-        total_groups: 0,
-        total_assessments: 0,
-        summary: { holding: 0, flagged_for_review: 0, ready_to_release: 0, total_active: 0, adult_count: 0, child_count: 0, infant_count: 0 },
-        demoMode: true,
-      });
-    }
-
     type AssessmentRow = {
       patient_id: number;
       first_name: string;
@@ -266,7 +253,7 @@ export async function GET(request: NextRequest) {
                   va.id as assessment_id, va.created_at
            FROM vides_adult_assessments va
            JOIN patients p ON p.id = va.patient_id
-           WHERE va.status = 'pending' AND va.patient_id = $1`, [pid]
+           WHERE va.status = 'unprocessed' AND va.patient_id = $1`, [pid]
         ),
         query<AssessmentRow>(
           `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
@@ -274,7 +261,7 @@ export async function GET(request: NextRequest) {
                   vc.id as assessment_id, vc.created_at
            FROM vides_child_assessments vc
            JOIN patients p ON p.id = vc.patient_id
-           WHERE vc.status = 'pending' AND vc.patient_id = $1`, [pid]
+           WHERE vc.status = 'unprocessed' AND vc.patient_id = $1`, [pid]
         ),
         query<AssessmentRow>(
           `SELECT p.id as patient_id, p.first_name, p.last_name, p.consumer_id,
@@ -282,7 +269,7 @@ export async function GET(request: NextRequest) {
                   vi.id as assessment_id, vi.created_at
            FROM vides_infant_assessments vi
            JOIN patients p ON p.id = vi.patient_id
-           WHERE vi.status = 'pending' AND vi.patient_id = $1`, [pid]
+           WHERE vi.status = 'unprocessed' AND vi.patient_id = $1`, [pid]
         ),
       ]);
 
@@ -326,7 +313,7 @@ export async function GET(request: NextRequest) {
                 va.id as assessment_id, va.created_at
          FROM vides_adult_assessments va
          JOIN patients p ON p.id = va.patient_id
-         WHERE va.status = 'pending'
+         WHERE va.status = 'unprocessed'
          ORDER BY va.created_at ASC`
       ),
       query<AssessmentRow>(
@@ -335,7 +322,7 @@ export async function GET(request: NextRequest) {
                 vc.id as assessment_id, vc.created_at
          FROM vides_child_assessments vc
          JOIN patients p ON p.id = vc.patient_id
-         WHERE vc.status = 'pending'
+         WHERE vc.status = 'unprocessed'
          ORDER BY vc.created_at ASC`
       ),
       query<AssessmentRow>(
@@ -344,7 +331,7 @@ export async function GET(request: NextRequest) {
                 vi.id as assessment_id, vi.created_at
          FROM vides_infant_assessments vi
          JOIN patients p ON p.id = vi.patient_id
-         WHERE vi.status = 'pending'
+         WHERE vi.status = 'unprocessed'
          ORDER BY vi.created_at ASC`
       ),
     ]);

@@ -2,12 +2,9 @@
  * GET /api/etl/status/vides
  *
  * Returns real-time VIDES assessment counts from the three assessment tables.
- * Replaces the previous hardcoded sample response (8A/4C/2I/14 total) with
- * live queries so the VIDES Assessment Status card and Dashboard stat cards
- * always reflect actual pending records.
+ * Used by the Dashboard VIDES stat cards and the VIDES Assessment Status card.
  *
- * Also returns uniquePatientCount — distinct patients across all three tables —
- * used by the Dashboard "Total Individuals" VIDES stat card.
+ * Returns uniquePatientCount — distinct patients across all three tables.
  */
 
 import { NextResponse } from 'next/server';
@@ -34,7 +31,7 @@ export async function GET() {
           SELECT patient_id FROM vides_child_assessments  WHERE status = 'unprocessed'
           UNION
           SELECT patient_id FROM vides_infant_assessments WHERE status = 'unprocessed'
-        ) t
+        ) AS combined_patients
       `),
     ]);
 
@@ -53,21 +50,12 @@ export async function GET() {
       pendingAssessments:  total,
       uniquePatientCount,
       syncDurationMs:      Date.now() - startTime,
-      demoMode:            false,
     });
   } catch (error) {
     console.error('[vides/status] error:', error);
-    return NextResponse.json({
-      lastScan: new Date().toISOString(),
-      assessmentsDetected: 0,
-      adultCount: 0,
-      childCount: 0,
-      infantCount: 0,
-      pendingAssessments: 0,
-      uniquePatientCount: 0,
-      syncDurationMs: Date.now() - startTime,
-      demoMode: false,
-      error: String(error),
-    });
+    return NextResponse.json(
+      { error: 'Failed to fetch VIDES status', details: String(error) },
+      { status: 500 }
+    );
   }
 }
