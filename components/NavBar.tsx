@@ -212,7 +212,9 @@ export default function NavBar() {
               {!isAdmin ? 'AI Help' : 'AI Monitor'}
             </Link>
 
-            {/* ── Operations Dropdown ── */}
+            {/* ── Operations Dropdown ──
+                Links resolve to the type-specific page so the active submission
+                type (ADT/VIDES) is preserved when navigating between ops pages. */}
             <NavDropdown
               label="Operations"
               buttonClassName="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-primary hover:bg-primary-hover transition-colors flex items-center justify-center gap-1"
@@ -221,16 +223,16 @@ export default function NavBar() {
               onToggle={() => toggleMenu(setOperationsOpen, operationsOpen)}
               onClose={closeAllMenus}
             >
-              <Link href="/pipeline" className={menuDefault} onClick={closeAllMenus}>
+              <Link href={isVIDES ? '/pipeline/vides' : '/pipeline/adt'} className={menuDefault} onClick={closeAllMenus}>
                 Pipeline
               </Link>
-              <Link href="/preflight" className={menuAccent('orange')} onClick={closeAllMenus}>
+              <Link href={isVIDES ? '/preflight/vides' : '/preflight/adt'} className={menuAccent('orange')} onClick={closeAllMenus}>
                 Pre-flight
               </Link>
-              <Link href="/pending" className={menuAccent('amber')} onClick={closeAllMenus}>
-                Pending Messages
+              <Link href={isVIDES ? '/pending/vides' : '/pending/adt'} className={menuAccent('amber')} onClick={closeAllMenus}>
+                {isVIDES ? 'Pending Assessments' : 'Pending Messages'}
               </Link>
-              <Link href="/batches" className={menuDefault} onClick={closeAllMenus}>
+              <Link href={isVIDES ? '/batches/vides' : '/batches/adt'} className={menuDefault} onClick={closeAllMenus}>
                 Batches
               </Link>
               <Link href="/scheduler" className={menuDefault} onClick={closeAllMenus}>
