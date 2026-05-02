@@ -10,13 +10,20 @@
  * and can be released manually or on schedule.
  *
  * Identifiers (ssn, wams_person_id) come from the patients table.
+ * Medicaid comes from the insurances table (most recent non-null record).
  * The 022-schema assessment tables do not carry these columns.
  * record_id is generated at query time as {consumer_id}-VIDES-{assessment_id}.
+ *
+ * WaMS matching cascade (DBHDS spec §3.1):
+ *   1st: Medicaid + DOB + CSB Code
+ *   2nd: Full SSN + DOB + CSB Code
+ *   3rd: WaMS Person ID + DOB + CSB Code
+ *   releasable = error_count = 0 (at least one identifier present, no FATAL errors)
  *
  * GET  — List queued VIDES assessments (grouped by patient, or detail for one patient)
  * POST — Actions: release, release_group, release_all, release_clean, extend, flag, unflag
  *
- * Tables: vides_queue (migration 028), vides_adult/child/infant_assessments, patients
+ * Tables: vides_queue (migration 028), vides_adult/child/infant_assessments, patients, insurances
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute } from '@/lib/db';
@@ -40,6 +47,7 @@ interface VidesQueueRow {
   first_name: string;
   last_name: string;
   consumer_id: string;
+  medicaid: string | null;
   ssn: string | null;
   wams_person_id: string | null;
 }
@@ -55,7 +63,7 @@ function deriveStatus(row: Pick<VidesQueueRow, 'released_at' | 'error_details' |
 
 // CTE: union the three assessment tables with only the columns that exist in
 // the 022 NextGen-mirror schema. record_id is generated, not stored.
-// Identifiers (ssn, wams_person_id) come from the patients JOIN, not assessment tables.
+// Identifiers come from patients + insurances JOINs, not assessment tables.
 const ASSESSMENT_CTE = `
   WITH all_assessments AS (
     SELECT 'adult'  AS assessment_table,
@@ -108,11 +116,20 @@ export async function GET(request: NextRequest) {
                 patient_record.last_name,
                 patient_record.consumer_id,
                 patient_record.ssn,
-                patient_record.wams_person_id
+                patient_record.wams_person_id,
+                latest_insurance.medicaid_number AS medicaid
          FROM vides_queue              AS queue_row
          JOIN all_assessments          ON all_assessments.assessment_table = queue_row.assessment_table
                                       AND all_assessments.assessment_id    = queue_row.assessment_id
          JOIN patients                 AS patient_record ON patient_record.id = all_assessments.patient_id
+         LEFT JOIN LATERAL (
+           SELECT medicaid_number
+           FROM   insurances
+           WHERE  patient_id = patient_record.id
+             AND  medicaid_number IS NOT NULL
+           ORDER  BY created_at DESC
+           LIMIT  1
+         ) AS latest_insurance ON true
          WHERE queue_row.customer_id = $1
            AND queue_row.released_at IS NULL
            AND all_assessments.patient_id = $2
@@ -139,7 +156,7 @@ export async function GET(request: NextRequest) {
         warning_count:    0,
         record_date:      r.last_preflight_at || new Date().toISOString(),
         flagged_reason:   (r.error_details as Record<string, string> | null)?.['flag_reason'] ?? null,
-        medicaid:         null,
+        medicaid:         r.medicaid,
         ssn:              r.ssn,
         wams_person_id:   r.wams_person_id,
         question_count:   r.assessment_table === 'adult' ? 52 : r.assessment_table === 'child' ? 74 : 18,
@@ -169,11 +186,20 @@ export async function GET(request: NextRequest) {
               patient_record.last_name,
               patient_record.consumer_id,
               patient_record.ssn,
-              patient_record.wams_person_id
+              patient_record.wams_person_id,
+              latest_insurance.medicaid_number AS medicaid
        FROM vides_queue              AS queue_row
        JOIN all_assessments          ON all_assessments.assessment_table = queue_row.assessment_table
                                     AND all_assessments.assessment_id    = queue_row.assessment_id
        JOIN patients                 AS patient_record ON patient_record.id = all_assessments.patient_id
+       LEFT JOIN LATERAL (
+         SELECT medicaid_number
+         FROM   insurances
+         WHERE  patient_id = patient_record.id
+           AND  medicaid_number IS NOT NULL
+         ORDER  BY created_at DESC
+         LIMIT  1
+       ) AS latest_insurance ON true
        WHERE queue_row.customer_id = $1
          AND queue_row.released_at IS NULL
        ORDER BY queue_row.hold_until ASC NULLS LAST`,
@@ -199,7 +225,7 @@ export async function GET(request: NextRequest) {
       primary_assessment_type: string;
       preflight_batch_id: null;
       preflight_id: null;
-      medicaid: null;
+      medicaid: string | null;
       ssn: string | null;
       wams_person_id: string | null;
     }>();
@@ -228,7 +254,7 @@ export async function GET(request: NextRequest) {
           primary_assessment_type: r.assessment_table,
           preflight_batch_id:      null,
           preflight_id:            null,
-          medicaid:                null,
+          medicaid:                r.medicaid,
           ssn:                     r.ssn,
           wams_person_id:          r.wams_person_id,
         });
@@ -244,6 +270,8 @@ export async function GET(request: NextRequest) {
       if (holdUntil  < g.earliest_hold_until)    g.earliest_hold_until = holdUntil;
       if (holdUntil  > g.latest_hold_until)      g.latest_hold_until   = holdUntil;
       g.error_count += r.error_count;
+      // Surface medicaid if any record for the patient has it
+      if (r.medicaid && !g.medicaid) g.medicaid = r.medicaid;
 
       // Escalate worst_status: flagged > trapped > ready_to_release > holding
       const rankMap: Record<string, number> = {
@@ -263,10 +291,19 @@ export async function GET(request: NextRequest) {
     const childGroupCount  = groups.filter(g => g.child_count  > 0).length;
     const infantGroupCount = groups.filter(g => g.infant_count > 0).length;
 
+    // releasable_count: individual assessments with no FATAL errors, not yet released, not flagged.
+    // This is the count the "Release Clean" button uses — hold timing is not a gate.
+    const releasableCount = rows.filter(r =>
+      r.error_count === 0 &&
+      !r.released_at &&
+      !(r.error_details as Record<string, unknown> | null)?.['flag_reason']
+    ).length;
+
     const summary = {
       holding:            holdingCount,
       flagged_for_review: flaggedCount,
       ready_to_release:   readyCount,
+      releasable_count:   releasableCount,
       total_active:       groups.length,
       adult_count:        adultGroupCount,
       child_count:        childGroupCount,
@@ -370,6 +407,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           success: true,
           message: `${result.rowCount} clean assessment${result.rowCount !== 1 ? 's' : ''} released`,
+        });
+      }
+
+      case 'notify': {
+        // Per-record notify — stub until NextGen task API is wired.
+        // body.vides_queue_id identifies the specific assessment to notify about.
+        return NextResponse.json({
+          success: true,
+          notified: 0,
+          message: 'Notify is not yet connected to the NextGen task API.',
         });
       }
 

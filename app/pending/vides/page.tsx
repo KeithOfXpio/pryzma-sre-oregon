@@ -4,7 +4,7 @@
  *
  * PURPOSE: Displays VIDES assessments currently held before SFTP submission
  * to WaMS. Assessments are grouped by patient. Staff can release, extend
- * holds, or flag records for review.
+ * holds, flag records for review, or notify clinicians via NextGen tasks.
  *
  * Records appear here only after passing VIDES pre-flight (status='queued').
  * Raw unprocessed assessments belong in /preflight/vides, not here.
@@ -42,6 +42,7 @@ import {
   BoltIcon,
   BellIcon,
   ShieldCheckIcon,
+  InformationCircleIcon,
 } from '@heroicons/react/24/outline';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -102,6 +103,7 @@ interface VidesPendingSummary {
   holding: number;
   flagged_for_review: number;
   ready_to_release: number;
+  releasable_count: number;
   total_active: number;
   adult_count: number;
   child_count: number;
@@ -163,6 +165,10 @@ function getRowBorderClass(group: VidesPendingGroup): string {
   return 'border-l-4 border-l-green-300';
 }
 
+function hasAnyIdentifier(g: { medicaid?: string | null; ssn?: string | null; wams_person_id?: string | null }): boolean {
+  return !!(g.medicaid || g.ssn || g.wams_person_id);
+}
+
 function AssessmentTypePill({ type }: { type: AssessmentType }) {
   const c = ASSESSMENT_COLORS[type] ?? ASSESSMENT_COLORS.adult;
   return (
@@ -208,12 +214,13 @@ export default function VidesPendingPage() {
 
   const [releaseAllModal, setReleaseAllModal]     = useState(false);
   const [releaseCleanModal, setReleaseCleanModal] = useState(false);
-  const [notifyModal, setNotifyModal]             = useState(false);
+  const [notifyAllModal, setNotifyAllModal]       = useState(false);
 
   const [releaseGroupModal, setReleaseGroupModal] = useState<{ open: boolean; group: VidesPendingGroup | null }>({ open: false, group: null });
   const [releaseModal, setReleaseModal]           = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
   const [extendModal, setExtendModal]             = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
   const [flagModal, setFlagModal]                 = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
+  const [notifyModal, setNotifyModal]             = useState<{ open: boolean; assessment: VidesPendingAssessment | null }>({ open: false, assessment: null });
 
   const [extendDays, setExtendDays] = useState(7);
   const [flagReason, setFlagReason] = useState('');
@@ -355,6 +362,13 @@ export default function VidesPendingPage() {
     setFlagReason('');
   };
 
+  const confirmNotify = () => {
+    if (!notifyModal.assessment) return;
+    const a = notifyModal.assessment;
+    setNotifyModal({ open: false, assessment: null });
+    callAction({ action: 'notify', vides_queue_id: a.vides_queue_id }, `notify-${a.id}`);
+  };
+
   /* ── Render helpers ─────────────────────────────────────────────── */
 
   const toggleGroup = (patientId: number) => {
@@ -374,7 +388,8 @@ export default function VidesPendingPage() {
     { label: 'Total Active',     value: summary.total_active,       color: 'text-gray-700'   },
   ] : [];
 
-  const cleanCount = summary?.ready_to_release ?? 0;
+  // releasable_count = error_count = 0, not yet released, not flagged (hold timing is not a gate)
+  const releasableCount = summary?.releasable_count ?? 0;
 
   /* ── JSX ────────────────────────────────────────────────────────── */
 
@@ -392,14 +407,14 @@ export default function VidesPendingPage() {
             <Button
               variant="success"
               onClick={() => setReleaseCleanModal(true)}
-              disabled={loading || cleanCount === 0}
+              disabled={loading || releasableCount === 0}
             >
               <ShieldCheckIcon className="w-4 h-4" />
-              Release Clean{cleanCount > 0 ? ` (${cleanCount})` : ''}
+              Release Clean{releasableCount > 0 ? ` (${releasableCount})` : ''}
             </Button>
             <Button
               variant="neutral"
-              onClick={() => setNotifyModal(true)}
+              onClick={() => setNotifyAllModal(true)}
               disabled={loading || allGroups.length === 0}
             >
               <BellIcon className="w-4 h-4" />
@@ -575,7 +590,7 @@ export default function VidesPendingPage() {
                           )}
                         </div>
                       )}
-                      {!group.medicaid && !group.ssn && !group.wams_person_id && group.error_count === 0 && (
+                      {!hasAnyIdentifier(group) && group.error_count === 0 && (
                         <div className="mt-1">
                           <StatusBadge color="orange">No WaMS identifiers</StatusBadge>
                         </div>
@@ -600,7 +615,7 @@ export default function VidesPendingPage() {
                       {group.medicaid        && <div><span className="text-gray-400">Med:</span> {group.medicaid}</div>}
                       {group.ssn             && <div><span className="text-gray-400">SSN:</span> {maskSSN(group.ssn)}</div>}
                       {group.wams_person_id  && <div><span className="text-gray-400">WaMS:</span> {group.wams_person_id}</div>}
-                      {!group.medicaid && !group.ssn && !group.wams_person_id && (
+                      {!hasAnyIdentifier(group) && (
                         <span className="text-amber-500">No identifiers</span>
                       )}
                     </div>
@@ -634,7 +649,7 @@ export default function VidesPendingPage() {
                             variant="success"
                             size="sm"
                             onClick={() => setReleaseGroupModal({ open: true, group })}
-                            disabled={actionLoading === `rg-${group.patient_id}`}
+                            disabled={actionLoading === `rg-${group.patient_id}` || group.error_count >= group.assessment_count}
                           >
                             <BoltIcon className="w-3.5 h-3.5" />
                             Release All ({group.assessment_count})
@@ -642,7 +657,7 @@ export default function VidesPendingPage() {
                         </div>
                       )}
                       {/* sub-table header */}
-                      <div className="grid grid-cols-[32px_1fr_120px_100px_100px_160px] gap-3 px-8 py-1.5 text-xs font-medium text-gray-400 uppercase tracking-wide">
+                      <div className="grid grid-cols-[32px_1fr_120px_100px_100px_200px] gap-3 px-8 py-1.5 text-xs font-medium text-gray-400 uppercase tracking-wide">
                         <div />
                         <div>Assessment</div>
                         <div>Record Date</div>
@@ -655,6 +670,7 @@ export default function VidesPendingPage() {
                         customerId={customerId}
                         onRelease={(a) => setReleaseModal({ open: true, assessment: a })}
                         onExtend={(a)  => { setExtendDays(7); setExtendModal({ open: true, assessment: a }); }}
+                        onNotify={(a)  => setNotifyModal({ open: true, assessment: a })}
                         actionLoading={actionLoading}
                       />
                     </div>
@@ -694,6 +710,7 @@ export default function VidesPendingPage() {
             onRelease={(a) => setReleaseModal({ open: true, assessment: a })}
             onExtend={(a)  => { setExtendDays(7); setExtendModal({ open: true, assessment: a }); }}
             onFlag={(a)    => { setFlagReason(''); setFlagModal({ open: true, assessment: a }); }}
+            onNotify={(a)  => setNotifyModal({ open: true, assessment: a })}
             actionLoading={actionLoading}
           />
         )}
@@ -713,7 +730,7 @@ export default function VidesPendingPage() {
         loading={actionLoading === 'release_all'}
       >
         <p>Release <strong>all {allGroups.length}</strong> queued assessment group{allGroups.length !== 1 ? 's' : ''} for SFTP submission to WaMS?</p>
-        <p className="mt-2 text-xs text-gray-400">This includes assessments with warnings. Assessments with FATAL errors will not be transmitted by WaMS.</p>
+        <p className="mt-2 text-xs text-gray-400">Assessments with FATAL errors will remain trapped — only error-free records will be released.</p>
       </InteractionModal>
 
       {/* Release Clean */}
@@ -722,13 +739,13 @@ export default function VidesPendingPage() {
         onClose={() => setReleaseCleanModal(false)}
         onConfirm={confirmReleaseClean}
         title="Release Clean Assessments"
-        confirmLabel={`Release Clean (${cleanCount})`}
+        confirmLabel={`Release Clean (${releasableCount})`}
         confirmVariant="success"
         confirmIcon={<ShieldCheckIcon className="w-4 h-4" />}
         loading={actionLoading === 'release_clean'}
       >
-        <p>Release <strong>{cleanCount}</strong> clean assessment{cleanCount !== 1 ? 's' : ''} (no warnings or errors) for SFTP submission to WaMS?</p>
-        <p className="mt-2 text-xs text-gray-400">Assessments with warnings or flags will remain in the queue.</p>
+        <p>Release <strong>{releasableCount}</strong> clean assessment{releasableCount !== 1 ? 's' : ''} (no FATAL errors, not flagged) for SFTP submission to WaMS?</p>
+        <p className="mt-2 text-xs text-gray-400">Assessments with warnings will be included. Flagged assessments will remain in the queue.</p>
       </InteractionModal>
 
       {/* Release Group */}
@@ -819,17 +836,37 @@ export default function VidesPendingPage() {
         )}
       </InteractionModal>
 
-      {/* Notify Users stub */}
+      {/* Notify Single */}
       <InteractionModal
-        open={notifyModal}
-        onClose={() => setNotifyModal(false)}
+        open={notifyModal.open}
+        onClose={() => setNotifyModal({ open: false, assessment: null })}
+        onConfirm={confirmNotify}
+        title="Notify Clinician"
+        confirmLabel="Send Notification"
+        confirmVariant="primary"
+        confirmIcon={<BellIcon className="w-4 h-4" />}
+        loading={actionLoading === `notify-${notifyModal.assessment?.id}`}
+      >
+        {notifyModal.assessment && (
+          <div>
+            <p>Send a NextGen task to the clinician for <strong>{notifyModal.assessment.record_id}</strong>.</p>
+            <p className="mt-2 text-xs text-gray-400">The task will ask staff to provide or correct the missing WaMS identifier (Medicaid ID, SSN, or WaMS Person ID) before this assessment can be submitted.</p>
+            <p className="mt-2 text-xs text-amber-600">Notify is not yet connected to the NextGen task API.</p>
+          </div>
+        )}
+      </InteractionModal>
+
+      {/* Notify All (header button) */}
+      <InteractionModal
+        open={notifyAllModal}
+        onClose={() => setNotifyAllModal(false)}
         title="Notify Users"
         confirmLabel="Send Notifications"
         confirmVariant="primary"
         confirmIcon={<BellIcon className="w-4 h-4" />}
-        onConfirm={() => setNotifyModal(false)}
+        onConfirm={() => setNotifyAllModal(false)}
       >
-        <p>Send NextGen task notifications to staff for patients with queued VIDES assessments that have missing or incomplete identifiers.</p>
+        <p>Send NextGen task notifications to staff for all patients with queued VIDES assessments that have missing or incomplete identifiers.</p>
         <p className="mt-2 text-xs text-gray-400">This will create tasks in NextGen for clinicians to correct missing Medicaid IDs, SSNs, or WaMS Person IDs before submission.</p>
         <p className="mt-2 text-xs text-amber-600">Notify Users is not yet connected to the NextGen task API.</p>
       </InteractionModal>
@@ -844,12 +881,14 @@ function ExpandedAssessmentRows({
   customerId,
   onRelease,
   onExtend,
+  onNotify,
   actionLoading,
 }: {
   group: VidesPendingGroup;
   customerId: number | null;
   onRelease:  (a: VidesPendingAssessment) => void;
   onExtend:   (a: VidesPendingAssessment) => void;
+  onNotify:   (a: VidesPendingAssessment) => void;
   actionLoading: number | string | null;
 }) {
   const [assessments, setAssessments] = useState<VidesPendingAssessment[]>([]);
@@ -887,7 +926,7 @@ function ExpandedAssessmentRows({
         const statusColor = STATUS_COLORS[a.hold_status] ?? 'gray';
         return (
           <div key={a.id} className="border-t border-gray-100 first:border-0">
-            <div className={`grid grid-cols-[32px_1fr_120px_100px_100px_160px] gap-3 px-8 py-2.5 items-center ${STATUS_ROW_BG[a.hold_status] ?? 'bg-white hover:bg-gray-50'}`}>
+            <div className={`grid grid-cols-[32px_1fr_120px_100px_100px_200px] gap-3 px-8 py-2.5 items-center ${STATUS_ROW_BG[a.hold_status] ?? 'bg-white hover:bg-gray-50'}`}>
               <div />
               <div>
                 <div className="text-sm font-medium text-gray-700">{a.record_id}</div>
@@ -908,10 +947,13 @@ function ExpandedAssessmentRows({
                   <div className="text-xs text-red-500 mt-0.5">{a.error_count} error{a.error_count !== 1 ? 's' : ''}</div>
                 )}
               </div>
-              <div className="flex justify-end gap-1.5 flex-wrap">
+              <div className="flex justify-end gap-1 flex-wrap">
                 <Button variant="success" size="sm" onClick={() => onRelease(a)}
-                  disabled={actionLoading === a.id}>Release</Button>
+                  disabled={actionLoading === a.id || a.error_count > 0}>Release</Button>
                 <Button variant="warning" size="sm" onClick={() => onExtend(a)}>Extend</Button>
+                <Button variant="neutral" size="sm" onClick={() => onNotify(a)}>
+                  <BellIcon className="w-3 h-3" />
+                </Button>
               </div>
             </div>
           </div>
@@ -930,6 +972,7 @@ function PatientDetailDrawer({
   onRelease,
   onExtend,
   onFlag,
+  onNotify,
   actionLoading,
 }: {
   group: VidesPendingGroup;
@@ -938,8 +981,11 @@ function PatientDetailDrawer({
   onRelease: (a: VidesPendingAssessment) => void;
   onExtend:  (a: VidesPendingAssessment) => void;
   onFlag:    (a: VidesPendingAssessment) => void;
+  onNotify:  (a: VidesPendingAssessment) => void;
   actionLoading: number | string | null;
 }) {
+  const allIdentifiersMissing = !hasAnyIdentifier(group);
+
   return (
     <div className="space-y-6">
       {/* Patient summary */}
@@ -966,30 +1012,45 @@ function PatientDetailDrawer({
         </div>
       </div>
 
-      {/* Matching identifiers */}
+      {/* WaMS matching identifiers */}
       <div>
         <h3 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
           <IdentificationIcon className="w-4 h-4" />
           WaMS Matching Identifiers
         </h3>
+
+        {/* Cascade rule callout */}
+        <div className="mb-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-100 flex items-start gap-2 text-xs text-blue-700">
+          <InformationCircleIcon className="w-4 h-4 mt-0.5 flex-shrink-0" />
+          <span>WaMS tries identifiers in order: Medicaid ID → SSN → WaMS Person ID. At least one must be present for submission.</span>
+        </div>
+
         <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
           {[
-            { label: 'Medicaid ID',    value: group.medicaid,                         required: true  },
-            { label: 'SSN',            value: group.ssn ? maskSSN(group.ssn) : null,  required: true  },
-            { label: 'WaMS Person ID', value: group.wams_person_id,                   required: false },
+            { label: 'Medicaid ID',    value: group.medicaid,                         priority: 1 },
+            { label: 'SSN',            value: group.ssn ? maskSSN(group.ssn) : null,  priority: 2 },
+            { label: 'WaMS Person ID', value: group.wams_person_id,                   priority: 3 },
           ].map(row => (
             <div key={row.label} className="flex items-center justify-between px-4 py-2.5">
-              <span className="text-sm text-gray-500">{row.label}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-400 w-4">{row.priority}.</span>
+                <span className="text-sm text-gray-500">{row.label}</span>
+              </div>
               {row.value ? (
                 <span className="text-sm font-mono font-medium text-gray-700">{row.value}</span>
               ) : (
-                <span className={`text-xs ${row.required ? 'text-red-500 font-medium' : 'text-gray-400'}`}>
-                  {row.required ? '⚠ Missing (required)' : 'Not set'}
-                </span>
+                <span className="text-xs text-gray-400">Not on record</span>
               )}
             </div>
           ))}
         </div>
+
+        {allIdentifiersMissing && (
+          <div className="mt-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-700">
+            <ExclamationTriangleIcon className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <span>No identifiers on record — this assessment cannot be submitted to WaMS. Notify the clinician to add at least one identifier.</span>
+          </div>
+        )}
       </div>
 
       {/* Individual assessments */}
@@ -1048,12 +1109,16 @@ function PatientDetailDrawer({
                     </div>
                   )}
 
-                  {/* Actions — all open modals in the parent */}
+                  {/* Actions */}
                   <div className="flex gap-2 flex-wrap">
                     <Button variant="success" size="sm" onClick={() => onRelease(a)}
-                      disabled={actionLoading === a.id}>Release</Button>
+                      disabled={actionLoading === a.id || a.error_count > 0}>Release</Button>
                     <Button variant="warning" size="sm" onClick={() => onExtend(a)}>Extend Hold</Button>
                     <Button variant="danger"  size="sm" onClick={() => onFlag(a)}>Flag</Button>
+                    <Button variant="neutral" size="sm" onClick={() => onNotify(a)}>
+                      <BellIcon className="w-3.5 h-3.5" />
+                      Notify
+                    </Button>
                   </div>
                 </div>
               );

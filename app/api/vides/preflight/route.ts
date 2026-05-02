@@ -9,11 +9,18 @@
  * the queue (error_count > 0); records with no FATALs show as "holding" and
  * are eligible for release. All assessments advance to status='queued'.
  *
- * Identifiers are sourced from the patients table (ssn, wams_person_id).
- * The assessment tables (022 NextGen-mirror schema) do not carry medicaid,
- * ssn, wams_person_id, or record_id — those belong to the patient record.
+ * WaMS Matching Rule (cascade — DBHDS spec §3.1):
+ *   1st try: Medicaid Number + DOB + CSB Code
+ *   2nd try: Full SSN + DOB + CSB Code
+ *   3rd try: WaMS Person ID + DOB + CSB Code
+ *   FATAL only when all three identifiers are absent.
  *
- * GET  — Fetch unprocessed assessment counts
+ * Identifiers are sourced from:
+ *   - patients.ssn, patients.wams_person_id (migration 019)
+ *   - insurances.medicaid_number (LEFT JOIN — most recent non-null record)
+ * The assessment tables (022 NextGen-mirror schema) do not carry these fields.
+ *
+ * GET  — Fetch unprocessed assessment counts + most recent run history
  * POST — Run a new VIDES preflight validation batch
  * PATCH — Mark individual errors as fixed (stub — preflight_errors table TBD)
  */
@@ -51,12 +58,15 @@ interface VidesPreflightError {
 }
 
 // =============================================================================
-// GET — Fetch preflight state (real pending counts)
+// GET — Fetch preflight state (pending counts + recent run history)
 // =============================================================================
 
 export async function GET(request: NextRequest) {
   try {
-    const [adultRows, childRows, infantRows] = await Promise.all([
+    const { searchParams } = new URL(request.url);
+    const customerId = Number(searchParams.get('customer_id') || 1);
+
+    const [adultRows, childRows, infantRows, recentRunRows] = await Promise.all([
       query<{ count: string }>(
         `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'unprocessed'`
       ),
@@ -66,6 +76,34 @@ export async function GET(request: NextRequest) {
       query<{ count: string }>(
         `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'unprocessed'`
       ),
+      query<{
+        vides_preflight_run_id: number;
+        preflight_id: string;
+        status: string;
+        total_assessments: number;
+        valid_assessments: number;
+        error_assessments: number;
+        adult_count: number;
+        child_count: number;
+        infant_count: number;
+        created_at: string;
+      }>(
+        `SELECT vides_preflight_run_id AS id,
+                preflight_id,
+                status,
+                total_assessments,
+                valid_assessments,
+                error_assessments,
+                adult_count,
+                child_count,
+                infant_count,
+                created_at
+         FROM vides_preflight_runs
+         WHERE customer_id = $1
+         ORDER BY created_at DESC
+         LIMIT 20`,
+        [customerId]
+      ).catch(() => [] as never[]),
     ]);
 
     const adultCount  = parseInt(adultRows[0]?.count  || '0', 10);
@@ -76,12 +114,30 @@ export async function GET(request: NextRequest) {
     const now     = new Date();
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
 
+    const recentBatches = recentRunRows.map(r => ({
+      id:               r.vides_preflight_run_id,
+      preflight_id:     r.preflight_id,
+      status:           r.status,
+      total_assessments: r.total_assessments,
+      valid_assessments: r.valid_assessments,
+      error_assessments: r.error_assessments,
+      adult_count:      r.adult_count,
+      child_count:      r.child_count,
+      infant_count:     r.infant_count,
+      fix_file_path:    null,
+      created_at:       r.created_at,
+      completed_at:     r.created_at,
+    }));
+
+    const currentBatch = recentBatches.length > 0 ? recentBatches[0] : null;
+
     return NextResponse.json({
-      batch: null,
+      batch: currentBatch,
+      currentBatch,
       errors: [],
-      recentBatches: [],
+      recentBatches,
       progress: { total: 0, fixed: 0, pending: 0, fatalPending: 0, percentFixed: 100 },
-      summary: { total_batches: 0, total_assessments: total, total_valid: 0, total_errors: 0 },
+      summary: { total_batches: recentBatches.length, total_assessments: total, total_valid: 0, total_errors: 0 },
       pendingErrorCount: 0,
       pendingCounts: { adultCount, childCount, infantCount, total },
       nextPreflightId: `VIDES-PF-${dateStr}-001`,
@@ -108,8 +164,10 @@ export async function POST(request: NextRequest) {
     const dateStr     = now.toISOString().slice(0, 10).replace(/-/g, '');
     const preflightId = `VIDES-PF-${dateStr}-${Date.now().toString().slice(-3)}`;
 
-    // Identifiers (ssn, wams_person_id) come from the patients table.
-    // The 022-schema assessment tables do not carry medicaid/ssn/wams_person_id.
+    // Identifiers:
+    //   - ssn, wams_person_id come from the patients table
+    //   - medicaid_number comes from the insurances table (most recent non-null record per patient)
+    // The 022-schema assessment tables do not carry these fields.
     type PendingRow = {
       patient_id: number;
       first_name: string;
@@ -118,6 +176,7 @@ export async function POST(request: NextRequest) {
       date_of_birth: string;
       ssn: string | null;
       wams_person_id: string | null;
+      medicaid: string | null;
       assessment_type: string;
       assessment_id: number;
     };
@@ -131,10 +190,19 @@ export async function POST(request: NextRequest) {
                 patient_record.date_of_birth,
                 patient_record.ssn,
                 patient_record.wams_person_id,
+                latest_insurance.medicaid_number AS medicaid,
                 'adult'                      AS assessment_type,
                 adult_assessment.id          AS assessment_id
          FROM vides_adult_assessments AS adult_assessment
-         JOIN patients                AS patient_record ON patient_record.id = adult_assessment.patient_id
+         JOIN patients                AS patient_record   ON patient_record.id = adult_assessment.patient_id
+         LEFT JOIN LATERAL (
+           SELECT medicaid_number
+           FROM   insurances
+           WHERE  patient_id = patient_record.id
+             AND  medicaid_number IS NOT NULL
+           ORDER  BY created_at DESC
+           LIMIT  1
+         ) AS latest_insurance ON true
          WHERE adult_assessment.status = 'unprocessed'`
       ),
       query<PendingRow>(
@@ -145,10 +213,19 @@ export async function POST(request: NextRequest) {
                 patient_record.date_of_birth,
                 patient_record.ssn,
                 patient_record.wams_person_id,
+                latest_insurance.medicaid_number AS medicaid,
                 'child'                      AS assessment_type,
                 child_assessment.id          AS assessment_id
          FROM vides_child_assessments AS child_assessment
-         JOIN patients                AS patient_record ON patient_record.id = child_assessment.patient_id
+         JOIN patients                AS patient_record   ON patient_record.id = child_assessment.patient_id
+         LEFT JOIN LATERAL (
+           SELECT medicaid_number
+           FROM   insurances
+           WHERE  patient_id = patient_record.id
+             AND  medicaid_number IS NOT NULL
+           ORDER  BY created_at DESC
+           LIMIT  1
+         ) AS latest_insurance ON true
          WHERE child_assessment.status = 'unprocessed'`
       ),
       query<PendingRow>(
@@ -159,10 +236,19 @@ export async function POST(request: NextRequest) {
                 patient_record.date_of_birth,
                 patient_record.ssn,
                 patient_record.wams_person_id,
+                latest_insurance.medicaid_number AS medicaid,
                 'infant'                     AS assessment_type,
                 infant_assessment.id         AS assessment_id
          FROM vides_infant_assessments AS infant_assessment
-         JOIN patients                 AS patient_record ON patient_record.id = infant_assessment.patient_id
+         JOIN patients                 AS patient_record   ON patient_record.id = infant_assessment.patient_id
+         LEFT JOIN LATERAL (
+           SELECT medicaid_number
+           FROM   insurances
+           WHERE  patient_id = patient_record.id
+             AND  medicaid_number IS NOT NULL
+           ORDER  BY created_at DESC
+           LIMIT  1
+         ) AS latest_insurance ON true
          WHERE infant_assessment.status = 'unprocessed'`
       ),
     ]);
@@ -177,19 +263,18 @@ export async function POST(request: NextRequest) {
     for (const r of allRows) {
       const key = `${r.assessment_type}:${r.assessment_id}`;
 
-      // VIDES_001 — FATAL: no matching identifier at all
-      // WaMS requires at least one of: Medicaid ID, SSN, or WaMS Person ID.
-      // Medicaid is not stored on the assessment table (022 schema); we check
-      // ssn and wams_person_id from the patients table.
-      if (!r.ssn && !r.wams_person_id) {
+      // VIDES_001 — FATAL: no matching identifier at all.
+      // WaMS cascade (DBHDS spec §3.1): tries Medicaid, then SSN, then WaMS Person ID.
+      // If all three are absent, the record will be rejected regardless of which rule runs.
+      if (!r.medicaid && !r.ssn && !r.wams_person_id) {
         errors.push({
           id: errorId++,
           assessment_id: r.assessment_id,
           patient_id: r.patient_id,
           error_code: 'VIDES_001',
-          error_field: 'SSN / WaMS Person ID',
+          error_field: 'Medicaid / SSN / WaMS Person ID',
           error_section: 'Patient Identity',
-          error_message: 'No matching identifier on record — WaMS requires SSN or WaMS Person ID for submission',
+          error_message: 'No matching identifier on record — WaMS requires at least one of: Medicaid Number, Full SSN, or WaMS Person ID',
           original_value: null,
           severity: 'FATAL',
           status: 'pending',
@@ -199,23 +284,25 @@ export async function POST(request: NextRequest) {
           last_name: r.last_name,
           assessment_type: r.assessment_type as VidesAssessmentType,
           record_id: `${r.consumer_id}-VIDES-${r.assessment_id}`,
-          medicaid: null,
+          medicaid: r.medicaid,
           ssn: r.ssn,
           wams_person_id: r.wams_person_id,
           days_old: 0,
         });
         fatalCounts.set(key, (fatalCounts.get(key) ?? 0) + 1);
 
-      } else if (!r.ssn) {
-        // VIDES_002 — WARNING: SSN missing but WaMS Person ID present
+      } else if (r.medicaid && !r.ssn && !r.wams_person_id) {
+        // VIDES_002 — WARNING: only Medicaid present.
+        // WaMS will attempt the Medicaid match first; if it fails, there is no fallback.
+        // Having SSN or WaMS Person ID as a fallback is recommended.
         errors.push({
           id: errorId++,
           assessment_id: r.assessment_id,
           patient_id: r.patient_id,
           error_code: 'VIDES_002',
-          error_field: 'SSN',
+          error_field: 'SSN / WaMS Person ID',
           error_section: 'Patient Identity',
-          error_message: 'SSN missing — WaMS will use WaMS Person ID as primary identifier',
+          error_message: 'Only Medicaid ID present — no SSN or WaMS Person ID fallback. WaMS will reject if Medicaid match fails.',
           original_value: null,
           severity: 'WARNING',
           status: 'pending',
@@ -225,7 +312,7 @@ export async function POST(request: NextRequest) {
           last_name: r.last_name,
           assessment_type: r.assessment_type as VidesAssessmentType,
           record_id: `${r.consumer_id}-VIDES-${r.assessment_id}`,
-          medicaid: null,
+          medicaid: r.medicaid,
           ssn: r.ssn,
           wams_person_id: r.wams_person_id,
           days_old: 0,
@@ -250,7 +337,6 @@ export async function POST(request: NextRequest) {
       const key        = `${r.assessment_type}:${r.assessment_id}`;
       const fatalCount = fatalCounts.get(key) ?? 0;
 
-      // Collect errors for this specific assessment to store in error_details
       const assessmentErrors = errors.filter(
         e => e.assessment_type === r.assessment_type && e.assessment_id === r.assessment_id
       );
@@ -284,19 +370,36 @@ export async function POST(request: NextRequest) {
 
     const fatalAssessmentCount = Array.from(fatalCounts.values()).filter(c => c > 0).length;
     const validAssessments     = allRows.length - fatalAssessmentCount;
+    const batchStatus          = fatalAssessmentCount > 0 ? 'errors_found' : 'all_clean';
+
+    // ── Record run in vides_preflight_runs ──────────────────────────────────
+    await execute(
+      `INSERT INTO vides_preflight_runs
+         (preflight_id, customer_id, status, total_assessments, valid_assessments,
+          error_assessments, adult_count, child_count, infant_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        preflightId, customerId, batchStatus,
+        allRows.length, validAssessments, fatalAssessmentCount,
+        adultRows.length, childRows.length, infantRows.length,
+      ]
+    ).catch(err => console.error('Failed to record preflight run (non-fatal):', err));
 
     return NextResponse.json({
       success: true,
       preflightId,
       batch: {
         preflight_id:      preflightId,
-        status:            fatalAssessmentCount > 0 ? 'errors_found' : 'all_clean',
+        status:            batchStatus,
         total_assessments: allRows.length,
         valid_assessments: validAssessments,
         error_assessments: fatalAssessmentCount,
         adult_count:       adultRows.length,
         child_count:       childRows.length,
         infant_count:      infantRows.length,
+        created_at:        now.toISOString(),
+        completed_at:      now.toISOString(),
+        fix_file_path:     null,
       },
       totalAssessments:  allRows.length,
       validAssessments,
