@@ -731,25 +731,6 @@ export async function POST() {
       }
     }
 
-    // ========== RESET VIDES ASSESSMENT STATUS ==========
-    // The four DBHDS-specified VIDES test patients and their assessment rows
-    // already exist in the database. Running the pipeline advances their status
-    // to 'submitted'. This reset restores them to 'unprocessed' so the pipeline
-    // page has data to process on the next run.
-    // 'unprocessed' is the canonical ETL initial state (see design_etl_queue_and_status.md).
-    let videsAssessmentsReset = 0;
-
-    for (const tbl of ['vides_adult_assessments', 'vides_child_assessments', 'vides_infant_assessments']) {
-      try {
-        const resetResult = await execute(
-          `UPDATE ${tbl} SET status = 'unprocessed', batch_id = NULL, submitted_at = NULL, updated_at = NOW() WHERE status <> 'unprocessed'`
-        );
-        videsAssessmentsReset += resetResult.rowCount ?? 0;
-      } catch {
-        // Table may not exist yet in this environment — safe to skip
-      }
-    }
-
     // ========== SEED SAMPLE STATE NAK REJECTIONS ==========
     // These are examples of state NAK (Negative Acknowledgment) errors from DBHDS
     // First, create a batch to hold the NAK rejections (required foreign key)
@@ -1589,8 +1570,8 @@ export async function POST() {
 
     return NextResponse.json({
       success: true,
-      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys, ${videsAssessmentsReset} VIDES assessments reset to pending`,
-      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys, videsAssessmentsReset },
+      message: `Seeded: ${results.agencies} agencies, ${results.specDocuments} docs, ${customersSeeded} customers, ${codeTablesSeeded} code tables (${codeValuesSeeded} values), ${validationRulesSeeded} validation rules, ${results.patients} patients, ${results.visits} visits, ${nakRejections} NAK rejections, ${ehrApiKeys} EHR API keys`,
+      results: { ...results, customersSeeded, codeTablesSeeded, codeValuesSeeded, validationRulesSeeded, nakRejections, ehrApiKeys },
     });
 
   } catch (error) {

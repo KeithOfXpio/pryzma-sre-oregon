@@ -2,16 +2,20 @@
  * VIDES Pre-flight Validation API
  *
  * PIPELINE ROLE: ERROR FIX — dry-run validation of VIDES assessments before
- * submission to WaMS. Surfaces identifier gaps, assessment type vs age
- * mismatches, section completeness issues, and value range errors.
+ * submission to WaMS. Surfaces identifier gaps and other blocking conditions.
  *
- * After validation, clean assessments (no FATAL errors) are UPSERTED into
- * vides_queue so they appear in the hold queue awaiting release. Assessments
- * with FATAL errors remain status='unprocessed' and are NOT queued.
+ * After validation ALL assessments (including those with FATAL errors) are
+ * UPSERTed into vides_queue. Records with FATAL errors show as "trapped" in
+ * the queue (error_count > 0); records with no FATALs show as "holding" and
+ * are eligible for release. All assessments advance to status='queued'.
  *
- * GET  — Fetch unprocessed assessment counts and latest preflight batch state
+ * Identifiers are sourced from the patients table (ssn, wams_person_id).
+ * The assessment tables (022 NextGen-mirror schema) do not carry medicaid,
+ * ssn, wams_person_id, or record_id — those belong to the patient record.
+ *
+ * GET  — Fetch unprocessed assessment counts
  * POST — Run a new VIDES preflight validation batch
- * PATCH — Mark individual errors as fixed
+ * PATCH — Mark individual errors as fixed (stub — preflight_errors table TBD)
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute } from '@/lib/db';
@@ -104,6 +108,8 @@ export async function POST(request: NextRequest) {
     const dateStr     = now.toISOString().slice(0, 10).replace(/-/g, '');
     const preflightId = `VIDES-PF-${dateStr}-${Date.now().toString().slice(-3)}`;
 
+    // Identifiers (ssn, wams_person_id) come from the patients table.
+    // The 022-schema assessment tables do not carry medicaid/ssn/wams_person_id.
     type PendingRow = {
       patient_id: number;
       first_name: string;
@@ -111,7 +117,6 @@ export async function POST(request: NextRequest) {
       consumer_id: string;
       date_of_birth: string;
       ssn: string | null;
-      medicaid: string | null;
       wams_person_id: string | null;
       assessment_type: string;
       assessment_id: number;
@@ -119,46 +124,43 @@ export async function POST(request: NextRequest) {
 
     const [adultRows, childRows, infantRows] = await Promise.all([
       query<PendingRow>(
-        `SELECT patient_record.id        AS patient_id,
+        `SELECT patient_record.id            AS patient_id,
                 patient_record.first_name,
                 patient_record.last_name,
                 patient_record.consumer_id,
                 patient_record.date_of_birth,
                 patient_record.ssn,
-                adult_assessment.medicaid,
-                adult_assessment.wams_person_id,
-                'adult'                  AS assessment_type,
-                adult_assessment.id      AS assessment_id
+                patient_record.wams_person_id,
+                'adult'                      AS assessment_type,
+                adult_assessment.id          AS assessment_id
          FROM vides_adult_assessments AS adult_assessment
          JOIN patients                AS patient_record ON patient_record.id = adult_assessment.patient_id
          WHERE adult_assessment.status = 'unprocessed'`
       ),
       query<PendingRow>(
-        `SELECT patient_record.id        AS patient_id,
+        `SELECT patient_record.id            AS patient_id,
                 patient_record.first_name,
                 patient_record.last_name,
                 patient_record.consumer_id,
                 patient_record.date_of_birth,
                 patient_record.ssn,
-                child_assessment.medicaid,
-                child_assessment.wams_person_id,
-                'child'                  AS assessment_type,
-                child_assessment.id      AS assessment_id
+                patient_record.wams_person_id,
+                'child'                      AS assessment_type,
+                child_assessment.id          AS assessment_id
          FROM vides_child_assessments AS child_assessment
          JOIN patients                AS patient_record ON patient_record.id = child_assessment.patient_id
          WHERE child_assessment.status = 'unprocessed'`
       ),
       query<PendingRow>(
-        `SELECT patient_record.id         AS patient_id,
+        `SELECT patient_record.id            AS patient_id,
                 patient_record.first_name,
                 patient_record.last_name,
                 patient_record.consumer_id,
                 patient_record.date_of_birth,
                 patient_record.ssn,
-                infant_assessment.medicaid,
-                infant_assessment.wams_person_id,
-                'infant'                  AS assessment_type,
-                infant_assessment.id      AS assessment_id
+                patient_record.wams_person_id,
+                'infant'                     AS assessment_type,
+                infant_assessment.id         AS assessment_id
          FROM vides_infant_assessments AS infant_assessment
          JOIN patients                 AS patient_record ON patient_record.id = infant_assessment.patient_id
          WHERE infant_assessment.status = 'unprocessed'`
@@ -169,22 +171,25 @@ export async function POST(request: NextRequest) {
     const errors: VidesPreflightError[] = [];
     let errorId = 1;
 
-    // Track which assessments have FATAL errors — they stay unprocessed
-    const fatalAssessmentIds = new Set<string>(); // "adult:123"
+    // Track which assessments have FATAL errors (these go to queue as "trapped")
+    const fatalCounts = new Map<string, number>(); // key → fatal count
 
     for (const r of allRows) {
       const key = `${r.assessment_type}:${r.assessment_id}`;
 
       // VIDES_001 — FATAL: no matching identifier at all
-      if (!r.medicaid && !r.ssn && !r.wams_person_id) {
+      // WaMS requires at least one of: Medicaid ID, SSN, or WaMS Person ID.
+      // Medicaid is not stored on the assessment table (022 schema); we check
+      // ssn and wams_person_id from the patients table.
+      if (!r.ssn && !r.wams_person_id) {
         errors.push({
           id: errorId++,
           assessment_id: r.assessment_id,
           patient_id: r.patient_id,
           error_code: 'VIDES_001',
-          error_field: 'Medicaid/SSN/PersonID',
-          error_section: 'Metadata',
-          error_message: 'No matching identifier — WaMS requires Medicaid ID, SSN, or WaMS Person ID',
+          error_field: 'SSN / WaMS Person ID',
+          error_section: 'Patient Identity',
+          error_message: 'No matching identifier on record — WaMS requires SSN or WaMS Person ID for submission',
           original_value: null,
           severity: 'FATAL',
           status: 'pending',
@@ -194,22 +199,23 @@ export async function POST(request: NextRequest) {
           last_name: r.last_name,
           assessment_type: r.assessment_type as VidesAssessmentType,
           record_id: `${r.consumer_id}-VIDES-${r.assessment_id}`,
-          medicaid: r.medicaid,
+          medicaid: null,
           ssn: r.ssn,
           wams_person_id: r.wams_person_id,
           days_old: 0,
         });
-        fatalAssessmentIds.add(key);
+        fatalCounts.set(key, (fatalCounts.get(key) ?? 0) + 1);
+
       } else if (!r.ssn) {
-        // VIDES_002 — WARNING: SSN missing but another identifier present
+        // VIDES_002 — WARNING: SSN missing but WaMS Person ID present
         errors.push({
           id: errorId++,
           assessment_id: r.assessment_id,
           patient_id: r.patient_id,
           error_code: 'VIDES_002',
           error_field: 'SSN',
-          error_section: 'Metadata',
-          error_message: 'SSN missing — WaMS will use Medicaid ID or WaMS Person ID as primary identifier',
+          error_section: 'Patient Identity',
+          error_message: 'SSN missing — WaMS will use WaMS Person ID as primary identifier',
           original_value: null,
           severity: 'WARNING',
           status: 'pending',
@@ -219,7 +225,7 @@ export async function POST(request: NextRequest) {
           last_name: r.last_name,
           assessment_type: r.assessment_type as VidesAssessmentType,
           record_id: `${r.consumer_id}-VIDES-${r.assessment_id}`,
-          medicaid: r.medicaid,
+          medicaid: null,
           ssn: r.ssn,
           wams_person_id: r.wams_person_id,
           days_old: 0,
@@ -227,39 +233,46 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ── Upsert clean records into vides_queue ────────────────────────────────
-    // Clean = passed pre-flight with no FATAL errors. Warnings are allowed.
-    const holdUntil      = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString();
-    const cleanRows      = allRows.filter(r => !fatalAssessmentIds.has(`${r.assessment_type}:${r.assessment_id}`));
-    const warningCounts  = new Map<string, number>();
-    for (const e of errors) {
-      if (e.severity === 'WARNING') {
-        const key = `${e.assessment_type}:${e.assessment_id}`;
-        warningCounts.set(key, (warningCounts.get(key) ?? 0) + 1);
-      }
-    }
+    // ── UPSERT ALL assessments into vides_queue ──────────────────────────────
+    // ALL assessments queue after preflight — including those with FATAL errors.
+    // Fatal records show as "trapped" (error_count > 0) and cannot be released
+    // until the errors are resolved. This gives staff visibility in the queue
+    // rather than silently dropping blocked records.
+    const holdUntil = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString();
 
-    for (const r of cleanRows) {
-      const warnCount = warningCounts.get(`${r.assessment_type}:${r.assessment_id}`) ?? 0;
+    const tableMap: Record<string, string> = {
+      adult:  'vides_adult_assessments',
+      child:  'vides_child_assessments',
+      infant: 'vides_infant_assessments',
+    };
+
+    for (const r of allRows) {
+      const key        = `${r.assessment_type}:${r.assessment_id}`;
+      const fatalCount = fatalCounts.get(key) ?? 0;
+
+      // Collect errors for this specific assessment to store in error_details
+      const assessmentErrors = errors.filter(
+        e => e.assessment_type === r.assessment_type && e.assessment_id === r.assessment_id
+      );
+      const errorDetails = assessmentErrors.length > 0
+        ? JSON.stringify({ errors: assessmentErrors.map(e => ({ code: e.error_code, message: e.error_message, severity: e.severity })) })
+        : null;
+
       await execute(
         `INSERT INTO vides_queue
-           (assessment_table, assessment_id, customer_id, hold_until, error_count, last_preflight_at)
-         VALUES ($1, $2, $3, $4, $5, NOW())
+           (assessment_table, assessment_id, customer_id, hold_until, error_count, error_details, last_preflight_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
          ON CONFLICT (assessment_table, assessment_id)
          DO UPDATE SET
            hold_until        = EXCLUDED.hold_until,
            error_count       = EXCLUDED.error_count,
+           error_details     = EXCLUDED.error_details,
            last_preflight_at = NOW(),
            updated_at        = NOW()`,
-        [r.assessment_type, r.assessment_id, customerId, holdUntil, warnCount]
+        [r.assessment_type, r.assessment_id, customerId, holdUntil, fatalCount, errorDetails]
       );
 
-      // Advance assessment status from unprocessed → queued
-      const tableMap: Record<string, string> = {
-        adult:  'vides_adult_assessments',
-        child:  'vides_child_assessments',
-        infant: 'vides_infant_assessments',
-      };
+      // Advance assessment from 'unprocessed' → 'queued'
       const tbl = tableMap[r.assessment_type];
       if (tbl) {
         await execute(
@@ -269,30 +282,30 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const errorAssessments = new Set(errors.filter(e => e.severity === 'FATAL').map(e => e.assessment_id)).size;
-    const validAssessments = allRows.length - errorAssessments;
+    const fatalAssessmentCount = Array.from(fatalCounts.values()).filter(c => c > 0).length;
+    const validAssessments     = allRows.length - fatalAssessmentCount;
 
     return NextResponse.json({
       success: true,
       preflightId,
       batch: {
-        preflight_id: preflightId,
-        status: errorAssessments > 0 ? 'errors_found' : 'all_clean',
+        preflight_id:      preflightId,
+        status:            fatalAssessmentCount > 0 ? 'errors_found' : 'all_clean',
         total_assessments: allRows.length,
         valid_assessments: validAssessments,
-        error_assessments: errorAssessments,
-        adult_count: adultRows.length,
-        child_count: childRows.length,
-        infant_count: infantRows.length,
+        error_assessments: fatalAssessmentCount,
+        adult_count:       adultRows.length,
+        child_count:       childRows.length,
+        infant_count:      infantRows.length,
       },
-      totalAssessments: allRows.length,
+      totalAssessments:  allRows.length,
       validAssessments,
-      errorAssessments,
-      adultCount: adultRows.length,
-      childCount: childRows.length,
-      infantCount: infantRows.length,
+      errorAssessments:  fatalAssessmentCount,
+      adultCount:        adultRows.length,
+      childCount:        childRows.length,
+      infantCount:       infantRows.length,
       errors,
-      queuedCount: cleanRows.length,
+      queuedCount:       allRows.length,
     });
   } catch (error) {
     console.error('VIDES preflight POST error:', error);
@@ -304,13 +317,13 @@ export async function POST(request: NextRequest) {
 }
 
 // =============================================================================
-// PATCH — Mark errors as fixed
+// PATCH — Mark errors as fixed (stub — vides_preflight_errors table TBD)
 // =============================================================================
 
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { errorIds, fixedValue, fixedBy } = body;
+    const { errorIds } = body;
 
     return NextResponse.json({
       success: true,

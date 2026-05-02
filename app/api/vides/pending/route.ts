@@ -5,8 +5,16 @@
  * scheduled release or manual approval. Assessments appear here only after
  * passing VIDES pre-flight (status='queued', entry in vides_queue).
  *
+ * Records with FATAL errors are "trapped" (error_count > 0) and cannot be
+ * released until errors are cleared. Records with no errors are "holding"
+ * and can be released manually or on schedule.
+ *
+ * Identifiers (ssn, wams_person_id) come from the patients table.
+ * The 022-schema assessment tables do not carry these columns.
+ * record_id is generated at query time as {consumer_id}-VIDES-{assessment_id}.
+ *
  * GET  — List queued VIDES assessments (grouped by patient, or detail for one patient)
- * POST — Actions: release, release_group, release_all, release_clean, extend, flag
+ * POST — Actions: release, release_group, release_all, release_clean, extend, flag, unflag
  *
  * Tables: vides_queue (migration 028), vides_adult/child/infant_assessments, patients
  */
@@ -29,12 +37,11 @@ interface VidesQueueRow {
   last_preflight_at: string | null;
   patient_id: number;
   record_id: string;
-  medicaid: string | null;
-  wams_person_id: string | null;
   first_name: string;
   last_name: string;
   consumer_id: string;
   ssn: string | null;
+  wams_person_id: string | null;
 }
 
 // Derive display status from raw vides_queue columns
@@ -46,6 +53,32 @@ function deriveStatus(row: Pick<VidesQueueRow, 'released_at' | 'error_details' |
   return 'holding';
 }
 
+// CTE: union the three assessment tables with only the columns that exist in
+// the 022 NextGen-mirror schema. record_id is generated, not stored.
+// Identifiers (ssn, wams_person_id) come from the patients JOIN, not assessment tables.
+const ASSESSMENT_CTE = `
+  WITH all_assessments AS (
+    SELECT 'adult'  AS assessment_table,
+           adult_assessment.id        AS assessment_id,
+           adult_assessment.patient_id
+    FROM vides_adult_assessments AS adult_assessment
+
+    UNION ALL
+
+    SELECT 'child'  AS assessment_table,
+           child_assessment.id        AS assessment_id,
+           child_assessment.patient_id
+    FROM vides_child_assessments AS child_assessment
+
+    UNION ALL
+
+    SELECT 'infant' AS assessment_table,
+           infant_assessment.id       AS assessment_id,
+           infant_assessment.patient_id
+    FROM vides_infant_assessments AS infant_assessment
+  )
+`;
+
 // =============================================================================
 // GET — List queued VIDES assessments
 // =============================================================================
@@ -56,43 +89,10 @@ export async function GET(request: NextRequest) {
     const customerId = Number(searchParams.get('customer_id') || 1);
     const patientId  = searchParams.get('patient_id') ? Number(searchParams.get('patient_id')) : null;
 
-    // CTE: union all three assessment tables so we can JOIN once
-    const assessmentCte = `
-      WITH all_assessments AS (
-        SELECT 'adult'  AS assessment_table,
-               adult_assessment.id             AS assessment_id,
-               adult_assessment.patient_id,
-               adult_assessment.record_id,
-               adult_assessment.medicaid,
-               adult_assessment.wams_person_id
-        FROM vides_adult_assessments AS adult_assessment
-
-        UNION ALL
-
-        SELECT 'child'  AS assessment_table,
-               child_assessment.id             AS assessment_id,
-               child_assessment.patient_id,
-               child_assessment.record_id,
-               child_assessment.medicaid,
-               child_assessment.wams_person_id
-        FROM vides_child_assessments AS child_assessment
-
-        UNION ALL
-
-        SELECT 'infant' AS assessment_table,
-               infant_assessment.id            AS assessment_id,
-               infant_assessment.patient_id,
-               infant_assessment.record_id,
-               infant_assessment.medicaid,
-               infant_assessment.wams_person_id
-        FROM vides_infant_assessments AS infant_assessment
-      )
-    `;
-
     // ── Single patient detail ───────────────────────────────────────────────
     if (patientId) {
       const rows = await query<VidesQueueRow>(
-        `${assessmentCte}
+        `${ASSESSMENT_CTE}
          SELECT queue_row.vides_queue_id,
                 queue_row.assessment_table,
                 queue_row.assessment_id,
@@ -103,13 +103,12 @@ export async function GET(request: NextRequest) {
                 queue_row.error_details,
                 queue_row.last_preflight_at,
                 all_assessments.patient_id,
-                all_assessments.record_id,
-                all_assessments.medicaid,
-                all_assessments.wams_person_id,
+                patient_record.consumer_id || '-VIDES-' || queue_row.assessment_id::text AS record_id,
                 patient_record.first_name,
                 patient_record.last_name,
                 patient_record.consumer_id,
-                patient_record.ssn
+                patient_record.ssn,
+                patient_record.wams_person_id
          FROM vides_queue              AS queue_row
          JOIN all_assessments          ON all_assessments.assessment_table = queue_row.assessment_table
                                       AND all_assessments.assessment_id    = queue_row.assessment_id
@@ -129,18 +128,18 @@ export async function GET(request: NextRequest) {
         patient_name:     `${r.last_name}, ${r.first_name}`,
         consumer_id:      r.consumer_id,
         assessment_type:  r.assessment_table as 'adult' | 'child' | 'infant',
-        record_id:        r.record_id || `${r.consumer_id}-VIDES-${r.assessment_id}`,
+        record_id:        r.record_id,
         hold_status:      deriveStatus(r),
         hold_entered_at:  r.last_preflight_at || new Date(Date.now() - holdDays).toISOString(),
         hold_until:       r.hold_until || new Date(Date.now() + holdDays).toISOString(),
         hold_extensions:  0,
-        validation_status: r.error_count > 0 ? 'warnings' : 'passed',
+        validation_status: r.error_count > 0 ? 'errors' : 'passed',
         validation_passed: r.error_count === 0,
         error_count:      r.error_count,
         warning_count:    0,
         record_date:      r.last_preflight_at || new Date().toISOString(),
         flagged_reason:   (r.error_details as Record<string, string> | null)?.['flag_reason'] ?? null,
-        medicaid:         r.medicaid,
+        medicaid:         null,
         ssn:              r.ssn,
         wams_person_id:   r.wams_person_id,
         question_count:   r.assessment_table === 'adult' ? 52 : r.assessment_table === 'child' ? 74 : 18,
@@ -154,7 +153,7 @@ export async function GET(request: NextRequest) {
 
     // ── Grouped list ────────────────────────────────────────────────────────
     const rows = await query<VidesQueueRow>(
-      `${assessmentCte}
+      `${ASSESSMENT_CTE}
        SELECT queue_row.vides_queue_id,
               queue_row.assessment_table,
               queue_row.assessment_id,
@@ -165,13 +164,12 @@ export async function GET(request: NextRequest) {
               queue_row.error_details,
               queue_row.last_preflight_at,
               all_assessments.patient_id,
-              all_assessments.record_id,
-              all_assessments.medicaid,
-              all_assessments.wams_person_id,
+              patient_record.consumer_id || '-VIDES-' || queue_row.assessment_id::text AS record_id,
               patient_record.first_name,
               patient_record.last_name,
               patient_record.consumer_id,
-              patient_record.ssn
+              patient_record.ssn,
+              patient_record.wams_person_id
        FROM vides_queue              AS queue_row
        JOIN all_assessments          ON all_assessments.assessment_table = queue_row.assessment_table
                                     AND all_assessments.assessment_id    = queue_row.assessment_id
@@ -201,7 +199,7 @@ export async function GET(request: NextRequest) {
       primary_assessment_type: string;
       preflight_batch_id: null;
       preflight_id: null;
-      medicaid: string | null;
+      medicaid: null;
       ssn: string | null;
       wams_person_id: string | null;
     }>();
@@ -213,26 +211,26 @@ export async function GET(request: NextRequest) {
 
       if (!groupMap.has(r.patient_id)) {
         groupMap.set(r.patient_id, {
-          patient_id:             r.patient_id,
-          patient_name:           `${r.last_name}, ${r.first_name}`,
-          consumer_id:            r.consumer_id,
-          assessment_count:       0,
-          adult_count:            0,
-          child_count:            0,
-          infant_count:           0,
-          earliest_date:          dateStamp,
-          latest_date:            dateStamp,
-          earliest_hold_until:    holdUntil,
-          latest_hold_until:      holdUntil,
-          worst_status:           status,
-          error_count:            0,
-          warning_count:          0,
+          patient_id:              r.patient_id,
+          patient_name:            `${r.last_name}, ${r.first_name}`,
+          consumer_id:             r.consumer_id,
+          assessment_count:        0,
+          adult_count:             0,
+          child_count:             0,
+          infant_count:            0,
+          earliest_date:           dateStamp,
+          latest_date:             dateStamp,
+          earliest_hold_until:     holdUntil,
+          latest_hold_until:       holdUntil,
+          worst_status:            status,
+          error_count:             0,
+          warning_count:           0,
           primary_assessment_type: r.assessment_table,
-          preflight_batch_id:     null,
-          preflight_id:           null,
-          medicaid:               r.medicaid,
-          ssn:                    r.ssn,
-          wams_person_id:         r.wams_person_id,
+          preflight_batch_id:      null,
+          preflight_id:            null,
+          medicaid:                null,
+          ssn:                     r.ssn,
+          wams_person_id:          r.wams_person_id,
         });
       }
 
@@ -241,11 +239,12 @@ export async function GET(request: NextRequest) {
       if (r.assessment_table === 'adult')  g.adult_count++;
       if (r.assessment_table === 'child')  g.child_count++;
       if (r.assessment_table === 'infant') g.infant_count++;
-      if (dateStamp  < g.earliest_date)     g.earliest_date     = dateStamp;
-      if (dateStamp  > g.latest_date)       g.latest_date       = dateStamp;
-      if (holdUntil  < g.earliest_hold_until) g.earliest_hold_until = holdUntil;
-      if (holdUntil  > g.latest_hold_until) g.latest_hold_until  = holdUntil;
-      g.error_count   += r.error_count;
+      if (dateStamp  < g.earliest_date)          g.earliest_date       = dateStamp;
+      if (dateStamp  > g.latest_date)            g.latest_date         = dateStamp;
+      if (holdUntil  < g.earliest_hold_until)    g.earliest_hold_until = holdUntil;
+      if (holdUntil  > g.latest_hold_until)      g.latest_hold_until   = holdUntil;
+      g.error_count += r.error_count;
+
       // Escalate worst_status: flagged > trapped > ready_to_release > holding
       const rankMap: Record<string, number> = {
         flagged_for_review: 4, trapped: 3, ready_to_release: 2, holding: 1, manually_released: 0,
@@ -257,7 +256,6 @@ export async function GET(request: NextRequest) {
 
     const groups = Array.from(groupMap.values());
 
-    // Summary counts
     const holdingCount    = groups.filter(g => g.worst_status === 'holding').length;
     const flaggedCount    = groups.filter(g => g.worst_status === 'flagged_for_review').length;
     const readyCount      = groups.filter(g => g.worst_status === 'ready_to_release').length;
@@ -305,42 +303,41 @@ export async function POST(request: NextRequest) {
     switch (action) {
 
       case 'release': {
-        // Release a single assessment (by vides_queue_id)
         const queueId = Number(body.vides_queue_id || body.id);
         const result  = await execute(
           `UPDATE vides_queue
            SET released_at = $1, released_by = $2, updated_at = NOW()
-           WHERE vides_queue_id = $3 AND customer_id = $4 AND released_at IS NULL`,
+           WHERE vides_queue_id = $3 AND customer_id = $4 AND released_at IS NULL
+             AND error_count = 0`,
           [now, releasedBy, queueId, customerId]
         );
         if (result.rowCount === 0) {
-          return NextResponse.json({ error: 'Assessment not found or already released' }, { status: 404 });
+          return NextResponse.json(
+            { error: 'Assessment not found, already released, or has unresolved errors' },
+            { status: 404 }
+          );
         }
-        return NextResponse.json({ success: true, message: `Assessment released for SFTP submission` });
+        return NextResponse.json({ success: true, message: 'Assessment released for SFTP submission' });
       }
 
       case 'release_group': {
-        // Release all unreleased queue entries for a patient
         const patientId = Number(body.patient_id);
-        const cte = `
-          WITH all_assessments AS (
-            SELECT 'adult'  AS assessment_table, id AS assessment_id, patient_id FROM vides_adult_assessments
-            UNION ALL
-            SELECT 'child'  AS assessment_table, id AS assessment_id, patient_id FROM vides_child_assessments
-            UNION ALL
-            SELECT 'infant' AS assessment_table, id AS assessment_id, patient_id FROM vides_infant_assessments
-          )
-        `;
-        const result = await execute(
-          `${cte}
-           UPDATE vides_queue AS queue_row
+        const result    = await execute(
+          `UPDATE vides_queue AS queue_row
            SET released_at = $1, released_by = $2, updated_at = NOW()
-           FROM all_assessments
+           FROM (
+             SELECT 'adult'  AS assessment_table, id AS assessment_id, patient_id FROM vides_adult_assessments
+             UNION ALL
+             SELECT 'child'  AS assessment_table, id AS assessment_id, patient_id FROM vides_child_assessments
+             UNION ALL
+             SELECT 'infant' AS assessment_table, id AS assessment_id, patient_id FROM vides_infant_assessments
+           ) AS all_assessments
            WHERE all_assessments.assessment_table = queue_row.assessment_table
              AND all_assessments.assessment_id    = queue_row.assessment_id
              AND all_assessments.patient_id       = $3
              AND queue_row.customer_id            = $4
-             AND queue_row.released_at IS NULL`,
+             AND queue_row.released_at IS NULL
+             AND queue_row.error_count            = 0`,
           [now, releasedBy, patientId, customerId]
         );
         return NextResponse.json({
@@ -350,11 +347,10 @@ export async function POST(request: NextRequest) {
       }
 
       case 'release_all': {
-        // Release all unreleased queue entries for this customer
         const result = await execute(
           `UPDATE vides_queue
            SET released_at = $1, released_by = $2, updated_at = NOW()
-           WHERE customer_id = $3 AND released_at IS NULL`,
+           WHERE customer_id = $3 AND released_at IS NULL AND error_count = 0`,
           [now, releasedBy, customerId]
         );
         return NextResponse.json({
@@ -364,7 +360,6 @@ export async function POST(request: NextRequest) {
       }
 
       case 'release_clean': {
-        // Release only assessments with no errors (error_count = 0)
         const result = await execute(
           `UPDATE vides_queue
            SET released_at = $1, released_by = $2, updated_at = NOW()
@@ -379,7 +374,6 @@ export async function POST(request: NextRequest) {
       }
 
       case 'extend': {
-        // Extend the hold_until by N days
         const queueId = Number(body.vides_queue_id || body.id);
         const days    = Number(body.days) || 7;
         const result  = await execute(
@@ -390,7 +384,10 @@ export async function POST(request: NextRequest) {
           [String(days), queueId, customerId]
         );
         if (result.rowCount === 0) {
-          return NextResponse.json({ error: 'Assessment not found or already released' }, { status: 404 });
+          return NextResponse.json(
+            { error: 'Assessment not found or already released' },
+            { status: 404 }
+          );
         }
         return NextResponse.json({
           success: true,
@@ -399,13 +396,12 @@ export async function POST(request: NextRequest) {
       }
 
       case 'flag': {
-        // Flag assessment for review with a reason
         const queueId = Number(body.vides_queue_id || body.id);
         const reason  = String(body.reason || '').trim();
         if (!reason) {
           return NextResponse.json({ error: 'Reason is required to flag an assessment' }, { status: 400 });
         }
-        const flagDetails = JSON.stringify({
+        const flagPatch = JSON.stringify({
           flag_reason: reason,
           flagged_by:  body.flagged_by || 'staff',
           flagged_at:  now,
@@ -415,10 +411,13 @@ export async function POST(request: NextRequest) {
            SET error_details = COALESCE(error_details, '{}'::jsonb) || $1::jsonb,
                updated_at    = NOW()
            WHERE vides_queue_id = $2 AND customer_id = $3 AND released_at IS NULL`,
-          [flagDetails, queueId, customerId]
+          [flagPatch, queueId, customerId]
         );
         if (result.rowCount === 0) {
-          return NextResponse.json({ error: 'Assessment not found or already released' }, { status: 404 });
+          return NextResponse.json(
+            { error: 'Assessment not found or already released' },
+            { status: 404 }
+          );
         }
         return NextResponse.json({
           success: true,
