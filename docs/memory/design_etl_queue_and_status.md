@@ -72,22 +72,31 @@ Every submission path requires its own queue table. The queue table carries rele
 ```sql
 CREATE TABLE {path}_queue (
   {path}_queue_id   SERIAL PRIMARY KEY,
-  record_id         INTEGER NOT NULL,        -- FK to path-specific record table
+  assessment_table  TEXT,                    -- discriminator when a path covers multiple record tables
+                                             -- (e.g. 'adult' | 'child' | 'infant' for VIDES)
+  assessment_id     INTEGER NOT NULL,        -- FK to path-specific record table (no FK constraint — spans tables)
   customer_id       INTEGER NOT NULL REFERENCES customers(id),
 
-  -- Hold management
+  -- Hold management (time-relative state — derived at read time, never stored as a label)
   -- hold_until NULL  = no hold; eligible for next scheduled batch
   -- hold_until set   = held until timestamp; auto-released when expired or staff releases early
   hold_until        TIMESTAMPTZ,
-  released_at       TIMESTAMPTZ,
+  released_at       TIMESTAMPTZ,             -- NULL = in queue; NOT NULL = removed from active view
   released_by       VARCHAR(50),             -- staff ID or 'auto' for scheduled release
 
-  -- Error / reconciliation state
+  -- Error / reconciliation state (event-driven; quantitative)
   -- error_count 0    = clean; eligible for batch (subject to hold)
   -- error_count > 0  = trapped; pre-flight reconciliation must clear before batch eligibility
   error_count       INTEGER NOT NULL DEFAULT 0,
-  error_details     JSONB,                   -- current validation errors from last pre-flight run
+  error_details     JSONB,                   -- preflight error payload ONLY — NOT a status store
+                                             -- shape: { "errors": [{ "code", "message", "severity" }] }
   last_preflight_at TIMESTAMPTZ,
+
+  -- Flag state (event-driven; dedicated typed columns — NEVER stored in error_details JSONB)
+  -- Set by explicit staff action; cleared by unflag action
+  flag_reason       TEXT,                    -- NULL = not flagged
+  flagged_by        VARCHAR(50),
+  flagged_at        TIMESTAMPTZ,
 
   -- Notification deduplication
   -- Prevents NextGen task spam on every pre-flight cycle for the same standing error
@@ -98,6 +107,26 @@ CREATE TABLE {path}_queue (
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+### Queue state derivation
+
+Display status is **derived at read time** from the columns above using a single `deriveStatus()` function. It is never stored as an explicit value. Canonical precedence (any path):
+
+```
+1. released_at IS NOT NULL  → 'manually_released'   (event-driven; invisible to queue GET)
+2. flag_reason IS NOT NULL  → 'flagged_for_review'  (event-driven; dedicated column)
+3. error_count > 0          → 'trapped'             (event-driven; quantitative)
+4. hold_until <= NOW()      → 'ready_to_release'    (time-derived)
+5. (else)                   → 'holding'             (time-derived)
+```
+
+The visibility gate for all queue GET queries is always `WHERE released_at IS NULL`.
+
+**Two state categories drive this design:**
+- **Time-relative** (`holding`, `ready_to_release`): computed at read time from `hold_until`; never stored as a column value, because they become true due to time passing with no application action.
+- **Event-driven** (`flagged`, `trapped`, `released`): stored in dedicated typed columns because they are set by discrete, intentional application events. Never bury event-driven state in the `error_details` JSONB.
+
+See also: `memory/design_queue_state_management.md` (user-level) for full rationale.
 
 ### Queue state logic
 
@@ -157,7 +186,7 @@ For locked-document paths (VIDES, ISP), the reconciliation pass will almost neve
 - **Volume:** Low
 - **Primary workflow:** Pre-flight validates new `unprocessed` records; reconciliation pass is an edge case
 - **`superseded`:** Required — locked assessments that have errors are replaced, not corrected
-- **Queue table:** `vides_queue` (to be created — see Section 6)
+- **Queue table:** `vides_queue` — implemented (migrations 028 + 030)
 
 ### ISP path (future)
 
@@ -168,28 +197,40 @@ For locked-document paths (VIDES, ISP), the reconciliation pass will almost neve
 
 ---
 
-## 6. Current Implementation vs Target Design
+## 6. Current Implementation Status
 
-### ADT `submission_hold_queue` — v1 approximation
+### VIDES — fully aligned (as of 2026-05-04)
 
-The existing `submission_hold_queue` table predates this design. It partially implements the queue concept but does not fully match the canonical schema.
+`vides_queue` was created in migration 028 and extended in migrations 029 and 030.
+
+| Canonical requirement | Status |
+|-----------------------|--------|
+| Dedicated queue table with canonical columns | ✅ `vides_queue` (migration 028) |
+| Flag columns (`flag_reason`, `flagged_by`, `flagged_at`) | ✅ migration 030 |
+| `error_details` JSONB restricted to preflight payloads only | ✅ migration 030 stripped flag keys |
+| Partial index on `flag_reason WHERE NOT NULL` | ✅ migration 030 |
+| Pre-flight run history (`vides_preflight_runs`) | ✅ migration 029 |
+| Pre-flight forward path (Role 1) | ✅ `POST /api/vides/preflight` |
+| Identifier reconciliation recheck (Role 2, VIDES variant) | ✅ `POST /api/vides/preflight` |
+| `deriveStatus()` reads dedicated columns, not JSONB | ✅ `app/api/vides/pending/route.ts` |
+| Assessment `status` values: `unprocessed` → `queued` → `submitted` | ✅ assessment tables |
+
+**VIDES-specific note on reconciliation:** Because assessments are locked documents, the reconciliation pass does not re-run validation rule-by-rule. It checks whether the patient now has at least one valid WaMS identifier. Records become untrapped when identifier data is added to the `patients` or `insurances` tables. Full re-validation of a locked assessment requires a superseded/replacement record.
+
+### ADT `submission_hold_queue` — v1 approximation, alignment required
+
+The existing `submission_hold_queue` table predates this canonical design. Do not build new features on top of the v1 schema.
 
 **Known gaps:**
 - `hold_status` column uses the old vocabulary (`holding`, `manually_released`, `auto_released`, `submitted`) rather than the canonical column design (`hold_until`, `released_at`, `released_by`)
-- `error_count`, `error_details`, `last_preflight_at`, `notified_at` columns do not exist
-- Pre-flight reconciliation pass (Role 2 above) not yet implemented for ADT
+- `error_count`, `error_details`, `last_preflight_at`, `flag_reason`, `flagged_by`, `flagged_at`, `notified_at` columns do not exist
+- Pre-flight reconciliation pass (Role 2) not yet implemented for ADT
 
-**Required migration:** Align `submission_hold_queue` to the canonical schema. This is a significant but required task. Do not build new features on top of the v1 schema.
+**Required migration:** Align `submission_hold_queue` to the canonical schema before building ADT-specific queue features.
 
-### VIDES queue table — not yet created
+### ISP — not yet built
 
-`vides_queue` table does not exist. VIDES assessment records currently use `status = 'pending'` on the assessment table to serve both ETL state and queue state — a direct violation of the two-dimension rule.
-
-**Required work:**
-1. Create `vides_queue` table per canonical schema
-2. Rename assessment table status value `'pending'` → `'unprocessed'`
-3. Implement VIDES pre-flight as reconciliation engine (both roles)
-4. Update all queries and API routes that reference `status = 'pending'` on assessment tables
+`isp_queue` table does not exist. When ISP path is built, follow the canonical schema exactly (including flag columns from day one).
 
 ---
 
@@ -208,14 +249,162 @@ These rules apply to all SRE instances:
 
 ---
 
+## 9. The Four Canonical SRE Pages
+
+Every submission path in every SRE instance exposes exactly four operational pages. The names, purposes, and data contracts below are canonical across paths (ADT, VIDES, ISP, any future path). Path-specific details (column names, file formats, agency endpoints) vary; the page structure and workflow role do not.
+
+---
+
+### Page 1 — Pipeline
+
+**URL pattern:** `/pipeline/{path}` (e.g., `/pipeline/vides`, `/pipeline/adt`)
+**Menu location:** Operations
+
+**Purpose:** The operational control panel for a submission path. Shows live counts of records awaiting each pipeline stage and lets authorized staff manually trigger a submission run or monitor a run in progress.
+
+**What it displays:**
+- Count of records at each ETL stage: `unprocessed`, `queued`, `submitted`, and any trapped or flagged records
+- Last-run timestamp and result summary (records processed, errors found, files generated)
+- Real-time activity log during a running submission (extract → validate → build → stage/transmit)
+- Environment mode indicator (preflight mode vs. production mode)
+
+**What it writes:**
+- Triggers a submission run when staff click "Run" — this is a POST that calls the builder, creates a batch record, advances ETL status to `submitted`, and dispatches files (SFTP/Mirth/API)
+- In preflight mode: validates and reports only; does not advance ETL status or dispatch files
+
+**Data sources:** Assessment record tables (`vides_adult/child/infant_assessments`, patient visits for ADT) + `customers` + `batches` table for last-run summary.
+
+**Does NOT do:** Pre-flight validation (that is Pre-Flight's job) or queue management (that is Queue's job). The Pipeline page triggers the actual submission after staff have already reviewed and approved records in the Queue page.
+
+---
+
+### Page 2 — Pre-Flight
+
+**URL pattern:** `/preflight/{path}` (e.g., `/preflight/vides`, `/preflight/adt`)
+**Menu location:** Operations
+
+**Purpose:** Dry-run validation before submission. Staff use this to find and understand errors before records reach the queue. Also serves as the reconciliation trigger for previously-trapped records.
+
+**What it displays:**
+- Count of `unprocessed` records ready to be evaluated
+- Count of currently-trapped queue records (drives the Run Pre-flight button even when unprocessed count = 0)
+- Validation error list grouped by severity (FATAL blocks submission; WARNING is advisory)
+- Per-error detail: patient, record ID, error code, field, message, current value
+- Run history: list of recent preflight runs with timestamps and pass/fail counts (backed by `{path}_preflight_runs` table)
+
+**What it writes on "Run Pre-flight":**
+1. **Forward path:** Validates all `unprocessed` records → UPSERTs them into `{path}_queue` → advances record status to `queued`
+2. **Reconciliation pass:** Re-checks all trapped queue records (`error_count > 0`, `released_at IS NULL`) against current data → clears `error_count` for any that now pass → returns `recheckCount` in response
+3. Inserts a row into `{path}_preflight_runs` for run history
+
+**What it does NOT write:** Flag columns (`flag_reason`, `flagged_by`, `flagged_at`). These are event-driven staff actions owned by the Queue page. A preflight run must never touch them.
+
+**No "Refresh" button.** Fetching current counts is done on page load. A refresh-like action that also re-evaluates data belongs in "Run Pre-flight" (which writes). A button that only re-fetches the same data without changing state adds no operational value.
+
+**Run Pre-flight enabled when:** `unprocessed count > 0` OR `trapped count > 0`. Disabled only when both are zero.
+
+---
+
+### Page 3 — Queue
+
+**URL pattern:** `/pending/{path}` (e.g., `/pending/vides`, `/pending/adt`)  
+**Menu location:** Operations  
+**Note:** Page title and menu label is "Queued" — never "Pending."
+
+**Purpose:** Staff review and authorize records before they are included in a submission batch. This is the human approval gate. No record leaves for a state agency without passing through this page's release mechanism.
+
+**What it displays:**
+- All active queue records (`released_at IS NULL`) for the customer
+- Records grouped by patient (one row per patient, expand to see individual assessments)
+- Per-record derived status: `holding`, `ready_to_release`, `trapped`, `flagged_for_review`
+- Identifier information for WaMS-matching paths (Medicaid, SSN, WaMS Person ID with cascade explanation)
+- Summary bar: count by status, releasable count (drives Release Clean button)
+- "Release Clean" count = assessments with `error_count = 0` and `flag_reason IS NULL`, regardless of hold timing
+
+**What it writes:**
+| Action | What changes |
+|--------|-------------|
+| Release (individual) | `released_at`, `released_by` on one queue row |
+| Release group (all for patient) | `released_at`, `released_by` on all patient's rows with `error_count = 0` |
+| Release clean (all releasable) | `released_at`, `released_by` on all rows with `error_count = 0` and `flag_reason IS NULL` |
+| Extend hold | `hold_until` extended by N days on one queue row |
+| Flag | `flag_reason`, `flagged_by`, `flagged_at` set on one queue row |
+| Unflag | `flag_reason`, `flagged_by`, `flagged_at` NULLed on one queue row |
+| Notify | Sends NextGen task to clinician (stub — not yet wired to NextGen task API) |
+
+**Critical design constraint:** Flag state lives in dedicated columns (`flag_reason`, `flagged_by`, `flagged_at`). It must never be read from or written to `error_details` JSONB. JSONB is for preflight error payloads only.
+
+**What it does NOT do:** Run validation (Pre-Flight's job) or show batch history (Batches' job). Released records disappear from this page immediately.
+
+---
+
+### Page 4 — Batches
+
+**URL pattern:** `/batches/{path}` (e.g., `/batches/vides`, `/batches/adt`)
+**Menu location:** Operations
+
+**Purpose:** Historical record of every submission batch sent (or attempted) to the state agency. Provides audit trail, SFTP/file path references, and agency response status.
+
+**What it displays:**
+- List of all batches in reverse chronological order (paginated)
+- Per-batch: batch ID, submission timestamp, record count by type, SFTP path or HL7 file path, batch status, agency response status
+- Expandable detail drawer: individual records in the batch with per-record response codes
+- Agency response status: `accepted`, `partial_reject`, `pending_response` (or ACK/NAK for HL7 paths)
+
+**Batch creation — two sources:**
+1. **Automated** — scheduler triggers the Pipeline POST at configured times (e.g., 15:00 EST daily). No staff action required. This is the normal operating mode.
+2. **Manual** — staff can enqueue a manual batch from the Batches page. This does NOT immediately submit; it schedules submission at the next configured submission window. Use case: staff have approved a set of records mid-day and want them included in the next scheduled run without waiting for the next day's automatic trigger.
+
+**The manual "Create Batch" action:**
+- Available as a button in the Batches page header
+- Marks approved (released) queue records as "batched" and queues them for next scheduled submission
+- Does NOT bypass the submission window — time-of-day scheduling is enforced by the pipeline layer, not the UI
+- Shows a confirmation dialog: number of records to be included, estimated submission window
+
+**What it does NOT do:** Release records from the queue (that is Queue's job) or show validation errors (that is Pre-Flight's job). The Batches page is read-mostly — the only write action is the manual batch enqueue.
+
+**Data tables:** `batches` (ADT), `vides_batches` (VIDES), `hl7_messages`, and path-specific response tables.
+
+---
+
+### Page sequence and data flow summary
+
+```
+Pre-Flight ─────────────────────────────────────────────────────────────────┐
+  Validates unprocessed records                                              │
+  UPSERTs into {path}_queue (error_count, error_details, last_preflight_at) │
+  Advances record status: unprocessed → queued                               │
+  Reconciliation: clears error_count on trapped records with fixed data      │
+                                                                             ▼
+Queue ───────────────────────────────────────────────────────────────────────┐
+  Staff review, hold, flag, release records                                  │
+  Writes: released_at, hold_until, flag_reason/flagged_by/flagged_at        │
+  Releasable = error_count = 0 AND flag_reason IS NULL                      │
+                                                                             ▼
+Pipeline ────────────────────────────────────────────────────────────────────┐
+  Reads released queue records (released_at IS NOT NULL)                    │
+  Builds submission files (HL7 batch / VIDES JSON / ISP JSON)               │
+  Dispatches files (Mirth Connect / SFTP / direct API)                      │
+  Advances record status: queued → submitted                                 │
+  Creates batch record                                                       │
+                                                                             ▼
+Batches ─────────────────────────────────────────────────────────────────────
+  Read-only history of submitted batches
+  Agency response tracking: accepted / partial_reject / pending_response
+  Manual "enqueue for next window" action
+```
+
+---
+
 ## 8. Future SRE Instance Checklist
 
 When building a new SRE instance (new state, new EHR, or new submission path):
 
 1. **Classify each submission path's source document type** — mutable or locked?
 2. **Include `superseded`** in status vocabulary for all locked-document paths
-3. **Create a dedicated queue table** per canonical schema for each path
+3. **Create a dedicated queue table** per canonical schema for each path (Section 3), including flag columns from day one
 4. **Do not reuse `submission_hold_queue`** — create a new path-specific queue table
 5. **Implement pre-flight with both roles** (forward path + reconciliation pass)
 6. **Use canonical status values only** — no path-specific synonyms
 7. **Apply UI vocabulary rules** — "Queued" not "Pending"
+8. **Build all four canonical pages** (Section 9): Pipeline, Pre-Flight, Queue, Batches — one set per path

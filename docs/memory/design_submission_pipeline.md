@@ -79,28 +79,31 @@ Questions stored as `q_{key}` columns in DB (e.g., `q_1a`, `q_2nc`) and mapped t
 
 CSV format for Alaska AKAIMS agency. Least developed of the three — exists for multi-agency architecture proof.
 
-## Pipeline Flow: Preflight → Pending → Submission
+## Pipeline Flow: Pre-Flight → Queue → Pipeline → Batches
 
-### Phase 1: Preflight (scheduled ~11:00 EST)
-- **Endpoint:** `POST /api/pipeline/preflight`
-- Runs DB-driven validation against all un-submitted records
-- Creates `preflight_batches` entry with pass/fail counts
-- Failed records get validation errors attached
-- Generates fix files (XLSX) for staff to track corrections needed in EHR
+**For the canonical page-by-page design** — what each page does, what data it reads/writes, how the four pages relate to each other — see `design_etl_queue_and_status.md` Section 9. This document covers the builder/transport layer below those pages.
 
-### Phase 2: Pending / Hold Queue
-- **Endpoint:** `GET /api/pending` (read), `PATCH /api/pending` (release/hold)
-- Records that pass preflight land in pending queue with status
-- Staff can review, hold (with hold_until date), or release messages
-- **Server-side grouping:** API returns one row per patient with aggregate stats; individual messages fetched on expand
-- Links to preflight via `preflight_batch_id` (migration 017)
+### Phase 1: Pre-Flight (manual or scheduled)
+- **VIDES endpoint:** `POST /api/vides/preflight`
+- **ADT endpoint:** `POST /api/pipeline/preflight`
+- Validates all `unprocessed` records; UPSERTs into `{path}_queue`; advances status to `queued`
+- Reconciliation pass clears `error_count` on trapped queue records whose source data has since been corrected
+- Run history recorded in `{path}_preflight_runs`; returned on GET for the Run History tab
 
-### Phase 3: Submission (scheduled ~15:00 EST)
-- **Endpoint:** `POST /api/pipeline` (ADT) or `POST /api/pipeline/vides` (VIDES)
-- Builds HL7/JSON from released records
-- **ADT path:** HL7 file → Mirth Connect pickup → TCP/IP to DBHDS
-- **VIDES path:** JSON files → SFTP to WaMS
-- Creates `batches` + `hl7_messages` entries for tracking
+### Phase 2: Queue (staff review and release)
+- **VIDES endpoint:** `GET/POST /api/vides/pending`
+- **ADT endpoint:** `GET/PATCH /api/pending`
+- Staff review errors, extend holds, flag for review, or release clean records
+- Release writes `released_at` + `released_by` on queue row; record becomes eligible for next batch
+- Flag/unflag writes dedicated `flag_reason`, `flagged_by`, `flagged_at` columns — never JSONB
+
+### Phase 3: Submission (manual trigger or scheduled ~15:00 EST)
+- **VIDES endpoint:** `POST /api/pipeline/vides`
+- **ADT endpoint:** `POST /api/pipeline`
+- Reads released queue records; calls builder; dispatches files
+- **ADT:** HL7 file → Mirth Connect pickup → TCP/IP to DBHDS
+- **VIDES:** JSON files → SFTP to WaMS
+- Creates `batches` + path-specific message records; advances record status to `submitted`
 
 ### Phase 4: ACK/NAK Processing
 - **Endpoint:** `POST /api/pipeline/nak` or `POST /api/ack/process`
