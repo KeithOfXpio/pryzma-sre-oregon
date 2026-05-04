@@ -14,15 +14,10 @@
      1. Deletes all vides_queue rows              (hold/release/flag state)
      2. Deletes all vides_preflight_batches rows  (cascades to vides_preflight_errors)
      3. Deletes all vides_preflight_runs rows     (deprecated duplicate — safe to clear)
-     4. Resets vides_adult/child/infant_assessments to status = 'unprocessed'
+     4. Deletes all vides_batches rows            (submission batch history)
+     5. Resets vides_adult/child/infant_assessments to status = 'unprocessed'
         and clears all submission tracking columns (batch_id, submitted_at,
         response_code, response_message, response_at).
-
-   vides_batches is NOT included — migration 024 has not been applied to
-   Railway. Once that migration is run, add:
-     DELETE FROM vides_batches;
-   as Step 4 (before the assessment UPDATE steps) and add vides_batches
-   to the verification query at the bottom.
 
    What this script does NOT touch:
      - patients, insurances, diagnoses  (patient demographics — the real data)
@@ -36,6 +31,7 @@
      vides_preflight_batches → vides_preflight_errors  (ON DELETE CASCADE)
      vides_queue             → (no dependents)
      vides_preflight_runs    → (no dependents)
+     vides_batches           → (assessment batch_id has no FK constraint)
 
    DBeaver note: run as a single script (Ctrl+Alt+Enter to execute all).
    No -- line comments are used in this file to avoid DBeaver splitter issues.
@@ -55,7 +51,11 @@ DELETE FROM vides_preflight_batches;
 
 DELETE FROM vides_preflight_runs;
 
-/* ── Step 4: Reset assessment records to unprocessed ─────────────────────── */
+/* ── Step 4: Clear submission batch history ──────────────────────────────── */
+
+DELETE FROM vides_batches;
+
+/* ── Step 5: Reset assessment records to unprocessed ─────────────────────── */
 /*    Clears all Pryzma submission-tracking columns appended to each table.    */
 /*    Patient/assessment content columns are untouched.                        */
 
@@ -124,4 +124,6 @@ UNION ALL
 SELECT 'vides_preflight_errors'  AS pipeline_table, COUNT(*) AS remaining_rows FROM vides_preflight_errors
 UNION ALL
 SELECT 'vides_preflight_runs'    AS pipeline_table, COUNT(*) AS remaining_rows FROM vides_preflight_runs
+UNION ALL
+SELECT 'vides_batches'           AS pipeline_table, COUNT(*) AS remaining_rows FROM vides_batches
 ORDER  BY pipeline_table;
