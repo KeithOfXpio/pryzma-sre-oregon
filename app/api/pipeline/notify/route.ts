@@ -4,12 +4,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute } from '@/lib/db';
 import { sendPreflightEmail, PreflightEmailData } from '@/lib/email-notifier';
-import { uploadFixFile, isSftpConfigured } from '@/lib/sftp-client';
+import { uploadFixFile, isSftpConfigured } from '@/lib/agencies/dbhds/sftp-client';
 import {
   pushErrorsToNextGen,
   buildNextGenPayload,
   isNextGenConfigured,
-} from '@/lib/nextgen-client';
+} from '@/lib/ehr/nextgen/client';
 
 interface PreflightBatch {
   id: number;

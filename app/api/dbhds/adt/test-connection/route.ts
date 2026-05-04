@@ -11,7 +11,7 @@
 //   forceFresh  (optional) — bypass cached token and force a new auth exchange.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { testConnection } from '@/lib/dbhds-client';
+import { testConnection } from '@/lib/agencies/dbhds/dbhds-client';
 
 export async function GET(request: NextRequest) {
   try {

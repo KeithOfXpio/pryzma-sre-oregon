@@ -26,7 +26,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute } from '@/lib/db';
-import type { VidesAssessmentType } from '@/lib/submission/vides-types';
+import type { VidesAssessmentType } from '@/lib/agencies/dbhds/vides-types';
 
 // =============================================================================
 // Types

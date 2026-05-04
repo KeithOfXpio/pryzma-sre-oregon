@@ -26,8 +26,8 @@ import {
   getDBHDSConfig,
   getSubmissionMode,
   getSubmissionModeLabel,
-} from '@/lib/dbhds-client';
-import { validatePreIngestion } from '@/lib/dbhds-pre-ingestion';
+} from '@/lib/agencies/dbhds/dbhds-client';
+import { validatePreIngestion } from '@/lib/agencies/dbhds/dbhds-pre-ingestion';
 import { getSubmissionBuilder } from '@/lib/submission/builder-factory';
 import type {
   PatientRecord,

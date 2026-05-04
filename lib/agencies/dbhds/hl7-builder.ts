@@ -18,8 +18,8 @@ import type {
   InsuranceRecord,
   BuildResult,
   BatchBuildResult,
-} from './index';
-import { getAgencySegmentFields, type AgencySegmentField } from '../field-metadata';
+} from '../../submission/index';
+import { getAgencySegmentFields, type AgencySegmentField } from '../../field-metadata';
 
 // =============================================================================
 // HL7 Date Formatters

@@ -26,7 +26,10 @@
       "Bash(New-Item -ItemType Directory -Force -Path \"app\\\\api\\\\vides\\\\sftp\\\\test-connection\")",
       "Bash(git commit -m 'Phase 3: VIDES API routes moved to /api/vides/ \\(ADR-001\\) *)",
       "Bash(grep -rn \"vides.*status.*pending\\\\|status.*pending.*vides\\\\|pending.*vides_adult\\\\|pending.*vides_child\\\\|pending.*vides_infant\" app/api/ --include=\"*.ts\")",
-      "Bash(grep -rn \"WHERE.*status = 'pending'\" app/api/vides/ app/api/etl/ app/api/pipeline/vides/ app/api/pipeline/preflight/vides/ --include=\"*.ts\")"
+      "Bash(grep -rn \"WHERE.*status = 'pending'\" app/api/vides/ app/api/etl/ app/api/pipeline/vides/ app/api/pipeline/preflight/vides/ --include=\"*.ts\")",
+      "Bash(gh api *)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(git rm *)"
     ]
   }
 }

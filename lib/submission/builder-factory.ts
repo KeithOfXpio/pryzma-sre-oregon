@@ -10,9 +10,9 @@
  */
 
 import type { SubmissionBuilder } from './index';
-import type { VidesSubmissionBuilder } from './vides-types';
-import { HL7Builder } from './hl7-builder';
-import { VidesBuilder } from './vides-builder';
+import type { VidesSubmissionBuilder } from '../agencies/dbhds/vides-types';
+import { HL7Builder } from '../agencies/dbhds/hl7-builder';
+import { VidesBuilder } from '../agencies/dbhds/vides-builder';
 
 const builderCache = new Map<string, SubmissionBuilder>();
 let videsBuilderInstance: VidesSubmissionBuilder | null = null;

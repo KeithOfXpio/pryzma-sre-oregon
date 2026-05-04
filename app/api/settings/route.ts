@@ -10,8 +10,8 @@ import {
   getEnvironmentModeLabel,
   getEnvironmentModeColor,
   getEnvironmentModeDescription,
-  EnvironmentMode,
-} from '@/lib/dbhds-client';
+  type EnvironmentMode,
+} from '@/lib/environment';
 
 // In-memory schedule storage (in production, would be in database)
 interface ScheduleConfig {

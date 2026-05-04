@@ -13,7 +13,7 @@
 //   age checks), generates assessment-specific fix files.
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, execute, runTransaction, agencyQueries, customerQueries, holdQueueQueries } from '@/lib/db';
-import { isProductionMode } from '@/lib/dbhds-client';
+import { isProductionMode } from '@/lib/environment';
 import {
   validateRecordForAgency,
   RecordToValidate,

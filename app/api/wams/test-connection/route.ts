@@ -15,7 +15,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getWaMSCredentials } from '@/lib/wams-client';
+import { getWaMSCredentials } from '@/lib/agencies/dbhds/wams-client';
 import SftpClient from 'ssh2-sftp-client';
 
 export async function GET(request: NextRequest) {

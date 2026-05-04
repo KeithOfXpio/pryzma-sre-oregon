@@ -21,13 +21,13 @@
 import type {
   VidesAssessmentRecord,
   VidesPatientContext,
-} from '@/lib/submission/vides-types';
-import { getAgeFromDob } from '@/lib/vides/assessment-type';
+} from '@/lib/agencies/dbhds/vides-types';
+import { getAgeFromDob } from './assessment-type';
 import {
   INTAKE_REQUIRED_FIELDS,
   SCORED_FIELDS,
   getSectionForKey,
-} from '@/lib/vides/section-map';
+} from './section-map';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
 

@@ -4,7 +4,7 @@
  */
 
 import { pipelineLogQueries } from './db';
-import { getEnvironmentMode } from './dbhds-client';
+import { getEnvironmentMode } from './environment';
 
 export type LogLevel = 'debug' | 'info' | 'warning' | 'error' | 'fatal';
 export type EventType = 'start' | 'phase' | 'info' | 'warning' | 'error' | 'complete';

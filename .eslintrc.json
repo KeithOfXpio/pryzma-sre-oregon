@@ -1,3 +1,31 @@
 {
-  "extends": ["next/core-web-vitals", "next/typescript"]
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "overrides": [
+    {
+      "files": ["lib/agencies/**/*.ts", "lib/agencies/**/*.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            {
+              "group": ["*/ehr/*", "@/lib/ehr/*"],
+              "message": "Layer violation: lib/agencies/ (state layer) cannot import from lib/ehr/ (EHR layer). Route data through RecordToValidate (Layer 1 type in lib/types.ts)."
+            }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["lib/ehr/**/*.ts", "lib/ehr/**/*.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            {
+              "group": ["*/agencies/*", "@/lib/agencies/*"],
+              "message": "Layer violation: lib/ehr/ (EHR layer) cannot import from lib/agencies/ (state layer). Route data through RecordToValidate (Layer 1 type in lib/types.ts)."
+            }
+          ]
+        }]
+      }
+    }
+  ]
 }

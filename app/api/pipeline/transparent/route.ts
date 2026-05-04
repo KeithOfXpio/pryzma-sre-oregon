@@ -7,10 +7,12 @@ import {
   isDBHDSDirectEnabled,
   getSubmissionMode,
   getSubmissionModeLabel,
+} from '@/lib/agencies/dbhds/dbhds-client';
+import {
   getEnvironmentMode,
   getEnvironmentModeLabel,
   isDemoMode,
-} from '@/lib/dbhds-client';
+} from '@/lib/environment';
 import { createPipelineLogger } from '@/lib/pipeline-logger';
 
 const AGENCY_CODE = '23A';

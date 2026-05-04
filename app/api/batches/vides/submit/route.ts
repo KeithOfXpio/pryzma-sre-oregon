@@ -22,14 +22,14 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { query, execute } from '@/lib/db';
-import { getEnvironmentMode, getEnvironmentModeLabel } from '@/lib/dbhds-client';
-import { uploadVidesFiles } from '@/lib/wams-client';
-import { VidesBuilder } from '@/lib/submission/vides-builder';
+import { getEnvironmentMode, getEnvironmentModeLabel } from '@/lib/environment';
+import { uploadVidesFiles } from '@/lib/agencies/dbhds/wams-client';
+import { VidesBuilder } from '@/lib/agencies/dbhds/vides-builder';
 import type {
   VidesAssessmentRecord,
   VidesPatientContext,
   VidesCustomerConfig,
-} from '@/lib/submission/vides-types';
+} from '@/lib/agencies/dbhds/vides-types';
 
 export const dynamic = 'force-dynamic';
 

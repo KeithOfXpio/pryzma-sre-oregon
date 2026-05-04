@@ -8,14 +8,14 @@ import {
   NAK_ERROR_ANALYSIS_USER_PROMPT,
   NAK_BATCH_ANALYSIS_PROMPT,
   fillPromptTemplate,
-} from './prompts';
+} from '../../ai/prompts';
 
 import {
   parseNakResponse,
   enrichErrorsWithHints,
   DBHDS_ERROR_CODES,
   ACK_CODES,
-} from '../nak-parser';
+} from './nak-parser';
 
 /**
  * Example 1: Analyze a single NAK response

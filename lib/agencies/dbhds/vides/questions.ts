@@ -16,7 +16,7 @@
  * This module is intentionally free of DB access and side effects.
  */
 
-import type { VidesAssessmentType } from '@/lib/submission/vides-types';
+import type { VidesAssessmentType } from '@/lib/agencies/dbhds/vides-types';
 
 /**
  * Generate a complete set of synthetic q_* answers for the given assessment type.

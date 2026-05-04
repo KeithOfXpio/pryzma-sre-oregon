@@ -15,7 +15,7 @@ import {
   generateFixSuggestion,
   mapSegmentFieldToName,
   ParsedAck,
-} from '@/lib/ack-parser';
+} from '@/lib/agencies/dbhds/ack-parser';
 
 interface HL7Message {
   id: number;

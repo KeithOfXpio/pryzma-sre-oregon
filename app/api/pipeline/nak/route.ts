@@ -12,7 +12,7 @@ import {
   ParsedNakError,
   DBHDS_ERROR_CODES,
   getFixHint,
-} from '@/lib/nak-parser';
+} from '@/lib/agencies/dbhds/nak-parser';
 
 // Response type for NAK processing
 interface NakProcessingResult {

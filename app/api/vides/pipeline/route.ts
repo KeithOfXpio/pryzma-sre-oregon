@@ -19,22 +19,22 @@ import { query } from '@/lib/db';
 import {
   getEnvironmentMode,
   getEnvironmentModeLabel,
-} from '@/lib/dbhds-client';
-import { VidesBuilder } from '@/lib/submission/vides-builder';
+} from '@/lib/environment';
+import { VidesBuilder } from '@/lib/agencies/dbhds/vides-builder';
 import {
   uploadVidesFiles,
   type WaMSFilePayload,
-} from '@/lib/wams-client';
+} from '@/lib/agencies/dbhds/wams-client';
 import type {
   VidesAssessmentRecord,
   VidesPatientContext,
   VidesCustomerConfig,
   VidesAssessmentType,
-} from '@/lib/submission/vides-types';
-import { getAssessmentType } from '@/lib/vides/assessment-type';
-import { validateVidesRecord, isVidesRecordValid, type VidesValidationCheck } from '@/lib/vides/validation';
-import { generateQuestions } from '@/lib/vides/questions';
-import { SECTION_MAP, getSectionForKey } from '@/lib/vides/section-map';
+} from '@/lib/agencies/dbhds/vides-types';
+import { getAssessmentType } from '@/lib/agencies/dbhds/vides/assessment-type';
+import { validateVidesRecord, isVidesRecordValid, type VidesValidationCheck } from '@/lib/agencies/dbhds/vides/validation';
+import { generateQuestions } from '@/lib/agencies/dbhds/vides/questions';
+import { SECTION_MAP, getSectionForKey } from '@/lib/agencies/dbhds/vides/section-map';
 
 // =============================================================================
 // Types for VIDES pipeline response

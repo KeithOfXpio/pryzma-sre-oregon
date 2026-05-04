@@ -17,7 +17,7 @@ import {
   ACK_CODES,
   ParsedNakResponse,
   DBHDS_ERROR_CODES,
-} from '@/lib/nak-parser';
+} from '@/lib/agencies/dbhds/nak-parser';
 import { aiAuditLogQueries } from '@/lib/db';
 
 // Helper to log AI requests for compliance audit

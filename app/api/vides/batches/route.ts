@@ -23,14 +23,14 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { query, getDbPool } from '@/lib/db';
-import { VidesBuilder } from '@/lib/submission/vides-builder';
-import { uploadVidesFiles, type WaMSFilePayload } from '@/lib/wams-client';
+import { VidesBuilder } from '@/lib/agencies/dbhds/vides-builder';
+import { uploadVidesFiles, type WaMSFilePayload } from '@/lib/agencies/dbhds/wams-client';
 import type {
   VidesAssessmentRecord,
   VidesPatientContext,
   VidesCustomerConfig,
   VidesAssessmentType,
-} from '@/lib/submission/vides-types';
+} from '@/lib/agencies/dbhds/vides-types';
 
 // =============================================================================
 // Types

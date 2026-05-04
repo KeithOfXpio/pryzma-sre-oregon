@@ -713,6 +713,25 @@ All components are custom-built with Tailwind. No shadcn, MUI, or Headless UI.
 
 ## 10. Rules for Sub-Agents
 
+### Layer Architecture (ADR-002)
+
+`lib/` is organized into four layers with enforced import boundaries. Before creating any file in `lib/`, identify its layer:
+
+| Layer | Directory | Contains | Import rule |
+|-------|-----------|----------|-------------|
+| 1 — Universal Core | `lib/` root | DB patterns, validation engine, UI hooks, types, environment | Cannot import from layers 2–4 |
+| 2 — State | `lib/agencies/dbhds/` | HL7/VIDES builders, DBHDS client, ACK/NAK parsers, WaMS client | Can import layer 1 only — **never** layer 3 |
+| 3 — EHR | `lib/ehr/nextgen/` | NextGen auth, API client, field mapper | Can import layer 1 only — **never** layer 2 |
+| 4 — Customer Config | DB tables + env vars | Credentials, reporting codes | Can import any layer |
+
+**Layer boundary rule:** `lib/agencies/` cannot import from `lib/ehr/`. `lib/ehr/` cannot import from `lib/agencies/`. ESLint enforces this at lint time. If you find yourself wanting to cross this boundary, route data through `RecordToValidate` (Layer 1 type in `lib/types.ts`) instead.
+
+**New file placement rule:** If a file references DBHDS, WaMS, ACK/NAK, HL7 spec, or VIDES spec → `lib/agencies/dbhds/`. If it references NextGen, OAuth2 for NextGen, or NextGen push-back → `lib/ehr/nextgen/`. If it is genuinely universal (no state or EHR specificity) → `lib/` root.
+
+**Environment mode:** `lib/environment.ts` (Layer 1). Import `getEnvironmentMode`, `isProductionMode`, etc. from there — **not** from `lib/agencies/dbhds/dbhds-client`.
+
+**For new SRE generation:** See `docs/adr/ADR-002-layered-portability-architecture.md` §7 for the decision tree on what to copy vs. build from scratch for each state+EHR combination.
+
 ### Critical Rules
 
 1. **No hardcoded fallbacks.** Never write `?? 1` or hardcode agency codes/names. If a lookup fails, return an explicit error.

@@ -13,7 +13,7 @@
  * routes and lib modules import from here rather than re-implementing.
  */
 
-import type { VidesAssessmentType } from '@/lib/submission/vides-types';
+import type { VidesAssessmentType } from '@/lib/agencies/dbhds/vides-types';
 
 /** Age boundaries (inclusive lower, exclusive upper) */
 export const VIDES_AGE_BOUNDS = {
