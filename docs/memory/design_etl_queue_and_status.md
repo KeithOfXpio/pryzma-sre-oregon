@@ -396,6 +396,258 @@ Batches ────────────────────────
 
 ---
 
+## 10. Canonical Table Inventory
+
+Every submit path requires exactly the six table families below. Names follow the `{path}_` prefix convention. `{path}` is the short lowercase identifier for the submission type (e.g., `vides`, `adt`, `isp`).
+
+**Before creating any new table:** verify it does not already exist under one of these family names. The existence of `vides_preflight_runs` alongside `vides_preflight_batches` is the canonical example of what happens when this check is skipped.
+
+The `{path}_{subtype}` notation applies to paths whose source documents come in multiple types (e.g., VIDES adult / child / infant assessments). Single-document paths use a single record table.
+
+---
+
+### Family 1 — Record tables: `{path}_{subtype}_records`
+
+One table per document subtype (or one table if the path has no subtypes). Carries all EHR source data plus a small set of Pryzma submission-tracking columns appended at the end. The EHR source columns are path- and EHR-specific; the Pryzma tracking columns below are universal.
+
+**Pryzma tracking columns (universal — append after all EHR source columns):**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | SERIAL PRIMARY KEY | `{path}_{subtype}_record_id` in new paths |
+| `patient_id` | INT NOT NULL REFERENCES patients(id) | |
+| `customer_id` | INT NOT NULL REFERENCES customers(id) | |
+| `status` | VARCHAR(20) NOT NULL DEFAULT `'unprocessed'` | Canonical ETL vocabulary only (Section 2). Never `'pending'`. |
+| `ingest_change_type` | VARCHAR(20) | `'new'` \| `'update'` \| `'superseded'`. Required for locked-document paths. |
+| `batch_id` | INTEGER | FK to `{path}_batches.id` — set when submitted. No FK constraint (set after batch creation). |
+| `submitted_at` | TIMESTAMPTZ | |
+| `response_code` | VARCHAR(10) | Agency-specific response code |
+| `response_message` | VARCHAR(200) | |
+| `response_at` | TIMESTAMPTZ | |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+
+**EHR source identifiers (conditional on EHR system):**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `ng_person_id` | UUID | NextGen only — global patient UUID |
+| `ng_enc_id` | UUID | NextGen only — global encounter UUID |
+| `ng_created_by` | INTEGER | NextGen only — user_mstr.user_id |
+| `ng_modified_by` | INTEGER | NextGen only |
+| `ng_create_timestamp` | TIMESTAMPTZ | NextGen only |
+| `ng_modify_timestamp` | TIMESTAMPTZ | NextGen only |
+
+**Required indexes:** `(patient_id)`, `(customer_id)`, `(status)`, `(ng_person_id)` if NextGen path.
+
+**Current divergence — VIDES:** `status DEFAULT 'pending'` on `vides_adult/child/infant_assessments` — should be `'unprocessed'`. Correct when the ADT refactor migration is written for VIDES as well.
+
+---
+
+### Family 2 — Queue table: `{path}_queue`
+
+One table per path. Full canonical schema is in Section 3. Summary of required columns:
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{path}_queue_id` | SERIAL PRIMARY KEY | |
+| `assessment_table` | TEXT | Subtype discriminator — only for multi-subtype paths. Omit for single-type paths. |
+| `assessment_id` | INTEGER NOT NULL | FK to source record table (no FK constraint — polymorphic for multi-subtype paths) |
+| `customer_id` | INTEGER NOT NULL REFERENCES customers(id) | |
+| `hold_until` | TIMESTAMPTZ | NULL = no hold |
+| `released_at` | TIMESTAMPTZ | NULL = in queue; NOT NULL = removed from active view |
+| `released_by` | VARCHAR(50) | Staff ID or `'auto'` |
+| `error_count` | INTEGER NOT NULL DEFAULT 0 | 0 = clean; >0 = trapped |
+| `error_details` | JSONB | Preflight error payload only — NOT a status store |
+| `flag_reason` | TEXT | NULL = not flagged. Event-driven — dedicated column, never JSONB. |
+| `flagged_by` | VARCHAR(50) | |
+| `flagged_at` | TIMESTAMPTZ | |
+| `notified_at` | TIMESTAMPTZ | Notification dedup guard |
+| `notification_type` | VARCHAR(50) | `'task'` \| `'email'` \| etc. |
+| `last_preflight_at` | TIMESTAMPTZ | |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+
+**Required constraints:** `UNIQUE (assessment_table, assessment_id)` for multi-subtype paths; `UNIQUE (assessment_id)` for single-type paths.
+
+**Required indexes:** `(customer_id)`, partial index on `flag_reason WHERE flag_reason IS NOT NULL`.
+
+**DO NOT CREATE:** A separate `{path}_preflight_runs` table. `{path}_preflight_batches` (Family 3) is the run history table. `vides_preflight_runs` is a known duplicate that will be removed.
+
+---
+
+### Family 3 — Preflight batch table: `{path}_preflight_batches`
+
+One table per path. One row per POST to `/preflight/{path}`. This IS the run history table — the Pre-Flight page's Run History tab reads from it.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{path}_preflight_batch_id` | SERIAL PRIMARY KEY | Current VIDES impl uses `id` — new paths use the named convention |
+| `customer_id` | INT NOT NULL REFERENCES customers(id) | |
+| `preflight_id` | VARCHAR(50) NOT NULL UNIQUE | Format: `{PATH}-PF-{yyyymmdd}-{seq}` e.g. `VIDES-PF-20260504-001` |
+| `status` | VARCHAR(20) NOT NULL DEFAULT `'running'` | `running` \| `errors_found` \| `all_clean` \| `failed` |
+| `total_records` | INT NOT NULL DEFAULT 0 | Total records evaluated (current VIDES uses `total_assessments`) |
+| `valid_records` | INT NOT NULL DEFAULT 0 | Records with no FATAL errors |
+| `error_records` | INT NOT NULL DEFAULT 0 | Records with ≥1 FATAL error |
+| `fix_file_path` | VARCHAR(500) | XLSX/CSV fix file generated for staff (optional) |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Run start timestamp |
+| `completed_at` | TIMESTAMPTZ | Run end timestamp |
+
+**Conditional (multi-subtype paths only):**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{subtype_a}_count` | INT NOT NULL DEFAULT 0 | e.g. `adult_count` |
+| `{subtype_b}_count` | INT NOT NULL DEFAULT 0 | e.g. `child_count` |
+| `{subtype_c}_count` | INT NOT NULL DEFAULT 0 | e.g. `infant_count` |
+
+**Required indexes:** `(customer_id, created_at DESC)`.
+
+**Current divergence — VIDES:** Columns named `total_assessments`, `valid_assessments`, `error_assessments` instead of the canonical `total_records`, `valid_records`, `error_records`. Correct when the table is rebuilt or when ISP/ADT preflight tables are created.
+
+---
+
+### Family 4 — Preflight errors table: `{path}_preflight_errors`
+
+One table per path. One row per validation error found during a preflight run. This is the persistent error store — the Validation Errors tab reads from it. Joined display fields (patient name, consumer_id, record_id) are resolved at query time via JOINs, not stored here.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{path}_preflight_error_id` | SERIAL PRIMARY KEY | Current VIDES impl uses `id` |
+| `preflight_batch_id` | INT NOT NULL REFERENCES `{path}_preflight_batches`(id) ON DELETE CASCADE | |
+| `patient_id` | INT NOT NULL REFERENCES patients(id) | |
+| `record_id` | INT NOT NULL | FK to source record table |
+| `record_subtype` | VARCHAR(20) | Subtype discriminator for multi-subtype paths (`'adult'` \| `'child'` \| `'infant'`). Omit for single-type paths. |
+| `error_code` | VARCHAR(50) NOT NULL | Structured code e.g. `VIDES_001`, `ADT_REQ_PID_07` |
+| `error_field` | VARCHAR(100) NOT NULL | Field name or question key that failed |
+| `error_section` | VARCHAR(100) NOT NULL | Logical grouping for UI display |
+| `error_message` | TEXT NOT NULL | Human-readable description |
+| `original_value` | TEXT | Value that failed (NULL if field was absent) |
+| `severity` | VARCHAR(7) NOT NULL | `'FATAL'` \| `'WARNING'` — CHECK constraint required |
+| `status` | VARCHAR(10) NOT NULL DEFAULT `'pending'` | `'pending'` \| `'fixed'` — this is error fix-tracking status, NOT ETL status vocabulary |
+| `fixed_value` | TEXT | Corrected value, if staff entered one |
+| `fixed_at` | TIMESTAMPTZ | |
+| `fixed_by` | VARCHAR(100) | Username or `'dashboard'` |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+
+**Required indexes:** `(preflight_batch_id)`, `(patient_id)`, `(record_id, record_subtype)`, partial on `(status) WHERE status = 'pending'`, `(severity)`.
+
+**Note on `status` vocabulary:** The values `'pending'` and `'fixed'` here are error resolution states, not ETL states. They do not belong to the canonical ETL vocabulary (Section 2). The prohibition on `'pending'` applies to ETL status columns only.
+
+---
+
+### Family 5 — Submission batch table: `{path}_batches`
+
+One table per path. One row per submission dispatch to the state agency.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{path}_batch_id` | SERIAL PRIMARY KEY | Current ADT/VIDES impls use `id` |
+| `customer_id` | INT NOT NULL REFERENCES customers(id) | Missing from ADT `batches` — add in ADT refactor |
+| `batch_id` | VARCHAR(50) NOT NULL UNIQUE | Format: `{PATH}-B-{yyyymmdd}-{6-digit-suffix}` |
+| `status` | VARCHAR(20) NOT NULL DEFAULT `'processing'` | `processing` \| `completed` \| `failed` \| `partial` |
+| `total_records` | INT NOT NULL DEFAULT 0 | |
+| `accepted_count` | INT NOT NULL DEFAULT 0 | |
+| `rejected_count` | INT NOT NULL DEFAULT 0 | |
+| `submission_file_path` | VARCHAR(500) | Path of submitted file (SFTP path, HL7 file path, etc.). Current ADT uses `hl7_file_path`; VIDES uses `sftp_file_path`. Canon is `submission_file_path`. |
+| `response_status` | VARCHAR(20) | `NULL` \| `pending_response` \| `accepted` \| `partial_reject` \| `rejected` |
+| `started_at` | TIMESTAMPTZ | |
+| `completed_at` | TIMESTAMPTZ | |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+
+**Conditional (multi-subtype paths only):**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{subtype_a}_count` | INT NOT NULL DEFAULT 0 | |
+| `{subtype_b}_count` | INT NOT NULL DEFAULT 0 | |
+| `{subtype_c}_count` | INT NOT NULL DEFAULT 0 | |
+
+**Required indexes:** `(customer_id)`, `(status)`, `(created_at DESC)`.
+
+**Current divergences:**
+- ADT `batches`: missing `customer_id`, missing `response_status`, column named `hl7_file_path` instead of `submission_file_path`
+- VIDES `vides_batches`: column named `sftp_file_path` instead of `submission_file_path`
+
+---
+
+### Family 6 — Submission messages table: `{path}_messages`
+
+One table per path. One row per individual record within a submission batch. Optional — only needed when per-record response tracking is required (HL7 ACK/NAK paths always need it; SFTP-response paths may need it).
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `{path}_message_id` | SERIAL PRIMARY KEY | Current ADT impl uses `id` in `hl7_messages` |
+| `batch_id` | INT NOT NULL REFERENCES `{path}_batches`(id) ON DELETE CASCADE | |
+| `patient_id` | INT REFERENCES patients(id) ON DELETE SET NULL | |
+| `record_id` | INT | FK to source record table |
+| `record_subtype` | VARCHAR(20) | Subtype discriminator for multi-subtype paths |
+| `message_control_id` | TEXT UNIQUE | Path-specific unique message identifier |
+| `status` | VARCHAR(20) DEFAULT `'pending'` | Transmission status — not ETL vocabulary |
+| `sent_at` | TIMESTAMPTZ | |
+| `ack_received_at` | TIMESTAMPTZ | |
+| `response_code` | VARCHAR(10) | Agency response code (`AA` / `AE` / `AR` for HL7; path-specific for others) |
+| `response_message` | TEXT | |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | |
+
+**HL7-specific additions (ADT path only):**
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `message_type` | TEXT | `A01` \| `A03` \| `A08` \| `A05` |
+| `hl7_content` | TEXT | Full HL7 message text |
+| `validation_status` | TEXT | Pre-send validation result |
+| `validation_errors_json` | TEXT | Serialized validation errors |
+
+**Required indexes:** `(batch_id)`, `(patient_id)`, `(message_control_id)`.
+
+---
+
+### Cross-path shared tables
+
+These tables are NOT prefixed with a path name. They are shared infrastructure used by all paths.
+
+| Table | Purpose |
+|-------|---------|
+| `customers` | Customer/agency configuration |
+| `patients` | Patient demographics + EHR identifiers |
+| `insurances` | Coverage records (Medicaid number source for VIDES WaMS cascade) |
+| `customer_submission_types` | Which paths are active per customer; drives SubmissionTypeContext toggle |
+| `nextgen_users` | Cached NextGen staff directory |
+| `nextgen_tasks` | Outbound NextGen task tracking (one per patient error notification) |
+| `pipeline_logs` | Cross-path pipeline audit log |
+| `ai_audit_log` | All AI interactions for compliance |
+
+---
+
+### Current implementation summary
+
+| Table family | VIDES | ADT | ISP |
+|---|---|---|---|
+| Record tables | `vides_adult/child/infant_assessments` ⚠ | `patient_visits` + `patients` | — |
+| Queue table | `vides_queue` ✅ | `submission_hold_queue` ⚠ | — |
+| Preflight batches | `vides_preflight_batches` ✅ | `preflight_batches` ⚠ | — |
+| Preflight errors | `vides_preflight_errors` ✅ | `validation_errors` ⚠ | — |
+| Submission batches | `vides_batches` ⚠ | `batches` ⚠ | — |
+| Submission messages | *(not yet built)* | `hl7_messages` ⚠ | — |
+
+**Key:** ✅ Aligned to canon · ⚠ Exists but diverges from canon · — Not yet built
+
+**VIDES record table ⚠:** `status DEFAULT 'pending'` — should be `'unprocessed'`.
+
+**ADT queue ⚠:** `submission_hold_queue` predates canonical design; missing `error_count`, `error_details`, `flag_reason`, `flagged_by`, `flagged_at`, `last_preflight_at`, `notified_at`. Alignment required before new ADT queue features are built.
+
+**ADT preflight ⚠:** `preflight_batches` and `validation_errors` predate canonical design; column naming diverges. Evaluate during ADT queue refactor.
+
+**Both batch tables ⚠:** `submission_file_path` column is named `hl7_file_path` (ADT) and `sftp_file_path` (VIDES). Rename in next migration touching each table.
+
+**ADT batch ⚠:** Missing `customer_id` and `response_status`.
+
+**Deprecated — remove:** `vides_preflight_runs` (migration 029). Route now writes to `vides_preflight_batches`. Drop this table once the route is fully wired to the correct table.
+
+---
+
 ## 8. Future SRE Instance Checklist
 
 When building a new SRE instance (new state, new EHR, or new submission path):
@@ -408,3 +660,4 @@ When building a new SRE instance (new state, new EHR, or new submission path):
 6. **Use canonical status values only** — no path-specific synonyms
 7. **Apply UI vocabulary rules** — "Queued" not "Pending"
 8. **Build all four canonical pages** (Section 9): Pipeline, Pre-Flight, Queue, Batches — one set per path
+9. **Create all six table families** (Section 10) using the canonical column sets — check the inventory before creating any new table
