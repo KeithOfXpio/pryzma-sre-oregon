@@ -2,7 +2,6 @@
 
 import { usePathname } from 'next/navigation';
 import NavBar from './NavBar';
-import FooterBar from './FooterBar';
 
 /**
  * Wraps children with the Pryzma NavBar and footer, EXCEPT on
@@ -14,25 +13,16 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
 
   if (isSimulator) {
     // Render ONLY the page content — no Pryzma chrome
-    return <main className="min-h-screen">{children}</main>;
+    return <>{children}</>;
   }
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
-      {/* Navigation Header — always visible, never collapses */}
-      <div className="shrink-0">
-        <NavBar />
-      </div>
-
-      {/* Main Content — only scrollable area */}
-      <main className="flex-1 overflow-y-auto">
-        {children}
-      </main>
-
-      {/* Footer — always visible, never collapses */}
-      <div className="shrink-0">
-        <FooterBar />
-      </div>
-    </div>
+    <>
+      <NavBar />
+      <main className="min-h-screen">{children}</main>
+      <footer className="bg-gray-800 text-gray-400 text-xs py-4 text-center">
+        <span className="text-gray-500">Pryzma State Reporting Engine</span> &mdash; Oregon ROADS EDI v2 | Delphi Cyber Pro
+      </footer>
+    </>
   );
 }

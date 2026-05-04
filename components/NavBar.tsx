@@ -1,390 +1,185 @@
 'use client';
 
-/* NavBar — application-wide navigation with dropdown menus.
- *
- * ICONS: All icons come from @heroicons/react (24/outline for nav,
- * 20/solid for check marks).  Earlier versions used inline <svg> which
- * caused inconsistent sizing and made the bundle harder to audit.
- * To add a new icon, import it from the appropriate heroicons set.
- *
- * ADDING A NEW DROPDOWN ITEM: Wrap <NavDropdownItem> (or plain <Link>)
- * inside a <NavDropdown>.  The shared component handles open/close state
- * and the transparent overlay — no extra wiring needed. */
-
-import Link from 'next/link';
-import { useState, useRef, useEffect } from 'react';
-import { useRole } from '@/lib/role-context';
-import { useSubmissionType } from '@/lib/submission-type-context';
+import Link from "next/link";
+import { useState, useEffect, useRef } from "react";
 import {
-  BookOpenIcon,
-  ComputerDesktopIcon,
-  ChevronDownIcon,
-  Cog6ToothIcon,
-  UserIcon,
-} from '@heroicons/react/24/outline';
-import { CheckIcon as CheckIconSolid } from '@heroicons/react/20/solid';
-
-/* ── Shared dropdown wrapper ──────────────────────────────────────────
- * Renders a button + absolutely-positioned menu panel.
- *
- * WHY THE OVERLAY EXISTS:
- * In a flex row, each nav item is a `position:relative` div so its
- * dropdown can be `position:absolute`.  But sibling relative divs each
- * create their own stacking context — a later sibling's stacking context
- * sits on top of an earlier sibling's dropdown, swallowing pointer
- * events even when the dropdown has a high z-index.  A simple z-index
- * on the parent cannot escape this because stacking contexts are
- * resolved per-sibling.
- *
- * The fix: when a dropdown opens, a full-viewport transparent overlay
- * (z-[90]) is rendered as a *sibling of the entire nav row* (via
- * React fragment).  The menu panel itself sits at z-[100], above the
- * overlay and above every other nav stacking context.  Clicking
- * anywhere on the overlay calls onClose, giving us "click outside to
- * dismiss" for free.
- *
- * To add a new dropdown: <NavDropdown label="X" ...><Link>...</Link></NavDropdown>
- * ─────────────────────────────────────────────────────────────────── */
-function NavDropdown({
-  label,
-  icon,
-  buttonClassName,
-  menuClassName = 'w-48',
-  open,
-  onToggle,
-  onClose,
-  children,
-}: {
-  label: React.ReactNode;
-  icon?: React.ReactNode;
-  buttonClassName: string;
-  menuClassName?: string;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      {/* Transparent overlay – closes the menu on outside click */}
-      {open && (
-        <div
-          className="fixed inset-0 z-[90]"
-          onClick={onClose}
-        />
-      )}
-      <div className="relative">
-        <button onClick={onToggle} className={buttonClassName}>
-          {icon}
-          {label}
-          <ChevronDownIcon className="w-3 h-3" />
-        </button>
-        {open && (
-          <div className={`absolute right-0 mt-1 ${menuClassName} bg-white rounded-md shadow-lg z-[100] py-1`}>
-            {children}
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-
-/* Menu item styles */
-const menuItem = 'block w-full text-left px-4 py-2 text-sm transition-colors cursor-pointer';
-const menuDefault = `${menuItem} text-gray-700 hover:bg-blue-50 hover:text-blue-800`;
-const menuAccent = (color: string) => `${menuItem} text-${color}-700 hover:bg-${color}-50 hover:text-${color}-900 font-medium`;
+  LayoutDashboard,
+  GitBranch,
+  Users,
+  AlertTriangle,
+  AlertOctagon,
+  ShieldCheck,
+  HelpCircle,
+  ChevronDown,
+  Menu,
+  X,
+  Stethoscope,
+  Settings,
+} from "lucide-react";
 
 export default function NavBar() {
-  const [operationsOpen, setOperationsOpen] = useState(false);
+  const [opsOpen, setOpsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [customerOpen, setCustomerOpen] = useState(false);
-  const [submissionTypeOpen, setSubmissionTypeOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const opsRef = useRef<HTMLDivElement>(null);
+  const adminRef = useRef<HTMLDivElement>(null);
 
-  const { viewMode, setViewMode, currentAgency, isAdmin, currentCustomer, availableCustomers, setCurrentCustomer, brandColor } = useRole();
-  const { currentType, availableTypes, typeCode, isVIDES } = useSubmissionType();
-
-  const closeAllMenus = () => {
-    setOperationsOpen(false);
-    setAdminOpen(false);
-    setRoleMenuOpen(false);
-    setCustomerOpen(false);
-    setSubmissionTypeOpen(false);
-  };
-
-  const toggleMenu = (setter: React.Dispatch<React.SetStateAction<boolean>>, current: boolean) => {
-    closeAllMenus();
-    setter(!current);
-  };
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (opsRef.current && !opsRef.current.contains(e.target as Node)) setOpsOpen(false);
+      if (adminRef.current && !adminRef.current.contains(e.target as Node)) setAdminOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
   return (
-    <nav className="bg-gradient-to-r from-nav to-nav-end text-white shadow-lg">
+    <nav className="bg-gradient-to-r from-green-900 to-green-700 text-white shadow-lg">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14">
-          {/* Logo and Brand */}
+          {/* Logo */}
           <Link href="/" className="flex items-center space-x-2">
             <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center">
-              <span className="text-blue-900 font-bold text-lg">P</span>
+              <span className="text-green-900 font-bold text-lg">P</span>
             </div>
             <span className="font-bold text-base hidden sm:block">Pryzma SRE</span>
+            <span className="text-xs bg-green-600 px-2 py-0.5 rounded-full font-medium hidden sm:block">
+              Oregon ROADS
+            </span>
           </Link>
 
-          {/* Navigation Links */}
-          <div className="flex items-center gap-1.5">
-            {/* ── Submission Type Selector ──────────────────────────────────
-                Mode switching is navigation, not state mutation (ADR-001 §3.4).
-                Each type links to its pipeline home page. Active state is
-                derived from the URL via SubmissionTypeContext.
-                ──────────────────────────────────────────────────────────── */}
-            {availableTypes.length > 1 ? (
-              <NavDropdown
-                label={isVIDES ? 'VIDES' : typeCode === 'isp' ? 'ISP' : (currentType?.display_name || 'ADT HL7')}
-                buttonClassName={`min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center transition-colors flex items-center justify-center gap-1 ${
-                  isVIDES
-                    ? 'bg-teal-600 hover:bg-teal-500'
-                    : typeCode === 'isp'
-                      ? 'bg-indigo-600 hover:bg-indigo-500'
-                      : 'bg-accent hover:bg-accent-hover'
-                }`}
-                menuClassName="w-56"
-                open={submissionTypeOpen}
-                onToggle={() => toggleMenu(setSubmissionTypeOpen, submissionTypeOpen)}
-                onClose={closeAllMenus}
-              >
-                <div className="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 rounded-t-md">
-                  SUBMISSION TYPE
-                </div>
-                {availableTypes.map((t) => (
-                  <Link
-                    key={t.id}
-                    href={
-                      t.submission_type === 'vides' ? '/pipeline/vides' :
-                      t.submission_type === 'isp'   ? '/pipeline/isp'   :
-                                                      '/pipeline/adt'
-                    }
-                    onClick={closeAllMenus}
-                    className={`w-full text-left px-4 py-2 text-sm hover:bg-blue-50 hover:text-blue-800 transition-colors flex items-center gap-2 ${
-                      typeCode === t.submission_type ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
-                    }`}
-                  >
-                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                      t.submission_type === 'vides' ? 'bg-teal-500' :
-                      t.submission_type === 'isp'   ? 'bg-indigo-500' : 'bg-blue-500'
-                    }`} />
-                    <div className="min-w-0">
-                      <div className="truncate">{t.display_name}</div>
-                      <div className="text-xs text-gray-400">
-                        {t.transport_type === 'sftp' ? 'SFTP' : t.transport_type === 'direct_api' ? 'Direct API' : t.transport_type}
-                      </div>
-                    </div>
-                    {typeCode === t.submission_type && (
-                      <CheckIconSolid className="w-4 h-4 ml-auto text-blue-600 flex-shrink-0" />
-                    )}
-                  </Link>
-                ))}
-              </NavDropdown>
-            ) : (
-              <span className="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-accent flex items-center justify-center gap-1">
-                {currentType?.display_name || 'ADT HL7'}
-              </span>
-            )}
-
-            <Link
-              href="/"
-              className="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-white/10 hover:bg-white/20 transition-colors"
-            >
+          {/* Desktop Nav */}
+          <div className="hidden md:flex items-center space-x-1">
+            <Link href="/" className="px-3 py-1.5 rounded text-sm font-medium hover:bg-green-800 transition-colors flex items-center gap-1.5">
+              <LayoutDashboard className="w-4 h-4" />
               Dashboard
             </Link>
-            <Link
-              href="/training"
-              className="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-training hover:bg-training-hover transition-colors flex items-center justify-center gap-1"
-            >
-              <BookOpenIcon className="w-4 h-4" />
-              Training
-            </Link>
 
-            {/* AI Monitor/Help */}
-            <Link
-              href="/ai-monitor"
-              className="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-accent hover:bg-accent-hover transition-colors flex items-center justify-center gap-1"
-            >
-              <ComputerDesktopIcon className="w-4 h-4" />
-              {!isAdmin ? 'AI Help' : 'AI Monitor'}
-            </Link>
-
-            {/* ── Operations Dropdown ──
-                Links resolve to the type-specific page so the active submission
-                type (ADT/VIDES) is preserved when navigating between ops pages. */}
-            <NavDropdown
-              label="Operations"
-              buttonClassName="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-primary hover:bg-primary-hover transition-colors flex items-center justify-center gap-1"
-              menuClassName="w-44"
-              open={operationsOpen}
-              onToggle={() => toggleMenu(setOperationsOpen, operationsOpen)}
-              onClose={closeAllMenus}
-            >
-              <Link href={isVIDES ? '/pipeline/vides' : '/pipeline/adt'} className={menuDefault} onClick={closeAllMenus}>
-                Pipeline
-              </Link>
-              <Link href={isVIDES ? '/preflight/vides' : '/preflight/adt'} className={menuAccent('orange')} onClick={closeAllMenus}>
-                Pre-flight
-              </Link>
-              <Link href={isVIDES ? '/pending/vides' : '/pending/adt'} className={menuAccent('amber')} onClick={closeAllMenus}>
-                {isVIDES ? 'Queued Assessments' : 'Pending Messages'}
-              </Link>
-              <Link href={isVIDES ? '/batches/vides' : '/batches/adt'} className={menuDefault} onClick={closeAllMenus}>
-                Batches
-              </Link>
-              <Link href="/scheduler" className={menuDefault} onClick={closeAllMenus}>
-                Scheduler
-              </Link>
-              {!isAdmin && (
-                <>
-                  <div className="border-t border-gray-100 my-1"></div>
-                  <Link href="/architecture" className={menuAccent('blue')} onClick={closeAllMenus}>
-                    System Training
+            {/* Operations Dropdown */}
+            <div className="relative" ref={opsRef}>
+              <button
+                onClick={() => { setOpsOpen(!opsOpen); setAdminOpen(false); }}
+                className="px-3 py-1.5 rounded text-sm font-medium bg-green-600 hover:bg-green-500 transition-colors flex items-center gap-1"
+              >
+                <GitBranch className="w-4 h-4" />
+                Operations
+                <ChevronDown className="w-3 h-3" />
+              </button>
+              {opsOpen && (
+                <div className="absolute left-0 mt-1 w-48 bg-white rounded-md shadow-lg z-50 py-1">
+                  <Link href="/pipeline" onClick={() => setOpsOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <GitBranch className="w-4 h-4 text-green-600" />
+                    Pipeline
                   </Link>
-                </>
+                  <Link href="/clients" onClick={() => setOpsOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <Users className="w-4 h-4 text-green-600" />
+                    Clients
+                  </Link>
+                  <Link href="/intake-errors" onClick={() => setOpsOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-orange-700 hover:bg-orange-50 font-medium">
+                    <AlertOctagon className="w-4 h-4" />
+                    Intake Errors
+                  </Link>
+                  <Link href="/rejections" onClick={() => setOpsOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-red-700 hover:bg-red-50 font-medium">
+                    <AlertTriangle className="w-4 h-4" />
+                    OHA Rejections
+                  </Link>
+                  <div className="border-t border-gray-100 my-1" />
+                  <Link href="/advancedmd-sim" onClick={() => setOpsOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-orange-700 hover:bg-orange-50 font-medium">
+                    <Stethoscope className="w-4 h-4" />
+                    AdvancedMD Simulator
+                  </Link>
+                  <Link href="/roads-sim" onClick={() => setOpsOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-green-700 hover:bg-green-50 font-medium">
+                    <ShieldCheck className="w-4 h-4" />
+                    ROADS Simulator
+                  </Link>
+                </div>
               )}
-            </NavDropdown>
+            </div>
 
-            {/* ── Admin Dropdown ── */}
-            {isAdmin && (
-              <NavDropdown
-                label="Admin"
-                buttonClassName="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium text-center bg-admin hover:bg-admin-hover transition-colors flex items-center justify-center gap-1"
-                menuClassName="w-48"
-                open={adminOpen}
-                onToggle={() => toggleMenu(setAdminOpen, adminOpen)}
-                onClose={closeAllMenus}
-              >
-                <Link href="/architecture" className={menuDefault} onClick={closeAllMenus}>
-                  System Architecture
-                </Link>
-                <Link href="/database" className={menuDefault} onClick={closeAllMenus}>
-                  Database Schema
-                </Link>
-                <Link href="/api-docs" className={menuDefault} onClick={closeAllMenus}>
-                  API Reference
-                </Link>
-                <Link href="/ai-admin" className={menuAccent('purple')} onClick={closeAllMenus}>
-                  AI Administration
-                </Link>
-                <div className="border-t border-gray-100 my-1"></div>
-                <Link href="/nextgen-sim" className={menuAccent('orange')} onClick={closeAllMenus}>
-                  NextGen EHR (Sim)
-                </Link>
-                <Link href="/spec-manager" className={menuDefault} onClick={closeAllMenus}>
-                  Spec Manager
-                </Link>
-                <Link href="/field-lineage" className={menuAccent('indigo')} onClick={closeAllMenus}>
-                  Field Lineage
-                </Link>
-                <Link href="/help" className={menuDefault} onClick={closeAllMenus}>
-                  Help / Docs
-                </Link>
-                <div className="border-t border-gray-100 my-1"></div>
-                <Link href="/mirth" className={menuDefault} onClick={closeAllMenus}>
-                  Mirth Connect
-                </Link>
-              </NavDropdown>
-            )}
-
-            {/* ── Customer Switcher ── */}
-            <NavDropdown
-              label={
-                <>
-                  <span
-                    className="w-3 h-3 rounded-full border-2 border-white/50 flex-shrink-0"
-                    style={{ backgroundColor: brandColor }}
-                  />
-                  <span className="hidden sm:inline max-w-[140px] truncate">
-                    {currentCustomer?.short_name || currentCustomer?.name || currentAgency.code}
-                  </span>
-                  <span className="sm:hidden">{currentAgency.code}</span>
-                </>
-              }
-              buttonClassName="min-w-[6.5rem] px-3 py-1.5 rounded text-sm font-medium bg-admin hover:bg-admin-hover transition-colors flex items-center justify-center gap-1.5"
-              menuClassName="w-64"
-              open={customerOpen && isAdmin && availableCustomers.length > 1}
-              onToggle={() => toggleMenu(setCustomerOpen, customerOpen)}
-              onClose={closeAllMenus}
-            >
-              <div className="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 rounded-t-md">
-                SWITCH CUSTOMER
-              </div>
-              {availableCustomers.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => { setCurrentCustomer(c); closeAllMenus(); }}
-                  className={`w-full text-left px-4 py-2 text-sm hover:bg-blue-50 hover:text-blue-800 transition-colors flex items-center gap-2 ${
-                    currentCustomer?.id === c.id ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
-                  }`}
-                >
-                  <span
-                    className="w-3 h-3 rounded-full flex-shrink-0 border border-gray-200"
-                    style={{ backgroundColor: c.config_json?.brand_color || '#1E40AF' }}
-                  />
-                  <div className="min-w-0">
-                    <div className="truncate">{c.name}</div>
-                    <div className="text-xs text-gray-400">{c.agency_name} &middot; {c.state_code}</div>
-                  </div>
-                  {currentCustomer?.id === c.id && (
-                    <CheckIconSolid className="w-4 h-4 ml-auto text-blue-600 flex-shrink-0" />
-                  )}
-                </button>
-              ))}
-            </NavDropdown>
-
-            {/* ── Role Toggle (gear button) ── */}
-            <NavDropdown
-              label={null}
-              icon={isAdmin ? <Cog6ToothIcon className="w-4 h-4" /> : <UserIcon className="w-4 h-4" />}
-              buttonClassName={`px-2.5 h-8 rounded transition-colors flex items-center gap-0.5 ${
-                isAdmin ? 'bg-gray-700 hover:bg-gray-600' : 'bg-green-600 hover:bg-green-500'
-              }`}
-              menuClassName="w-56"
-              open={roleMenuOpen}
-              onToggle={() => toggleMenu(setRoleMenuOpen, roleMenuOpen)}
-              onClose={closeAllMenus}
-            >
-              <div className="px-4 py-2 text-xs font-medium text-gray-500 bg-gray-50 rounded-t-md">
-                DEMO VIEW MODE
-              </div>
+            {/* Admin Dropdown */}
+            <div className="relative" ref={adminRef}>
               <button
-                onClick={() => { setViewMode('admin'); closeAllMenus(); }}
-                className={`w-full text-left px-4 py-2 text-sm hover:bg-blue-50 hover:text-blue-800 transition-colors flex items-center gap-2 ${
-                  isAdmin ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700'
-                }`}
+                onClick={() => { setAdminOpen(!adminOpen); setOpsOpen(false); }}
+                className="px-3 py-1.5 rounded text-sm font-medium bg-green-800 hover:bg-green-600 transition-colors flex items-center gap-1"
               >
-                <Cog6ToothIcon className="w-4 h-4" />
-                <div>
-                  <div className="font-medium">Platform Admin</div>
-                  <div className="text-xs text-gray-500">Xpio / NextGen view</div>
-                </div>
-                {isAdmin && (
-                  <CheckIconSolid className="w-4 h-4 ml-auto text-blue-600" />
-                )}
+                Admin
+                <ChevronDown className="w-3 h-3" />
               </button>
-              <button
-                onClick={() => { setViewMode('user'); closeAllMenus(); }}
-                className={`w-full text-left px-4 py-2 text-sm hover:bg-blue-50 hover:text-blue-800 transition-colors flex items-center gap-2 ${
-                  !isAdmin ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-700'
-                }`}
-              >
-                <UserIcon className="w-4 h-4" />
-                <div>
-                  <div className="font-medium">End User</div>
-                  <div className="text-xs text-gray-500">Fairfax CSB Staff view</div>
+              {adminOpen && (
+                <div className="absolute right-0 mt-1 w-48 bg-white rounded-md shadow-lg z-50 py-1">
+                  <Link href="/certification" onClick={() => setAdminOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <ShieldCheck className="w-4 h-4 text-green-600" />
+                    Certification
+                  </Link>
+                  <Link href="/admin/workflow" onClick={() => setAdminOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <GitBranch className="w-4 h-4 text-green-600" />
+                    Workflow &amp; Rules
+                  </Link>
+                  <Link href="/admin/setup-guide" onClick={() => setAdminOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <Settings className="w-4 h-4 text-green-600" />
+                    AMD Setup Guide
+                  </Link>
+                  <Link href="/help" onClick={() => setAdminOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                    <HelpCircle className="w-4 h-4 text-green-600" />
+                    Help / Docs
+                  </Link>
                 </div>
-                {!isAdmin && (
-                  <CheckIconSolid className="w-4 h-4 ml-auto text-green-600" />
-                )}
-              </button>
-            </NavDropdown>
+              )}
+            </div>
           </div>
+
+          {/* Right side: OHA badge */}
+          <div className="hidden md:flex items-center">
+            <div className="bg-green-800 border border-green-600 px-3 py-1 rounded-full text-xs font-medium">
+              OHA ROADS EDI v2
+            </div>
+          </div>
+
+          {/* Mobile menu button */}
+          <button className="md:hidden p-1.5 rounded hover:bg-green-800" onClick={() => setMobileOpen(!mobileOpen)}>
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile Nav */}
+      {mobileOpen && (
+        <div className="md:hidden border-t border-green-600 px-4 pb-3 space-y-1">
+          <Link href="/" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <LayoutDashboard className="w-4 h-4" /> Dashboard
+          </Link>
+          <Link href="/pipeline" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <GitBranch className="w-4 h-4" /> Pipeline
+          </Link>
+          <Link href="/clients" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <Users className="w-4 h-4" /> Clients
+          </Link>
+          <Link href="/intake-errors" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <AlertOctagon className="w-4 h-4" /> Intake Errors
+          </Link>
+          <Link href="/rejections" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4" /> OHA Rejections
+          </Link>
+          <Link href="/advancedmd-sim" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <Stethoscope className="w-4 h-4" /> AdvancedMD Simulator
+          </Link>
+          <Link href="/roads-sim" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4" /> ROADS Simulator
+          </Link>
+          <Link href="/certification" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4" /> Certification
+          </Link>
+          <Link href="/admin/workflow" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <GitBranch className="w-4 h-4" /> Workflow &amp; Rules
+          </Link>
+          <Link href="/admin/setup-guide" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <Settings className="w-4 h-4" /> AMD Setup Guide
+          </Link>
+          <Link href="/help" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded text-sm hover:bg-green-800 flex items-center gap-2">
+            <HelpCircle className="w-4 h-4" /> Help / Docs
+          </Link>
+        </div>
+      )}
     </nav>
   );
 }

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import LayoutShell from "@/components/LayoutShell";
-import Providers from "@/components/Providers";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -16,14 +15,10 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Pryzma SRE - State Reporting Engine",
-  description: "State Reporting Engine - Multi-Agency Platform",
+  title: "Pryzma SRE Oregon - ROADS State Reporting",
+  description: "Oregon ROADS EDI v2 State Reporting Engine",
 };
 
-/* Layout strategy: LayoutShell conditionally hides the Pryzma NavBar and
- * footer on the /nextgen-sim route, which has its own blue NextGen header.
- * All other routes keep the original h-screen + overflow-hidden pattern
- * with pinned nav/footer and a single scrollable <main>. */
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -34,11 +29,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-50`}
       >
-        <Providers>
-          <LayoutShell>
-            {children}
-          </LayoutShell>
-        </Providers>
+        <LayoutShell>{children}</LayoutShell>
       </body>
     </html>
   );
