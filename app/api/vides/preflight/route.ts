@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const customerId = Number(searchParams.get('customer_id') || 1);
 
-    const [adultRows, childRows, infantRows, recentRunRows] = await Promise.all([
+    const [adultRows, childRows, infantRows, trappedRows, recentRunRows] = await Promise.all([
       query<{ count: string }>(
         `SELECT COUNT(*) AS count FROM vides_adult_assessments WHERE status = 'unprocessed'`
       ),
@@ -76,6 +76,16 @@ export async function GET(request: NextRequest) {
       query<{ count: string }>(
         `SELECT COUNT(*) AS count FROM vides_infant_assessments WHERE status = 'unprocessed'`
       ),
+      /* trappedCount: queue records that have FATAL errors and could be rechecked.
+         Returned so the page can enable "Run Pre-flight" even when unprocessed count = 0. */
+      query<{ count: string }>(
+        `SELECT COUNT(*) AS count
+         FROM   vides_queue
+         WHERE  customer_id = $1
+           AND  error_count > 0
+           AND  released_at IS NULL`,
+        [customerId]
+      ).catch(() => [] as { count: string }[]),
       query<{
         vides_preflight_run_id: number;
         preflight_id: string;
@@ -106,10 +116,11 @@ export async function GET(request: NextRequest) {
       ).catch(() => [] as never[]),
     ]);
 
-    const adultCount  = parseInt(adultRows[0]?.count  || '0', 10);
-    const childCount  = parseInt(childRows[0]?.count  || '0', 10);
-    const infantCount = parseInt(infantRows[0]?.count || '0', 10);
-    const total       = adultCount + childCount + infantCount;
+    const adultCount   = parseInt(adultRows[0]?.count   || '0', 10);
+    const childCount   = parseInt(childRows[0]?.count   || '0', 10);
+    const infantCount  = parseInt(infantRows[0]?.count  || '0', 10);
+    const trappedCount = parseInt(trappedRows[0]?.count || '0', 10);
+    const total        = adultCount + childCount + infantCount;
 
     const now     = new Date();
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
@@ -140,6 +151,7 @@ export async function GET(request: NextRequest) {
       summary: { total_batches: recentBatches.length, total_assessments: total, total_valid: 0, total_errors: 0 },
       pendingErrorCount: 0,
       pendingCounts: { adultCount, childCount, infantCount, total },
+      trappedCount,
       nextPreflightId: `VIDES-PF-${dateStr}-001`,
     });
   } catch (error) {
@@ -320,11 +332,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ── UPSERT ALL assessments into vides_queue ──────────────────────────────
-    // ALL assessments queue after preflight — including those with FATAL errors.
-    // Fatal records show as "trapped" (error_count > 0) and cannot be released
-    // until the errors are resolved. This gives staff visibility in the queue
-    // rather than silently dropping blocked records.
+    /* ── UPSERT ALL assessments into vides_queue ──────────────────────────────
+       ALL assessments queue after preflight — including those with FATAL errors.
+       Fatal records show as "trapped" (error_count > 0) and cannot be released
+       until the errors are resolved. This gives staff visibility in the queue
+       rather than silently dropping blocked records.
+
+       IMPORTANT: The UPSERT must NEVER touch flag_reason, flagged_by, or flagged_at.
+       Those are event-driven columns set only by explicit staff actions (POST flag/unflag).
+       (design_queue_state_management.md §Category 2) */
     const holdUntil = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString();
 
     const tableMap: Record<string, string> = {
@@ -368,11 +384,68 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    /* ── Recheck trapped records — identifier reconciliation ──────────────────
+       Problem: once an assessment is status='queued', subsequent preflight runs
+       only process status='unprocessed' records, so previously-trapped records
+       can never have their error_count cleared — even after staff add identifiers.
+
+       Solution: after processing new records, scan ALL trapped queue records for
+       this customer and clear any whose patient now has at least one valid
+       WaMS identifier (Medicaid, SSN, or WaMS Person ID).
+
+       This does NOT touch flag_reason/flagged_by/flagged_at (event-driven columns). */
+    let recheckCount = 0;
+    const recheckResult = await execute(
+      `UPDATE vides_queue AS queue_row
+       SET    error_count   = 0,
+              error_details = NULL,
+              updated_at    = NOW()
+       FROM (
+         SELECT queue_row_inner.vides_queue_id
+         FROM   vides_queue AS queue_row_inner
+         JOIN (
+           SELECT 'adult'  AS assessment_table, id AS assessment_id, patient_id
+           FROM   vides_adult_assessments
+           UNION ALL
+           SELECT 'child'  AS assessment_table, id AS assessment_id, patient_id
+           FROM   vides_child_assessments
+           UNION ALL
+           SELECT 'infant' AS assessment_table, id AS assessment_id, patient_id
+           FROM   vides_infant_assessments
+         ) AS all_assessments
+           ON all_assessments.assessment_table = queue_row_inner.assessment_table
+          AND all_assessments.assessment_id    = queue_row_inner.assessment_id
+         JOIN patients AS patient_record ON patient_record.id = all_assessments.patient_id
+         LEFT JOIN LATERAL (
+           SELECT medicaid_number
+           FROM   insurances
+           WHERE  patient_id = patient_record.id
+             AND  medicaid_number IS NOT NULL
+           ORDER  BY created_at DESC
+           LIMIT  1
+         ) AS latest_insurance ON true
+         WHERE queue_row_inner.customer_id = $1
+           AND queue_row_inner.error_count > 0
+           AND queue_row_inner.released_at IS NULL
+           AND (
+             patient_record.ssn           IS NOT NULL
+             OR patient_record.wams_person_id IS NOT NULL
+             OR latest_insurance.medicaid_number IS NOT NULL
+           )
+       ) AS clearable
+       WHERE queue_row.vides_queue_id = clearable.vides_queue_id`,
+      [customerId]
+    ).catch(err => {
+      console.error('Recheck step failed (non-fatal):', err);
+      return { rowCount: 0 };
+    });
+    recheckCount = recheckResult.rowCount ?? 0;
+
     const fatalAssessmentCount = Array.from(fatalCounts.values()).filter(c => c > 0).length;
     const validAssessments     = allRows.length - fatalAssessmentCount;
     const batchStatus          = fatalAssessmentCount > 0 ? 'errors_found' : 'all_clean';
 
-    // ── Record run in vides_preflight_runs ──────────────────────────────────
+    /* ── Record run in vides_preflight_runs ────────────────────────────────── */
     await execute(
       `INSERT INTO vides_preflight_runs
          (preflight_id, customer_id, status, total_assessments, valid_assessments,
@@ -409,6 +482,7 @@ export async function POST(request: NextRequest) {
       infantCount:       infantRows.length,
       errors,
       queuedCount:       allRows.length,
+      recheckCount,
     });
   } catch (error) {
     console.error('VIDES preflight POST error:', error);

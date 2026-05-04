@@ -151,6 +151,7 @@ export default function VidesPreflightPage() {
   const [errors, setErrors]                 = useState<VidesPreflightError[]>([]);
   const [recentBatches, setRecentBatches]   = useState<VidesPreflightBatch[]>([]);
   const [pendingCounts, setPendingCounts]   = useState<PendingCounts | null>(null);
+  const [trappedCount, setTrappedCount]     = useState<number>(0);
   const [loading, setLoading]               = useState(true);
   const [runningPreflight, setRunningPreflight] = useState(false);
   const [dataError, setDataError]           = useState<string | null>(null);
@@ -185,6 +186,7 @@ export default function VidesPreflightPage() {
       setErrors(data.errors              ?? []);
       setRecentBatches(data.recentBatches ?? []);
       setPendingCounts(data.pendingCounts ?? null);
+      setTrappedCount(data.trappedCount   ?? 0);
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'Failed to load');
     } finally {
@@ -210,9 +212,12 @@ export default function VidesPreflightPage() {
       if (!res.ok) throw new Error(data.error || 'Preflight failed');
       setCurrentBatch(data.batch ?? null);
       setErrors(data.errors      ?? []);
+      const recheckSuffix = (data.recheckCount ?? 0) > 0
+        ? ` ${data.recheckCount} previously-trapped record${data.recheckCount !== 1 ? 's' : ''} cleared after identifier reconciliation.`
+        : '';
       const msg = data.batch?.status === 'all_clean'
-        ? `✓ All ${data.batch.total_assessments} assessments passed validation.`
-        : `Preflight complete — ${data.errors?.length ?? 0} issue${data.errors?.length !== 1 ? 's' : ''} found.`;
+        ? `✓ All ${data.batch.total_assessments} assessments passed validation.${recheckSuffix}`
+        : `Preflight complete — ${data.errors?.length ?? 0} issue${data.errors?.length !== 1 ? 's' : ''} found.${recheckSuffix}`;
       setActionMessage({ type: 'success', text: msg });
       await fetchState();
     } catch (err) {
@@ -283,23 +288,17 @@ export default function VidesPreflightPage() {
         backHref="/pipeline/vides"
         backLabel="VIDES Pipeline"
         actions={
-          <div className="flex gap-2">
-            <Button variant="neutral" onClick={fetchState} disabled={loading}>
-              <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
-            <Button
-              variant="primary"
-              onClick={runPreflight}
-              disabled={runningPreflight || (pendingCounts?.total ?? 0) === 0}
-            >
-              {runningPreflight ? (
-                <><ArrowPathIcon className="w-4 h-4 animate-spin" />Running…</>
-              ) : (
-                <><ShieldCheckIcon className="w-4 h-4" />Run Pre-flight</>
-              )}
-            </Button>
-          </div>
+          <Button
+            variant="primary"
+            onClick={runPreflight}
+            disabled={runningPreflight || ((pendingCounts?.total ?? 0) === 0 && trappedCount === 0)}
+          >
+            {runningPreflight ? (
+              <><ArrowPathIcon className="w-4 h-4 animate-spin" />Running…</>
+            ) : (
+              <><ShieldCheckIcon className="w-4 h-4" />Run Pre-flight</>
+            )}
+          </Button>
         }
       />
 

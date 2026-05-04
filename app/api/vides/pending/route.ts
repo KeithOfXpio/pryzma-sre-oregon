@@ -41,6 +41,10 @@ interface VidesQueueRow {
   released_by: string | null;
   error_count: number;
   error_details: Record<string, unknown> | null;
+  /* Flag state — dedicated columns (migration 030). error_details JSONB is for preflight payloads only. */
+  flag_reason: string | null;
+  flagged_by: string | null;
+  flagged_at: string | null;
   last_preflight_at: string | null;
   patient_id: number;
   record_id: string;
@@ -52,12 +56,21 @@ interface VidesQueueRow {
   wams_person_id: string | null;
 }
 
-// Derive display status from raw vides_queue columns
-function deriveStatus(row: Pick<VidesQueueRow, 'released_at' | 'error_details' | 'error_count' | 'hold_until'>): string {
-  if (row.released_at) return 'manually_released';
-  if (row.error_details && (row.error_details as Record<string, unknown>)['flag_reason']) return 'flagged_for_review';
-  if (row.error_count > 0) return 'trapped';
-  if (!row.hold_until || new Date(row.hold_until) <= new Date()) return 'ready_to_release';
+/*
+ * deriveStatus — canonical precedence (design_queue_state_management.md):
+ *   1. released_at IS NOT NULL  → 'manually_released'    (event-driven)
+ *   2. flag_reason IS NOT NULL  → 'flagged_for_review'   (event-driven; dedicated column)
+ *   3. error_count > 0          → 'trapped'              (event-driven; quantitative)
+ *   4. hold_until <= NOW()      → 'ready_to_release'     (time-derived)
+ *   5. (else)                   → 'holding'              (time-derived)
+ *
+ * flag_reason is read from its dedicated column — NOT from error_details JSONB.
+ */
+function deriveStatus(row: Pick<VidesQueueRow, 'released_at' | 'flag_reason' | 'error_count' | 'hold_until'>): string {
+  if (row.released_at)                                              return 'manually_released';
+  if (row.flag_reason)                                             return 'flagged_for_review';
+  if (row.error_count > 0)                                         return 'trapped';
+  if (!row.hold_until || new Date(row.hold_until) <= new Date())   return 'ready_to_release';
   return 'holding';
 }
 
@@ -109,6 +122,9 @@ export async function GET(request: NextRequest) {
                 queue_row.released_by,
                 queue_row.error_count,
                 queue_row.error_details,
+                queue_row.flag_reason,
+                queue_row.flagged_by,
+                queue_row.flagged_at,
                 queue_row.last_preflight_at,
                 all_assessments.patient_id,
                 patient_record.consumer_id || '-VIDES-' || queue_row.assessment_id::text AS record_id,
@@ -155,7 +171,7 @@ export async function GET(request: NextRequest) {
         error_count:      r.error_count,
         warning_count:    0,
         record_date:      r.last_preflight_at || new Date().toISOString(),
-        flagged_reason:   (r.error_details as Record<string, string> | null)?.['flag_reason'] ?? null,
+        flagged_reason:   r.flag_reason ?? null,
         medicaid:         r.medicaid,
         ssn:              r.ssn,
         wams_person_id:   r.wams_person_id,
@@ -179,6 +195,9 @@ export async function GET(request: NextRequest) {
               queue_row.released_by,
               queue_row.error_count,
               queue_row.error_details,
+              queue_row.flag_reason,
+              queue_row.flagged_by,
+              queue_row.flagged_at,
               queue_row.last_preflight_at,
               all_assessments.patient_id,
               patient_record.consumer_id || '-VIDES-' || queue_row.assessment_id::text AS record_id,
@@ -291,12 +310,13 @@ export async function GET(request: NextRequest) {
     const childGroupCount  = groups.filter(g => g.child_count  > 0).length;
     const infantGroupCount = groups.filter(g => g.infant_count > 0).length;
 
-    // releasable_count: individual assessments with no FATAL errors, not yet released, not flagged.
-    // This is the count the "Release Clean" button uses — hold timing is not a gate.
+    /* releasable_count: individual assessments with no FATAL errors, not yet released, not flagged.
+       This is the count the "Release Clean" button uses — hold timing is not a gate.
+       flag_reason is read from its dedicated column (migration 030). */
     const releasableCount = rows.filter(r =>
       r.error_count === 0 &&
       !r.released_at &&
-      !(r.error_details as Record<string, unknown> | null)?.['flag_reason']
+      !r.flag_reason
     ).length;
 
     const summary = {
@@ -397,11 +417,13 @@ export async function POST(request: NextRequest) {
       }
 
       case 'release_clean': {
+        /* Release all unflagged, error-free records regardless of hold timing.
+           flag_reason IS NULL is checked on the dedicated column (migration 030). */
         const result = await execute(
           `UPDATE vides_queue
            SET released_at = $1, released_by = $2, updated_at = NOW()
            WHERE customer_id = $3 AND released_at IS NULL AND error_count = 0
-             AND (error_details->>'flag_reason') IS NULL`,
+             AND flag_reason IS NULL`,
           [now, releasedBy, customerId]
         );
         return NextResponse.json({
@@ -443,22 +465,22 @@ export async function POST(request: NextRequest) {
       }
 
       case 'flag': {
-        const queueId = Number(body.vides_queue_id || body.id);
-        const reason  = String(body.reason || '').trim();
+        /* Flag state written to dedicated columns (migration 030).
+           error_details JSONB is NOT touched — it holds preflight error payloads only. */
+        const queueId   = Number(body.vides_queue_id || body.id);
+        const reason    = String(body.reason || '').trim();
+        const flaggedBy = String(body.flagged_by || 'staff');
         if (!reason) {
           return NextResponse.json({ error: 'Reason is required to flag an assessment' }, { status: 400 });
         }
-        const flagPatch = JSON.stringify({
-          flag_reason: reason,
-          flagged_by:  body.flagged_by || 'staff',
-          flagged_at:  now,
-        });
         const result = await execute(
           `UPDATE vides_queue
-           SET error_details = COALESCE(error_details, '{}'::jsonb) || $1::jsonb,
-               updated_at    = NOW()
-           WHERE vides_queue_id = $2 AND customer_id = $3 AND released_at IS NULL`,
-          [flagPatch, queueId, customerId]
+           SET flag_reason = $1,
+               flagged_by  = $2,
+               flagged_at  = NOW(),
+               updated_at  = NOW()
+           WHERE vides_queue_id = $3 AND customer_id = $4 AND released_at IS NULL`,
+          [reason, flaggedBy, queueId, customerId]
         );
         if (result.rowCount === 0) {
           return NextResponse.json(
@@ -473,11 +495,14 @@ export async function POST(request: NextRequest) {
       }
 
       case 'unflag': {
+        /* Clear flag by NULLing dedicated columns (migration 030). */
         const queueId = Number(body.vides_queue_id || body.id);
         const result  = await execute(
           `UPDATE vides_queue
-           SET error_details = error_details - 'flag_reason' - 'flagged_by' - 'flagged_at',
-               updated_at    = NOW()
+           SET flag_reason = NULL,
+               flagged_by  = NULL,
+               flagged_at  = NULL,
+               updated_at  = NOW()
            WHERE vides_queue_id = $1 AND customer_id = $2`,
           [queueId, customerId]
         );
