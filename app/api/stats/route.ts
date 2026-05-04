@@ -1,51 +1,25 @@
-// Pryzma SRE POC Demo - Dashboard Stats API
-import { NextResponse } from 'next/server';
-import { statsQueries, schedulerQueries } from '@/lib/db';
+// GET /api/stats - Dashboard statistics
 
-// GET /api/stats - Get dashboard statistics
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+
 export async function GET() {
   try {
-    // All queries are now async
-    const [
-      totalPatients,
-      totalAdmissions,
-      totalUpdates,
-      totalDischarges,
-      pendingRecords,
-      recentErrors,
-      totalPendingRejections,
-      recentBatches,
-      schedulerConfig,
-    ] = await Promise.all([
-      statsQueries.getTotalPatients(),
-      statsQueries.getTotalAdmissions(),
-      statsQueries.getTotalUpdates(),
-      statsQueries.getTotalDischarges(),
-      statsQueries.getPendingRecords(),
-      statsQueries.getRecentErrors(),
-      statsQueries.getTotalPendingRejections(),
-      statsQueries.getRecentBatches(),
-      schedulerQueries.getConfig(),
+    const [clients, batches, rejections, providers] = await Promise.all([
+      query('SELECT COUNT(*) as count FROM client_profiles'),
+      query('SELECT COUNT(*) as count, file_type, status FROM batches GROUP BY file_type, status'),
+      query('SELECT COUNT(*) as count FROM rejection_queue WHERE fixed = false'),
+      query('SELECT COUNT(*) as count FROM providers WHERE active = true'),
     ]);
 
     return NextResponse.json({
-      totalPatients,
-      totalAdmissions,
-      totalUpdates,
-      totalDischarges,
-      pendingRecords,
-      recentErrors,
-      totalPendingRejections,
-      recentBatches,
-      lastBatchTime: schedulerConfig?.last_run || null,
-      nextBatchTime: schedulerConfig?.next_run || null,
-      schedulerEnabled: schedulerConfig?.enabled ?? true,
+      total_clients: parseInt(clients.rows[0]?.count || '0'),
+      batches: batches.rows,
+      active_rejections: parseInt(rejections.rows[0]?.count || '0'),
+      active_providers: parseInt(providers.rows[0]?.count || '0'),
     });
   } catch (error) {
-    console.error('Error fetching stats:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch statistics' },
-      { status: 500 }
-    );
+    console.error('Stats error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
