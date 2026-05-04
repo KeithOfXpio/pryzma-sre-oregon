@@ -22,6 +22,7 @@ import {
   Pagination,
   Drawer,
   AlertBanner,
+  InteractionModal,
 } from '@/components/ui';
 import {
   ArchiveBoxIcon,
@@ -32,6 +33,7 @@ import {
   ChevronRightIcon,
   ServerStackIcon,
   DocumentTextIcon,
+  CloudArrowUpIcon,
 } from '@heroicons/react/24/outline';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -240,6 +242,65 @@ export default function VidesBatchesPage() {
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
+  /* ── Generate Batch state ───────────────────────────────────────── */
+
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [batchPreview, setBatchPreview] = useState<{
+    adult: number; child: number; infant: number; total: number;
+    customerName: string; csbCode: string;
+  } | null>(null);
+  const [confirmOpen, setConfirmOpen]     = useState(false);
+  const [generating, setGenerating]       = useState(false);
+  const [noRecordsReason, setNoRecordsReason] = useState<string | null>(null);
+
+  const handleGenerateBatch = async () => {
+    if (!customerId) return;
+    setPreviewLoading(true);
+    setNoRecordsReason(null);
+    setActionMessage(null);
+    try {
+      const res  = await fetch(`/api/vides/batches?preview=true&customer_id=${customerId}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to check queue');
+      if (data.total === 0) {
+        setNoRecordsReason(data.reason || 'No records are ready for batch submission.');
+      } else {
+        setBatchPreview(data);
+        setConfirmOpen(true);
+      }
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to check queue' });
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleConfirmBatch = async () => {
+    if (!customerId || !batchPreview) return;
+    setGenerating(true);
+    try {
+      const res  = await fetch('/api/vides/batches', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ customer_id: customerId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Batch creation failed');
+      setConfirmOpen(false);
+      setBatchPreview(null);
+      const { adultCount: a, childCount: c, infantCount: i, totalAssessments: t, batchId } = data;
+      setActionMessage({
+        type: 'success',
+        text: `Batch ${batchId} submitted — ${t} assessment${t !== 1 ? 's' : ''} (${a} adult, ${c} child, ${i} infant). Awaiting WaMS response.`,
+      });
+      fetchBatches();
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Batch submission failed' });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   /* ── JSX ────────────────────────────────────────────────────────── */
 
   return (
@@ -252,10 +313,20 @@ export default function VidesBatchesPage() {
         backHref="/pipeline/vides"
         backLabel="VIDES Pipeline"
         actions={
-          <Button variant="neutral" onClick={fetchBatches} disabled={loading}>
-            <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="neutral" onClick={fetchBatches} disabled={loading}>
+              <ArrowPathIcon className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleGenerateBatch}
+              disabled={previewLoading || generating}
+            >
+              <CloudArrowUpIcon className={`w-4 h-4 ${previewLoading ? 'animate-pulse' : ''}`} />
+              {previewLoading ? 'Checking…' : 'Generate Batch'}
+            </Button>
+          </div>
         }
       />
 
@@ -265,6 +336,16 @@ export default function VidesBatchesPage() {
           variant={actionMessage.type === 'success' ? 'info' : 'warning'}
           message={actionMessage.text}
           onDismiss={() => setActionMessage(null)}
+          className="mb-4"
+        />
+      )}
+
+      {/* No batchable records — shown when Generate Batch finds nothing to submit */}
+      {noRecordsReason && (
+        <AlertBanner
+          variant="warning"
+          message={noRecordsReason}
+          onDismiss={() => setNoRecordsReason(null)}
           className="mb-4"
         />
       )}
@@ -414,6 +495,56 @@ export default function VidesBatchesPage() {
           </div>
         )}
       </div>
+
+      {/* Generate Batch confirmation modal */}
+      <InteractionModal
+        open={confirmOpen}
+        onClose={() => { setConfirmOpen(false); setBatchPreview(null); }}
+        onConfirm={handleConfirmBatch}
+        title="Submit VIDES Batch to DBHDS"
+        confirmLabel="Submit Batch"
+        confirmVariant="primary"
+        confirmIcon={<CloudArrowUpIcon className="w-4 h-4" />}
+        loading={generating}
+        maxWidth="max-w-sm"
+      >
+        {batchPreview && (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-700">
+              This will upload{' '}
+              <strong>{batchPreview.total} assessment{batchPreview.total !== 1 ? 's' : ''}</strong>{' '}
+              to DBHDS WaMS via SFTP for{' '}
+              <strong>{batchPreview.customerName}</strong> (CSB {batchPreview.csbCode}).
+            </p>
+
+            <div className="bg-gray-50 rounded-lg p-3 space-y-1.5">
+              {batchPreview.adult > 0 && (
+                <div className="flex items-center gap-2 text-sm text-teal-700">
+                  <span className="w-2 h-2 rounded-full bg-teal-500 flex-shrink-0" />
+                  {batchPreview.adult} adult assessment{batchPreview.adult !== 1 ? 's' : ''}
+                </div>
+              )}
+              {batchPreview.child > 0 && (
+                <div className="flex items-center gap-2 text-sm text-blue-700">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0" />
+                  {batchPreview.child} child assessment{batchPreview.child !== 1 ? 's' : ''}
+                </div>
+              )}
+              {batchPreview.infant > 0 && (
+                <div className="flex items-center gap-2 text-sm text-purple-700">
+                  <span className="w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" />
+                  {batchPreview.infant} infant assessment{batchPreview.infant !== 1 ? 's' : ''}
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-gray-500 leading-relaxed">
+              Once submitted, individual record acceptance or rejection is determined
+              by the WaMS response file. Records remain pending until DBHDS responds.
+            </p>
+          </div>
+        )}
+      </InteractionModal>
 
       {/* Batch Detail Drawer */}
       <Drawer
